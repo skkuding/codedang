@@ -1,0 +1,54 @@
+# TAS-3060: AWS S3 (ap-northeast-2) variant of benchmark-pod.yaml. Local kind only.
+# Apply via run-s3-bench.sh, which creates Secret iris-tc-bench-s3 (keys of the
+# tc-pv-poc IAM user) and ConfigMap iris-tc-bench-suite (suite.json) first.
+# MINIO_ENDPOINT_URL is intentionally unset so the loader talks to real S3.
+# The Pod waits; measurement is started by `kubectl exec` from the script.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: iris-tc-cache-bench-s3
+  namespace: iris
+  labels:
+    app: iris-tc-cache-bench-s3
+spec:
+  restartPolicy: Never
+  containers:
+    - name: benchmark
+      image: codedang-tc-cache-bench:tas3060
+      imagePullPolicy: Never
+      command: ['sleep', '86400']
+      env:
+        - name: AWS_REGION
+          value: 'ap-northeast-2'
+        - name: AWS_EC2_METADATA_DISABLED
+          value: 'true'
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: iris-tc-bench-s3
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: iris-tc-bench-s3
+              key: AWS_SECRET_ACCESS_KEY
+      resources:
+        requests:
+          cpu: 250m
+          memory: 256Mi
+        limits:
+          cpu: '1'
+          memory: 1Gi
+      volumeMounts:
+        - name: testcase-cache
+          mountPath: /cache/testcases
+        - name: suite
+          mountPath: /fixtures
+          readOnly: true
+  volumes:
+    - name: testcase-cache
+      persistentVolumeClaim:
+        claimName: iris-tc-local-poc
+    - name: suite
+      configMap:
+        name: iris-tc-bench-suite

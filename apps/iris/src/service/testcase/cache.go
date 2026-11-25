@@ -13,8 +13,8 @@ import (
 )
 
 // GetVersionedTestcase resolves the requested manifest, then reads cached TC
-// bundles. Both the manifest and bundles are cached under cacheRoot, so a warm
-// request makes no remote request.
+// bundles. This experiment fetches the manifest remotely on every request;
+// only bundles are reused from the local cache.
 func GetVersionedTestcase(ctx context.Context, cacheRoot string, source loader.BundleSource, testcaseSetID, manifestKey string, filter TestcaseFilterCode) (Testcase, error) {
 	if strings.TrimSpace(cacheRoot) == "" {
 		return Testcase{}, fmt.Errorf("testcase cache root must not be empty")
@@ -22,7 +22,7 @@ func GetVersionedTestcase(ctx context.Context, cacheRoot string, source loader.B
 	if filter != ALL && filter != PUBLIC_ONLY && filter != HIDDEN_ONLY {
 		return Testcase{}, fmt.Errorf("unknown testcase filter %d", filter)
 	}
-	manifest, err := loadManifest(ctx, cacheRoot, source, manifestKey, testcaseSetID)
+	manifest, err := loader.LoadManifest(ctx, source, manifestKey, testcaseSetID)
 	if err != nil {
 		return Testcase{}, err
 	}

@@ -37,103 +37,46 @@ func TestGetVersionedTestcase(t *testing.T) {
 	if err != nil || len(first.Elements) != 1 || first.Elements[0].In != "public input" {
 		t.Fatalf("first request: %+v %v", first, err)
 	}
-	// A warm request reads both the manifest and the bundle locally.
 	second, err := GetVersionedTestcase(context.Background(), root, source, "tcset-42", key, PUBLIC_ONLY)
-	wantCalls := []string{key, manifest.Bundles[0].ObjectKey}
+	wantCalls := []string{key, manifest.Bundles[0].ObjectKey, key}
 	if err != nil || !reflect.DeepEqual(first, second) || !reflect.DeepEqual(source.calls, wantCalls) {
 		t.Fatalf("repeat request: %+v %v downloads=%v", second, err, source.calls)
 	}
 	// Even a warm cache cannot bypass manifest version checks.
 	source.calls = nil
 	got, err := GetVersionedTestcase(context.Background(), root, source, "tcset-43", key, PUBLIC_ONLY)
-	if err == nil || len(got.Elements) != 0 || len(source.calls) != 0 {
+	if err == nil || len(got.Elements) != 0 || !reflect.DeepEqual(source.calls, []string{key}) {
 		t.Fatalf("version mismatch: %+v %v downloads=%v", got, err, source.calls)
 	}
-	// The mismatching request must not evict the valid local manifest.
-	if _, err := os.Stat(manifestCachePath(root, key)); err != nil {
-		t.Fatalf("local manifest removed by mismatching request: %v", err)
-	}
-	// Once cached, the remote manifest is no longer needed.
 	delete(source.objects, key)
-	if got, err := GetVersionedTestcase(context.Background(), root, source, "tcset-42", key, PUBLIC_ONLY); err != nil || !reflect.DeepEqual(got, first) {
-		t.Fatalf("warm request without remote manifest: %+v %v", got, err)
+	if _, err := GetVersionedTestcase(context.Background(), root, source, "tcset-42", key, PUBLIC_ONLY); err == nil {
+		t.Fatal("missing manifest must fail even with cached bundles")
 	}
 }
 
-func TestGetVersionedTestcaseManifestCache(t *testing.T) {
+func TestGetVersionedTestcaseIgnoresLocalManifest(t *testing.T) {
 	manifest, source := cacheFixture(t, "public input")
 	key := "testcases/tcset-42/manifest.json"
-	data, err := json.Marshal(manifest)
+	root := t.TempDir()
+	path := manifestCachePath(root, key)
+	if err := storeManifest(path, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source.objects[key] = data
-	load := func(root string) (Testcase, error) {
-		return GetVersionedTestcase(context.Background(), root, source, "tcset-42", key, PUBLIC_ONLY)
+	// A previously cached manifest must not hide a missing remote object.
+	if _, err := GetVersionedTestcase(context.Background(), root, source, "tcset-42", key, PUBLIC_ONLY); err == nil {
+		t.Fatal("local manifest must not bypass the remote lookup")
 	}
-
-	t.Run("source unavailable after warm-up", func(t *testing.T) {
-		root := t.TempDir()
-		want, err := load(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		source.calls = nil
-		// A nil source fails any remote lookup, like an S3 outage.
-		got, err := GetVersionedTestcase(context.Background(), root, nil, "tcset-42", key, PUBLIC_ONLY)
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("warm request during outage: %+v %v", got, err)
-		}
-	})
-
-	for name, corrupt := range map[string][]byte{
-		"invalid json":     []byte("{not json"),
-		"invalid manifest": []byte(`{"testcaseSetId":""}`),
-		"empty file":       {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			path := manifestCachePath(root, key)
-			if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, corrupt, 0600); err != nil {
-				t.Fatal(err)
-			}
-			source.calls = nil
-			got, err := load(root)
-			if err != nil || len(got.Elements) != 1 || source.calls[0] != key {
-				t.Fatalf("corrupt manifest not refetched: %+v %v calls=%v", got, err, source.calls)
-			}
-			// The refetched manifest replaces the corrupt copy.
-			stored, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := loader.ParseManifest(stored); err != nil {
-				t.Fatalf("stored manifest invalid: %v", err)
-			}
-		})
+	if !reflect.DeepEqual(source.calls, []string{key}) {
+		t.Fatalf("unexpected remote calls: %v", source.calls)
 	}
-
-	t.Run("store failure does not fail request", func(t *testing.T) {
-		root := t.TempDir()
-		// A regular file where the manifest directory should be blocks storing.
-		if err := os.WriteFile(filepath.Join(root, manifestCacheDir), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := load(root); err != nil || len(got.Elements) != 1 {
-			t.Fatalf("request failed when storing manifest failed: %+v %v", got, err)
-		}
-	})
-
-	t.Run("cache file name is derived from key", func(t *testing.T) {
-		root := t.TempDir()
-		path := manifestCachePath(root, "../../escape")
-		if filepath.Dir(path) != filepath.Join(root, manifestCacheDir) {
-			t.Fatalf("manifest cache path escapes cache dir: %q", path)
-		}
-	})
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("existing manifest cache was modified: %v", err)
+	}
 }
 
 func (s *cacheSource) OpenObject(_ context.Context, key string) (io.ReadCloser, error) {
