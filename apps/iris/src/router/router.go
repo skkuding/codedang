@@ -11,10 +11,10 @@ import (
 	"github.com/skkuding/codedang/apps/iris/src/handler/generate"
 	"github.com/skkuding/codedang/apps/iris/src/handler/judge"
 	"github.com/skkuding/codedang/apps/iris/src/handler/run"
+	"github.com/skkuding/codedang/apps/iris/src/handler/solution"
 	"github.com/skkuding/codedang/apps/iris/src/handler/validate"
 	"github.com/skkuding/codedang/apps/iris/src/router/response"
 	"github.com/skkuding/codedang/apps/iris/src/service/logger"
-  "github.com/skkuding/codedang/apps/iris/src/handler/solution"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -29,7 +29,7 @@ type router struct {
 	runTaskFactory      *run.Factory
 	generateTaskFactory *generate.Factory
 	validateTaskFactory *validate.Factory
-  solutionTaskFactory *solution.Factory
+	solutionTaskFactory *solution.Factory
 	logger              logger.Logger
 	tracer              trace.Tracer
 }
@@ -45,19 +45,19 @@ func NewRouter(
 	runTaskFactory *run.Factory,
 	generateTaskFactory *generate.Factory,
 	validateTaskFactory *validate.Factory,
-  solutionTaskFactory *solution.Factory,
+	solutionTaskFactory *solution.Factory,
 	logger logger.Logger,
 	tracer trace.Tracer,
 ) Router {
 	return &router{
-		runner,
-		judgeTaskFactory,
-		runTaskFactory,
-		generateTaskFactory,
-		validateTaskFactory,
-    solutionTaskFactory: solutionTaskFactory,
-		logger,
-		tracer,
+		runner:              runner,
+		judgeTaskFactory:    judgeTaskFactory,
+		runTaskFactory:      runTaskFactory,
+		generateTaskFactory: generateTaskFactory,
+		validateTaskFactory: validateTaskFactory,
+		solutionTaskFactory: solutionTaskFactory,
+		logger:              logger,
+		tracer:              tracer,
 	}
 }
 
@@ -93,8 +93,8 @@ func (r *router) Route(path constants.MessageType, id string, data []byte, out c
 	case constants.Validate:
 		task, taskErr = r.validateTaskFactory.Create(string(path), data)
 	case constants.Solution:
-	  task, taskErr = r.solutionTaskFactory.Create(string(path), data)
-  case constants.Check:
+		task, taskErr = r.solutionTaskFactory.Create(string(path), data)
+	case constants.Check:
 		// task, taskErr = r.checkTaskFactory.Create(path, data)
 		// TODO: implement check factory
 		taskErr = fmt.Errorf("check handler not implemented yet")

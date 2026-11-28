@@ -71,8 +71,8 @@ func newEncoder(path constants.MessageType, messageID string, data []byte) (enco
 		return newGenerateEncoder(messageID, data)
 	case constants.Validate:
 		return newValidateEncoder(messageID, data)
-  case constants.Solution:
-	  return newSolutionEncoder(messageID, data)
+	case constants.Solution:
+		return newSolutionEncoder(messageID, data)
 	case constants.Check:
 		return newCheckEncoder(messageID, data)
 	default:

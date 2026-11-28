@@ -26,7 +26,7 @@ type TestcaseWriter interface {
 type TestcaseManager interface {
 	TestcaseReader
 	TestcaseWriter
-  SolutionTestcaseStore
+	SolutionTestcaseStore
 }
 
 type testcaseManager struct {

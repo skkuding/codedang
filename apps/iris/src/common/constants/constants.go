@@ -68,7 +68,7 @@ const (
 	RunSubmission MessageType = "runSubmission"
 	Generate      MessageType = "generate"
 	Validate      MessageType = "validate"
-  Solution      MessageType = "solution"
+	Solution      MessageType = "solution"
 	Check         MessageType = "check"
 	Default       MessageType = Judge
 )
