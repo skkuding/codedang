@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common'
-import { Language, MandeuldangRunStatus, ToolType } from '@prisma/client'
+import {
+  Language,
+  MandeuldangRunStatus,
+  ToolType,
+  TestFileType
+} from '@prisma/client'
 import { MandeuldangAMQPService } from '@libs/amqp'
+import { UnprocessableDataException } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { StorageService } from '@libs/storage'
 
@@ -100,6 +106,87 @@ export class MandeuldangPublicationService {
       await this.prisma.mandeuldangRunRequest.update({
         where: { id: request.id },
         data: { status: MandeuldangRunStatus.Failed, completedAt: new Date() }
+      })
+      throw error
+    }
+
+    return request
+  }
+
+  async publishSolutionMessage(problemId: number, requesterId: number) {
+    const solution = await this.prisma.mandeuldangSolution.findUniqueOrThrow({
+      where: { problemId }
+    })
+
+    const inputFiles = await this.prisma.mandeuldangTestFile.findMany({
+      where: {
+        problemId,
+        fileType: TestFileType.IN
+      },
+      select: {
+        baseName: true,
+        filePath: true
+      }
+    })
+
+    if (inputFiles.length === 0) {
+      throw new UnprocessableDataException(
+        'Generate input testcases before running the solution'
+      )
+    }
+
+    const testcaseIds = inputFiles.map(({ baseName, filePath }) => {
+      const testcaseId = Number(baseName)
+
+      if (
+        !Number.isSafeInteger(testcaseId) ||
+        testcaseId <= 0 ||
+        String(testcaseId) !== baseName ||
+        filePath !== `${problemId}/${testcaseId}.in`
+      ) {
+        throw new UnprocessableDataException(
+          `Invalid generated input file: ${filePath}`
+        )
+      }
+
+      return testcaseId
+    })
+
+    if (new Set(testcaseIds).size !== testcaseIds.length) {
+      throw new UnprocessableDataException('Duplicate input testcase IDs')
+    }
+
+    testcaseIds.sort((a, b) => a - b)
+
+    const solutionCode = await this.storageService.readObject(
+      solution.filePath,
+      'mandeuldang'
+    )
+
+    const request = await this.prisma.mandeuldangRunRequest.create({
+      data: {
+        problemId,
+        requesterId,
+        toolType: ToolType.Solution,
+        status: MandeuldangRunStatus.Pending,
+        requestArgs: { testcaseIds }
+      }
+    })
+
+    try {
+      await this.amqpService.publishSolutionMessage(request.id, {
+        problemId,
+        solutionLanguage: solution.language,
+        solutionCode,
+        testcaseIds
+      })
+    } catch (error) {
+      await this.prisma.mandeuldangRunRequest.update({
+        where: { id: request.id },
+        data: {
+          status: MandeuldangRunStatus.Failed,
+          completedAt: new Date()
+        }
       })
       throw error
     }

@@ -31,7 +31,8 @@ import {
   MANDEULDANG_RESULT_KEY,
   MANDEULDANG_RESULT_QUEUE,
   MANDEULDANG_GENERATOR_MESSAGE_TYPE,
-  MANDEULDANG_VALIDATOR_MESSAGE_TYPE
+  MANDEULDANG_VALIDATOR_MESSAGE_TYPE,
+  MANDEULDANG_SOLUTION_MESSAGE_TYPE
 } from '@libs/constants'
 
 @Injectable()
@@ -391,10 +392,39 @@ export class MandeuldangAMQPService {
     span.end()
   }
 
+  @Span()
+  async publishSolutionMessage(
+    requestId: number,
+    request: {
+      problemId: number
+      solutionLanguage: string
+      solutionCode: string
+      testcaseIds: number[]
+    }
+  ): Promise<void> {
+    const span = this.traceService.startSpan('publishSolutionMessage.publish')
+
+    try {
+      await this.amqpConnection.publish(
+        MANDEULDANG_EXCHANGE,
+        MANDEULDANG_REQUEST_KEY,
+        request,
+        {
+          messageId: String(requestId),
+          persistent: true,
+          type: MANDEULDANG_SOLUTION_MESSAGE_TYPE
+        }
+      )
+    } finally {
+      span.end()
+    }
+  }
+
   //handler 설정
   setMessageHandlers(handlers: {
     onGenerateResult?: (msg: object) => Promise<void>
     onValidateResult?: (msg: object) => Promise<void>
+    onSolutionResult?: (msg: object) => Promise<void>
   }) {
     this.messageHandlers = handlers
   }
@@ -402,6 +432,7 @@ export class MandeuldangAMQPService {
   private messageHandlers?: {
     onGenerateResult?: (msg: object) => Promise<void>
     onValidateResult?: (msg: object) => Promise<void>
+    onSolutionResult?: (msg: object) => Promise<void>
   }
 
   private getMessageHandlerMap(): Record<
@@ -412,7 +443,9 @@ export class MandeuldangAMQPService {
       [MANDEULDANG_GENERATOR_MESSAGE_TYPE]:
         this.messageHandlers?.onGenerateResult,
       [MANDEULDANG_VALIDATOR_MESSAGE_TYPE]:
-        this.messageHandlers?.onValidateResult
+        this.messageHandlers?.onValidateResult,
+      [MANDEULDANG_SOLUTION_MESSAGE_TYPE]:
+        this.messageHandlers?.onSolutionResult
     }
   }
 }

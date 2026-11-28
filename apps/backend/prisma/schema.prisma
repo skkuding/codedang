@@ -1071,6 +1071,7 @@ enum ToolType {
   Generator
   Validator
   Checker
+  Solution
 }
 
 enum MandeuldangRunStatus {

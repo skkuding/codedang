@@ -1,5 +1,10 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common'
-import { MandeuldangRunStatus, TestFileType, type Prisma } from '@prisma/client'
+import {
+  MandeuldangRunStatus,
+  TestFileType,
+  ToolType,
+  type Prisma
+} from '@prisma/client'
 import { plainToInstance } from 'class-transformer'
 import { validateOrReject, ValidationError } from 'class-validator'
 import { Span } from 'nestjs-otel'
@@ -9,7 +14,8 @@ import { PrismaService } from '@libs/prisma'
 import { StorageService } from '@libs/storage'
 import {
   GeneratorResultDto,
-  ValidatorResultDto
+  ValidatorResultDto,
+  SolutionResultDto
 } from './model/mandeuldang-tool-result.dto'
 
 @Injectable()
@@ -47,6 +53,15 @@ export class MandeuldangSubscriptionService implements OnModuleInit {
           await this.handleValidatorResult(res)
         } catch (error) {
           this.logError(error, 'Unexpected validator result error')
+          throw error
+        }
+      },
+      onSolutionResult: async (msg: object) => {
+        try {
+          const res = await this.validateSolutionResultMessage(msg)
+          await this.handleSolutionResult(res)
+        } catch (error) {
+          this.logError(error, 'Unexpected solution result error')
           throw error
         }
       }
@@ -278,5 +293,218 @@ export class MandeuldangSubscriptionService implements OnModuleInit {
     }
 
     this.logger.error(error, message)
+  }
+
+  @Span()
+  async validateSolutionResultMessage(msg: object): Promise<SolutionResultDto> {
+    const res = plainToInstance(SolutionResultDto, msg)
+
+    await validateOrReject(res, {
+      whitelist: true,
+      forbidNonWhitelisted: true
+    })
+
+    return res
+  }
+
+  private getSolutionTestcaseIds(requestArgs: Prisma.JsonValue): number[] {
+    if (
+      requestArgs === null ||
+      typeof requestArgs !== 'object' ||
+      Array.isArray(requestArgs)
+    ) {
+      throw new UnprocessableDataException('Missing solution request arguments')
+    }
+
+    const ids = requestArgs.testcaseIds
+
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      !ids.every(
+        (id) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+      )
+    ) {
+      throw new UnprocessableDataException(
+        'Invalid solution request testcase IDs'
+      )
+    }
+
+    const testcaseIds = ids as number[]
+
+    if (new Set(testcaseIds).size !== testcaseIds.length) {
+      throw new UnprocessableDataException(
+        'Duplicate solution request testcase IDs'
+      )
+    }
+
+    return testcaseIds
+  }
+
+  @Span()
+  async handleSolutionResult(msg: SolutionResultDto): Promise<void> {
+    const requestId = Number(msg.messageId)
+
+    if (!Number.isSafeInteger(requestId) || requestId <= 0) {
+      throw new UnprocessableDataException(
+        `Invalid messageId format: ${msg.messageId}`
+      )
+    }
+
+    const request = await this.prisma.mandeuldangRunRequest.findUniqueOrThrow({
+      where: { id: requestId }
+    })
+
+    if (
+      request.problemId !== msg.problemId ||
+      request.toolType !== ToolType.Solution
+    ) {
+      throw new UnprocessableDataException(
+        'Solution result does not match its request'
+      )
+    }
+
+    // 처리 완료된 메시지의 재전달은 무시합니다.
+    if (
+      request.status === MandeuldangRunStatus.Success ||
+      request.status === MandeuldangRunStatus.Failed
+    ) {
+      return
+    }
+
+    const requestedIds = this.getSolutionTestcaseIds(request.requestArgs)
+    const requestedSet = new Set(requestedIds)
+    const successfulIds = msg.toolResult?.testcaseIds ?? []
+    const failedIds =
+      msg.toolResult?.errors?.map((error) => error.testcaseId) ?? []
+
+    const returnedIds = [...successfulIds, ...failedIds]
+
+    if (
+      new Set(returnedIds).size !== returnedIds.length ||
+      returnedIds.some((id) => !requestedSet.has(id))
+    ) {
+      throw new UnprocessableDataException(
+        'Solution result contains duplicate or unexpected testcase IDs'
+      )
+    }
+
+    if (
+      msg.toolResult &&
+      (msg.toolResult.requestedCount !== requestedIds.length ||
+        msg.toolResult.generatedCount !== successfulIds.length)
+    ) {
+      throw new UnprocessableDataException(
+        'Solution result counts do not match its request'
+      )
+    }
+
+    const isSuccess = msg.resultCode === 0
+
+    if (
+      isSuccess &&
+      (successfulIds.length !== requestedIds.length || failedIds.length !== 0)
+    ) {
+      throw new UnprocessableDataException(
+        'Successful solution result must include every requested testcase'
+      )
+    }
+
+    const problemId = request.problemId
+
+    // 부분 실패해도 실제 저장에 성공한 OUT 파일은 등록합니다.
+    const testFileData: Prisma.MandeuldangTestFileCreateManyInput[] =
+      await Promise.all(
+        successfulIds.map(async (testcaseId) => {
+          const baseName = String(testcaseId)
+          const fileName = `${baseName}.out`
+          const filePath = `${problemId}/${fileName}`
+          const fileSize = await this.storageService.getObjectSize(
+            filePath,
+            'testcase'
+          )
+
+          return {
+            problemId,
+            baseName,
+            fileName,
+            filePath,
+            fileType: TestFileType.OUT,
+            fileSize: BigInt(fileSize)
+          }
+        })
+      )
+
+    await this.prisma.$transaction(async (tx) => {
+      // 동일 결과가 중복 처리되는 것을 방지합니다.
+      // 이후 파일 등록이 실패하면 이 변경도 함께 롤백됩니다.
+      const claimed = await tx.mandeuldangRunRequest.updateMany({
+        where: {
+          id: requestId,
+          status: {
+            in: [MandeuldangRunStatus.Pending, MandeuldangRunStatus.Running]
+          }
+        },
+        data: {
+          status: isSuccess
+            ? MandeuldangRunStatus.Success
+            : MandeuldangRunStatus.Failed,
+          resultCode: msg.resultCode,
+          completedAt: new Date()
+        }
+      })
+
+      if (claimed.count === 0) {
+        return
+      }
+
+      // 요청 이후 입력이 교체됐다면 이전 입력의 결과를 등록하지 않습니다.
+      const currentInputs = await tx.mandeuldangTestFile.findMany({
+        where: {
+          problemId,
+          fileType: TestFileType.IN,
+          baseName: {
+            in: requestedIds.map(String)
+          }
+        },
+        select: {
+          baseName: true,
+          filePath: true
+        }
+      })
+
+      const currentIds = new Set(
+        currentInputs
+          .filter(
+            (file) => file.filePath === `${problemId}/${file.baseName}.in`
+          )
+          .map((file) => file.baseName)
+      )
+
+      if (requestedIds.some((id) => !currentIds.has(String(id)))) {
+        await tx.mandeuldangRunRequest.update({
+          where: { id: requestId },
+          data: { status: MandeuldangRunStatus.Failed }
+        })
+        return
+      }
+
+      if (testFileData.length > 0) {
+        // 성공한 대상의 OUT만 교체합니다. IN은 유지합니다.
+        await tx.mandeuldangTestFile.deleteMany({
+          where: {
+            problemId,
+            fileType: TestFileType.OUT,
+            baseName: {
+              in: successfulIds.map(String)
+            }
+          }
+        })
+
+        await tx.mandeuldangTestFile.createMany({
+          data: testFileData
+        })
+      }
+    })
   }
 }

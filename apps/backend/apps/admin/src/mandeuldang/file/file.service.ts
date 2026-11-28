@@ -20,7 +20,7 @@ export class FileService {
     private readonly storageService: StorageService
   ) {}
 
-  private async verifyToolAccess(
+  async verifyToolAccess(
     problemId: number,
     userId: number,
     userRole: Role
@@ -71,6 +71,12 @@ export class FileService {
   ) {
     await this.verifyToolAccess(problemId, userId, userRole)
 
+    if (toolType === ToolType.Solution) {
+      throw new UnprocessableDataException(
+        'Solution files must be managed through the solution API'
+      )
+    }
+
     const { filename, createReadStream } = file
 
     if (!ALLOWED_TOOL_EXTENSIONS.some((ext) => filename.endsWith(ext))) {
@@ -119,6 +125,12 @@ export class FileService {
     userRole: Role
   ) {
     await this.verifyToolAccess(problemId, userId, userRole)
+
+    if (toolType === ToolType.Solution) {
+      throw new UnprocessableDataException(
+        'Solution files must be managed through the solution API'
+      )
+    }
 
     const tool = await this.prisma.mandeuldangTool.findUniqueOrThrow({
       // eslint-disable-next-line @typescript-eslint/naming-convention

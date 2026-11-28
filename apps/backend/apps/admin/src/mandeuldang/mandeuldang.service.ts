@@ -63,5 +63,12 @@ export class MandeuldangService {
     )
   }
 
-  //테스트케이스 저장
+  async runSolution(problemId: number, requesterId: number, userRole: Role) {
+    await this.fileService.verifyToolAccess(problemId, requesterId, userRole)
+
+    return this.publicationService.publishSolutionMessage(
+      problemId,
+      requesterId
+    )
+  }
 }

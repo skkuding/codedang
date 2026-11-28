@@ -65,4 +65,16 @@ export class MandeuldangResolver {
   ) {
     return this.mandeuldangService.runValidator(problemId, req.user.id)
   }
+
+  @Mutation(() => MandeuldangRunRequest)
+  async runSolution(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('problemId', { type: () => Int }) problemId: number
+  ) {
+    return this.mandeuldangService.runSolution(
+      problemId,
+      req.user.id,
+      req.user.role
+    )
+  }
 }
