@@ -7,6 +7,7 @@ import type { CheckAMQPService } from '@libs/amqp'
 import { AuthenticatedUser } from '@libs/auth'
 import {
   EntityNotExistException,
+  ForbiddenAccessException,
   UnprocessableDataException
 } from '@libs/exception'
 import {
@@ -14,6 +15,7 @@ import {
   PrismaTestService,
   type FlatTransactionClient
 } from '@libs/prisma'
+import { BlueprintAccessService } from '@admin/blueprint-course/blueprint-access.service'
 import { CheckPublicationService } from './check-pub.service'
 import { CheckService } from './check.service'
 
@@ -38,7 +40,8 @@ describe('CheckService assignment targets', () => {
     const publish = { publishCheckRequestMessage: stub().resolves() }
     const service = new CheckService(
       prisma as unknown as PrismaService,
-      publish as unknown as CheckPublicationService
+      publish as unknown as CheckPublicationService,
+      {} as BlueprintAccessService
     )
     const savedAssignmentIds = () =>
       prisma.checkRequest.create.firstCall.args[0].data.assignments.create.map(
@@ -204,6 +207,142 @@ describe('CheckService assignment targets', () => {
   })
 })
 
+describe('CheckService blueprint assignment', () => {
+  const past = new Date(Date.now() - 60_000)
+  const future = new Date(Date.now() + 60_000)
+  const copies = [
+    { id: 10, groupId: 1 },
+    { id: 11, groupId: 2 }
+  ]
+  const target = {
+    user: leader,
+    checkInput,
+    blueprintAssignmentId: 5,
+    problemId: 1,
+    blueprintId: 7
+  }
+
+  const createService = () => {
+    const prisma = {
+      blueprintAssignment: {
+        findFirst: stub().resolves({
+          blueprintAssignmentProblem: [{ problemId: 1 }],
+          assignment: copies
+        })
+      },
+      assignmentProblem: {
+        findMany: stub().resolves(
+          copies.map(({ id, groupId }) => ({
+            assignmentId: id,
+            assignment: { groupId, dueTime: past }
+          }))
+        )
+      },
+      submission: {
+        findMany: stub().resolves([{ userId: 1 }, { userId: 2 }])
+      },
+      checkRequest: { create: stub().resolves({ id: 1 }) }
+    }
+    const publish = { publishCheckRequestMessage: stub().resolves() }
+    const access = { assertBlueprintLeader: stub().resolves() }
+    const service = new CheckService(
+      prisma as unknown as PrismaService,
+      publish as unknown as CheckPublicationService,
+      access as unknown as BlueprintAccessService
+    )
+    return { service, prisma, publish, access }
+  }
+
+  it('checks every linked copy in one request and publishes it', async () => {
+    const { service, prisma, publish, access } = createService()
+    const check = await service.checkBlueprintAssignmentProblem(target)
+
+    expect(access.assertBlueprintLeader.calledOnceWithExactly(leader, 7)).to.be
+      .true
+    const { data } = prisma.checkRequest.create.firstCall.args[0]
+    expect(data.problemId).to.equal(1)
+    expect(data.userId).to.equal(leader.id)
+    expect(
+      data.assignments.create.map(
+        ({ assignmentId }: { assignmentId: number }) => assignmentId
+      )
+    ).to.deep.equal([10, 11])
+    expect(
+      prisma.submission.findMany.firstCall.args[0].where.assignmentId
+    ).to.deep.equal({ in: [10, 11] })
+    expect(publish.publishCheckRequestMessage.firstCall.args[0]).to.deep.equal({
+      check
+    })
+  })
+
+  it('rejects a non-leader before reading the blueprint assignment', async () => {
+    const { service, prisma, access } = createService()
+    access.assertBlueprintLeader.rejects(
+      new ForbiddenAccessException('Only blueprint leader')
+    )
+    await expect(
+      service.checkBlueprintAssignmentProblem(target)
+    ).to.be.rejectedWith(ForbiddenAccessException)
+    expect(prisma.blueprintAssignment.findFirst.called).to.equal(false)
+    expect(prisma.checkRequest.create.called).to.equal(false)
+  })
+
+  const rejections: [
+    string,
+    (prisma: ReturnType<typeof createService>['prisma']) => void,
+    new (...args: never[]) => Error
+  ][] = [
+    [
+      'the blueprint assignment is not in the blueprint',
+      (prisma) => prisma.blueprintAssignment.findFirst.resolves(null),
+      EntityNotExistException
+    ],
+    [
+      'no section has a copy of the blueprint assignment',
+      (prisma) =>
+        prisma.blueprintAssignment.findFirst.resolves({
+          blueprintAssignmentProblem: [{ problemId: 1 }],
+          assignment: []
+        }),
+      EntityNotExistException
+    ],
+    [
+      'a copy is missing the problem',
+      (prisma) =>
+        prisma.assignmentProblem.findMany.resolves([
+          { assignmentId: 10, assignment: { groupId: 1, dueTime: past } }
+        ]),
+      EntityNotExistException
+    ],
+    [
+      'a copy has not passed its due time',
+      (prisma) =>
+        prisma.assignmentProblem.findMany.resolves([
+          { assignmentId: 10, assignment: { groupId: 1, dueTime: past } },
+          { assignmentId: 11, assignment: { groupId: 2, dueTime: future } }
+        ]),
+      ForbiddenException
+    ],
+    [
+      'fewer than two users submitted across the copies',
+      (prisma) => prisma.submission.findMany.resolves([{ userId: 1 }]),
+      EntityNotExistException
+    ]
+  ]
+
+  for (const [reason, arrange, error] of rejections) {
+    it(`creates no request when ${reason}`, async () => {
+      const { service, prisma, publish } = createService()
+      arrange(prisma)
+      await expect(
+        service.checkBlueprintAssignmentProblem(target)
+      ).to.be.rejectedWith(error)
+      expect(prisma.checkRequest.create.called).to.equal(false)
+      expect(publish.publishCheckRequestMessage.called).to.equal(false)
+    })
+  }
+})
+
 describe('CheckService group scope', () => {
   let groupOneAssignment: number
   let groupTwoAssignment: number
@@ -215,6 +354,7 @@ describe('CheckService group scope', () => {
     const module = await Test.createTestingModule({
       providers: [
         CheckService,
+        BlueprintAccessService,
         PrismaTestService,
         { provide: PrismaService, useExisting: PrismaTestService },
         {

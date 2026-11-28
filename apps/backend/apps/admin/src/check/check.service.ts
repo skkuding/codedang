@@ -15,6 +15,7 @@ import {
   UnprocessableDataException
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
+import { BlueprintAccessService } from '@admin/blueprint-course/blueprint-access.service'
 import { CheckPublicationService } from './check-pub.service'
 import { Match } from './model/check-result.dto'
 import {
@@ -28,7 +29,8 @@ export class CheckService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly publish: CheckPublicationService
+    private readonly publish: CheckPublicationService,
+    private readonly blueprintAccess: BlueprintAccessService
   ) {}
 
   /**
@@ -232,6 +234,75 @@ export class CheckService {
       problemId,
       idOptions: {
         assignmentIds: [assignmentId]
+      }
+    })
+  }
+
+  /**
+   * Blueprint 과제의 problem에 대해, 연결된 모든 사본 과제(Section)를 묶어 표절 검사를 요청합니다.
+   *
+   * @param {AuthenticatedUser} user 검사를 요청한 유저
+   * @param {CreatePlagiarismCheckInput} checkInput 표절 검사 설정
+   * @param {number} blueprintAssignmentId Blueprint 과제 아이디
+   * @param {number} problemId 문제 아이디
+   * @param {number} blueprintId Blueprint 강좌 아이디
+   * @returns {CheckRequest} 표절 검사를 요청한 기록을 반환합니다.
+   * @throws {ForbiddenAccessException} Blueprint leader가 아닐 때 발생합니다.
+   * @throws {EntityNotExistException} 아래와 같은 경우 발생합니다.
+   * - Blueprint 강좌가 존재하지 않을 때
+   * - Blueprint 과제가 주어진 Blueprint 강좌에 존재하지 않을 때
+   * - Blueprint 과제에 연결된 사본 과제가 없을 때
+   * - 사본 과제에 AssignmentProblem 또는 dueTime이 없을 때
+   * @throws {ForbiddenException} 사본 과제 중 dueTime이 지나지 않은 과제가 있을 때 발생합니다.
+   */
+  @Span()
+  async checkBlueprintAssignmentProblem({
+    user,
+    checkInput,
+    blueprintAssignmentId,
+    problemId,
+    blueprintId
+  }: {
+    user: AuthenticatedUser
+    checkInput: CreatePlagiarismCheckInput
+    blueprintAssignmentId: number
+    problemId: number
+    blueprintId: number
+  }) {
+    await this.blueprintAccess.assertBlueprintLeader(user, blueprintId)
+
+    const blueprintAssignment = await this.prisma.blueprintAssignment.findFirst(
+      {
+        where: {
+          id: blueprintAssignmentId,
+          blueprintCourseId: blueprintId
+        },
+        select: {
+          assignment: {
+            select: { id: true, groupId: true }
+          }
+        }
+      }
+    )
+    if (!blueprintAssignment) {
+      throw new EntityNotExistException('BlueprintAssignment')
+    }
+    if (blueprintAssignment.assignment.length === 0) {
+      throw new EntityNotExistException('Linked Assignment')
+    }
+
+    const targets = blueprintAssignment.assignment.map(({ id, groupId }) => ({
+      assignmentId: id,
+      groupId
+    }))
+    await this.validateAssignments({ problemId, targets })
+
+    return await this.checkProblem({
+      userId: user.id,
+      checkInput,
+      problemId,
+      idOptions: {
+        assignmentIds: targets.map(({ assignmentId }) => assignmentId)
       }
     })
   }

@@ -1,6 +1,15 @@
 import { Args, Context, Int, Mutation, Resolver, Query } from '@nestjs/graphql'
-import { AuthenticatedRequest, UseGroupLeaderGuard } from '@libs/auth'
-import { CursorValidationPipe, GroupIDPipe, RequiredIntPipe } from '@libs/pipe'
+import {
+  AuthenticatedRequest,
+  UseDisableGroupLeaderGuard,
+  UseGroupLeaderGuard
+} from '@libs/auth'
+import {
+  CursorValidationPipe,
+  GroupIDPipe,
+  IDValidationPipe,
+  RequiredIntPipe
+} from '@libs/pipe'
 import { CheckRequest } from '@admin/@generated'
 import { CheckService } from './check.service'
 import {
@@ -49,6 +58,30 @@ export class CheckResolver {
       assignmentId,
       problemId,
       groupId
+    })
+  }
+
+  @Mutation(() => CheckRequest)
+  @UseDisableGroupLeaderGuard()
+  async checkBlueprintAssignmentSubmissions(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('input', {
+      nullable: false,
+      type: () => CreatePlagiarismCheckInput
+    })
+    checkInput: CreatePlagiarismCheckInput,
+    @Args('problemId', { type: () => Int }) problemId: number,
+    @Args('blueprintAssignmentId', { type: () => Int }, IDValidationPipe)
+    blueprintAssignmentId: number,
+    @Args('blueprintId', { type: () => Int }, IDValidationPipe)
+    blueprintId: number
+  ): Promise<CheckRequest> {
+    return await this.checkService.checkBlueprintAssignmentProblem({
+      user: req.user,
+      checkInput,
+      blueprintAssignmentId,
+      problemId,
+      blueprintId
     })
   }
 
