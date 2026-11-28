@@ -263,3 +263,76 @@ func (s *S3Manager) Delete(ctx context.Context, problemId int, ids []int) error 
 	}
 	return nil
 }
+
+// GetInput reads only the requested testcase's input and hidden tag.
+func (s *S3Manager) GetInput(
+	ctx context.Context,
+	problemId int,
+	testcaseId int,
+) (ElementOut, error) {
+	key := fmt.Sprintf("%d/%d.in", problemId, testcaseId)
+
+	object, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return ElementOut{}, fmt.Errorf("get input %s: %w", key, err)
+	}
+	defer object.Body.Close()
+
+	body, err := io.ReadAll(object.Body)
+	if err != nil {
+		return ElementOut{}, fmt.Errorf("read input %s: %w", key, err)
+	}
+
+	tags, err := s.client.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return ElementOut{}, fmt.Errorf("get input tags %s: %w", key, err)
+	}
+
+	hidden := false
+	for _, tag := range tags.TagSet {
+		if aws.ToString(tag.Key) == "hidden" &&
+			aws.ToString(tag.Value) == "true" {
+			hidden = true
+			break
+		}
+	}
+
+	return ElementOut{
+		Id:     testcaseId,
+		In:     string(body),
+		Hidden: hidden,
+	}, nil
+}
+
+// PutOutput writes only the output of an existing testcase.
+func (s *S3Manager) PutOutput(
+	ctx context.Context,
+	problemId int,
+	testcaseId int,
+	output string,
+	hidden bool,
+) error {
+	key := fmt.Sprintf("%d/%d.out", problemId, testcaseId)
+	tagging := "hidden=false"
+	if hidden {
+		tagging = "hidden=true"
+	}
+
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:  aws.String(s.bucket),
+		Key:     aws.String(key),
+		Body:    strings.NewReader(output),
+		Tagging: aws.String(tagging),
+	})
+	if err != nil {
+		return fmt.Errorf("put output %s: %w", key, err)
+	}
+
+	return nil
+}

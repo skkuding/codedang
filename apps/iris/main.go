@@ -18,6 +18,7 @@ import (
 	"github.com/skkuding/codedang/apps/iris/src/handler/judge"
 	"github.com/skkuding/codedang/apps/iris/src/handler/run"
 	"github.com/skkuding/codedang/apps/iris/src/handler/validate"
+  "github.com/skkuding/codedang/apps/iris/src/handler/solution"
 	"github.com/skkuding/codedang/apps/iris/src/loader"
 	"github.com/skkuding/codedang/apps/iris/src/router"
 	"github.com/skkuding/codedang/apps/iris/src/service/file"
@@ -136,12 +137,15 @@ func main() {
 
 	validateTaskFactory := validate.NewFactory(testcaseManager, sandbox, logProvider)
 
+  solutionTaskFactory := solution.NewFactory(testcaseManager, sandbox, logProvider)
+
 	routeProvider := router.NewRouter(
 		taskRunner,
 		judgeTaskFactory,
 		runTaskFactory,
 		generateTaskFactory,
 		validateTaskFactory,
+    solutionTaskFactory,
 		logProvider,
 		defaultTracer,
 	)

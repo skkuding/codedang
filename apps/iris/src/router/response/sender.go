@@ -38,6 +38,10 @@ type validateEncoder struct {
 	messageID string
 	problemID int
 }
+type solutionEncoder struct {
+	messageID string
+	problemID int
+}
 type checkEncoder struct {
 	messageID string
 	problemID int
@@ -67,6 +71,8 @@ func newEncoder(path constants.MessageType, messageID string, data []byte) (enco
 		return newGenerateEncoder(messageID, data)
 	case constants.Validate:
 		return newValidateEncoder(messageID, data)
+  case constants.Solution:
+	  return newSolutionEncoder(messageID, data)
 	case constants.Check:
 		return newCheckEncoder(messageID, data)
 	default:
@@ -166,4 +172,31 @@ func problemIDFrom(data []byte) (int, error) {
 
 func marshalFallback(encoder encoder, marshalErr error) ([]byte, error) {
 	return encoder.Marshal(nil, taskerror.New("router", taskerror.SERVER_ERROR, logger.ERROR, fmt.Errorf("marshal response: %w", marshalErr)))
+}
+
+func (s solutionEncoder) Marshal(
+	result json.RawMessage,
+	taskErr error,
+) ([]byte, error) {
+	return NewSolutionResponse(
+		s.messageID,
+		s.problemID,
+		result,
+		taskErr,
+	).Marshal()
+}
+
+func (s solutionEncoder) MessageType() constants.MessageType {
+	return constants.Solution
+}
+
+func newSolutionEncoder(
+	messageID string,
+	data []byte,
+) (encoder, error) {
+	problemID, err := problemIDFrom(data)
+	return solutionEncoder{
+		messageID: messageID,
+		problemID: problemID,
+	}, err
 }

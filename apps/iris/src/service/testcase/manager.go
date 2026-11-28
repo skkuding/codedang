@@ -14,6 +14,11 @@ type TestcaseReader interface {
 	GetTestcase(ctx context.Context, problemId string, testcaseFilter TestcaseFilterCode) (Testcase, error)
 }
 
+type SolutionTestcaseStore interface {
+	GetInput(ctx context.Context, problemId int, testcaseId int) (loader.ElementOut, error)
+	SaveOutput(ctx context.Context, problemId int, testcaseId int, output string, hidden bool) error
+}
+
 type TestcaseWriter interface {
 	SaveTestcase(ctx context.Context, problemId string, hidden bool, data []loader.ElementIn) ([]int, error)
 }
@@ -21,6 +26,7 @@ type TestcaseWriter interface {
 type TestcaseManager interface {
 	TestcaseReader
 	TestcaseWriter
+  SolutionTestcaseStore
 }
 
 type testcaseManager struct {
@@ -201,4 +207,30 @@ func (t *testcaseManager) GetTestcase(ctx context.Context, problemId string, tes
 	}
 
 	return testcase, nil
+}
+
+func (t *testcaseManager) GetInput(
+	ctx context.Context,
+	problemId int,
+	testcaseId int,
+) (loader.ElementOut, error) {
+	if problemId <= 0 || testcaseId <= 0 {
+		return loader.ElementOut{}, fmt.Errorf("problemId and testcaseId must be positive")
+	}
+
+	return t.s3Manager.GetInput(ctx, problemId, testcaseId)
+}
+
+func (t *testcaseManager) SaveOutput(
+	ctx context.Context,
+	problemId int,
+	testcaseId int,
+	output string,
+	hidden bool,
+) error {
+	if problemId <= 0 || testcaseId <= 0 {
+		return fmt.Errorf("problemId and testcaseId must be positive")
+	}
+
+	return t.s3Manager.PutOutput(ctx, problemId, testcaseId, output, hidden)
 }
