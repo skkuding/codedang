@@ -106,6 +106,7 @@ export function VerificationRunCard({
               </pre>
             )
           )}
+          {/* TODO: 검증 결과 파일 다운로드 API 연동 후, 우측에 '파일 다운받기' 버튼 추가 */}
         </div>
       )}
     </SectionCard>
