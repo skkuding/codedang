@@ -140,7 +140,7 @@ pnpm test
 DATABASE_URL="$TEST_DATABASE_URL" pnpm exec mocha apps/client/src/group/group.service.spec.ts
 ```
 
-테스트가 개발 DB에 연결하거나 개발 DB를 초기화하지 않도록, 다음 경우에는 실행 전에 중단됩니다. (`apps/backend/libs/prisma/src/test-db-guard.ts`)
+테스트가 개발 DB에 연결하거나 개발 DB를 초기화하지 않도록, `pnpm test`와 `apps/backend`의 `.mocharc.json`을 사용하는 mocha 실행은 다음 경우에 실행 전에 중단됩니다. (`apps/backend/libs/prisma/src/test-db-guard.ts`) `.mocharc.json`을 거치지 않는 실행(예: `--no-config`, 별도 설정의 테스트 러너)은 검사하지 않습니다.
 
 - `TEST_DATABASE_URL`이 없거나 PostgreSQL 연결 대상을 확정할 수 없는 경우
 - `DATABASE_URL`과 `TEST_DATABASE_URL`이 서로 다른 DB를 가리키는 경우 (예: `set -a; source .env` 후 `pnpm exec mocha` 실행)

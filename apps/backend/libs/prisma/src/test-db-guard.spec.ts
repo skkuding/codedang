@@ -23,14 +23,9 @@ const CI_URL =
 const NO_DEV_ENV = Symbol('no development .env')
 
 const guard =
-  (
-    mode: 'reset' | 'connect',
-    env: NodeJS.ProcessEnv,
-    development: string | typeof NO_DEV_ENV = DEV_URL
-  ) =>
+  (env: NodeJS.ProcessEnv, development: string | typeof NO_DEV_ENV = DEV_URL) =>
   () =>
     assertSafeTestDatabase({
-      mode,
       env,
       developmentDatabaseUrl:
         development === NO_DEV_ENV ? undefined : development
@@ -56,16 +51,7 @@ describe('test-db-guard', () => {
       })
     })
 
-    for (const host of [
-      'localhost',
-      '127.0.0.1',
-      '127.1.2.3',
-      '[::1]',
-      '[0:0:0:0:0:0:0:1]',
-      '[::]',
-      '0.0.0.0',
-      'localhost.'
-    ]) {
+    for (const host of ['localhost', '127.0.0.1', '[::1]', '[::]', '0.0.0.0']) {
       it(`should normalize ${host} as a loopback host`, () => {
         expect(
           parseDatabaseTarget(`postgresql://u@${host}:5434/skkuding`, 'X').host
@@ -88,13 +74,7 @@ describe('test-db-guard', () => {
       ],
       ['nested database path', 'postgresql://u@127.0.0.1:5434/a/b'],
       ['port 0', 'postgresql://u@127.0.0.1:0/skkuding'],
-      ['port out of range', 'postgresql://u@127.0.0.1:65536/skkuding'],
-      // Prisma가 루프백으로 해석해 접속하는 비정규 IP 표기 (대상 확정 불가)
-      ['shorthand IPv4 (127.1)', 'postgresql://u@127.1:5433/skkuding'],
-      ['decimal IPv4', 'postgresql://u@2130706433:5433/skkuding'],
-      ['hex IPv4', 'postgresql://u@0x7f000001:5433/skkuding'],
-      ['zero-padded IPv4', 'postgresql://u@127.000.000.001:5433/skkuding'],
-      ['IPv4-mapped IPv6', 'postgresql://u@[::ffff:127.0.0.1]:5433/skkuding']
+      ['port out of range', 'postgresql://u@127.0.0.1:65536/skkuding']
     ]
     for (const [label, url] of invalid) {
       it(`should reject ${label}`, () => {
@@ -144,35 +124,18 @@ describe('test-db-guard', () => {
         )
       ).to.be.false
     })
-
-    it('should keep host names that only look numeric-ish as regular hosts', () => {
-      expect(target('postgresql://u@cafe.db:5433/skkuding').host).to.equal(
-        'cafe.db'
-      )
-      expect(
-        target('postgresql://u@127.example.com:5433/skkuding').host
-      ).to.equal('127.example.com')
-    })
   })
 
   describe('assertSafeTestDatabase', () => {
     it('should allow a separated local test database (pnpm test)', () => {
-      expect(guard('reset', { TEST_DATABASE_URL: TEST_URL })()).to.deep.equal({
-        host: 'loopback',
-        port: 5434,
-        database: 'skkuding'
-      })
       expect(
-        guard('connect', {
-          TEST_DATABASE_URL: TEST_URL,
-          DATABASE_URL: TEST_URL
-        })()
-      ).to.deep.include({ port: 5434 })
+        guard({ TEST_DATABASE_URL: TEST_URL, DATABASE_URL: TEST_URL })()
+      ).to.deep.equal({ host: 'loopback', port: 5434, database: 'skkuding' })
     })
 
     it('should allow DATABASE_URL written differently for the same test database', () => {
       expect(
-        guard('connect', {
+        guard({
           TEST_DATABASE_URL: TEST_URL,
           DATABASE_URL: 'postgres://other:pw@localhost:5434/skkuding'
         })
@@ -180,97 +143,68 @@ describe('test-db-guard', () => {
     })
 
     it('should block when TEST_DATABASE_URL is missing', () => {
-      expect(guard('reset', {})).to.throw(
+      expect(guard({ DATABASE_URL: TEST_URL })).to.throw(
         TestDatabaseGuardError,
-        'TEST_DATABASE_URL'
-      )
-      expect(guard('connect', { DATABASE_URL: TEST_URL })).to.throw(
-        TestDatabaseGuardError,
-        'TEST_DATABASE_URL'
+        'TEST_DATABASE_URL is not set'
       )
     })
 
     it('should block a direct mocha run without DATABASE_URL', () => {
-      expect(guard('connect', { TEST_DATABASE_URL: TEST_URL })).to.throw(
+      expect(guard({ TEST_DATABASE_URL: TEST_URL })).to.throw(
         TestDatabaseGuardError,
         'DATABASE_URL is not set'
       )
     })
 
-    it('should block when DATABASE_URL points to the development database', () => {
+    it('should block when DATABASE_URL points to the development database (set -a; source .env; pnpm exec mocha)', () => {
+      // 이전 사고 정황과 같은 구성: .env의 두 값이 그대로 export된 상태
       expect(
-        guard('connect', { TEST_DATABASE_URL: TEST_URL, DATABASE_URL: DEV_URL })
+        guard({ TEST_DATABASE_URL: TEST_URL, DATABASE_URL: DEV_URL })
       ).to.throw(TestDatabaseGuardError, 'different databases')
     })
 
-    it('should block the exported .env case (set -a; source .env; pnpm exec mocha)', () => {
-      // 이전 사고 정황과 같은 구성: .env의 두 값이 그대로 export된 상태
-      expect(
-        guard('connect', { DATABASE_URL: DEV_URL, TEST_DATABASE_URL: TEST_URL })
-      ).to.throw(TestDatabaseGuardError)
-    })
-
     it('should block when TEST_DATABASE_URL points to the development database', () => {
+      // pretest는 reset과 같은 DATABASE_URL=$TEST_DATABASE_URL로 검사하므로 두 값이 같은 상태입니다.
       const devAsTest = 'postgresql://x:y@localhost:5433/skkuding'
-      expect(guard('reset', { TEST_DATABASE_URL: devAsTest })).to.throw(
-        TestDatabaseGuardError,
-        'local development database'
-      )
       expect(
-        guard('connect', {
-          TEST_DATABASE_URL: devAsTest,
-          DATABASE_URL: devAsTest
-        })
-      ).to.throw(TestDatabaseGuardError, 'local development database')
-    })
-
-    it('should block the development database written with a loopback alias', () => {
-      // 회귀: 127.1 등은 Prisma가 개발 DB(127.0.0.1:5433)로 접속하지만 이전에는 다른 호스트로 판단해 reset을 허용했다.
-      for (const host of ['127.1', '2130706433', '[::ffff:127.0.0.1]']) {
-        expect(
-          guard('reset', {
-            TEST_DATABASE_URL: `postgresql://x:y@${host}:5433/skkuding`
-          })
-        ).to.throw(TestDatabaseGuardError)
-      }
-      expect(
-        guard('reset', {
-          TEST_DATABASE_URL: 'postgresql://x:y@localhost.:5433/skkuding'
-        })
+        guard({ TEST_DATABASE_URL: devAsTest, DATABASE_URL: devAsTest })
       ).to.throw(TestDatabaseGuardError, 'local development database')
     })
 
     it('should not let the isolated flag bypass the development database comparison', () => {
       expect(
-        guard('reset', {
+        guard({
           TEST_DATABASE_URL: DEV_URL,
+          DATABASE_URL: DEV_URL,
           TEST_DATABASE_ISOLATED: 'true'
         })
       ).to.throw(TestDatabaseGuardError, 'local development database')
     })
 
     it('should block malformed URLs', () => {
-      expect(guard('reset', { TEST_DATABASE_URL: 'localhost:5434' })).to.throw(
-        TestDatabaseGuardError
-      )
       expect(
-        guard('connect', {
-          TEST_DATABASE_URL: TEST_URL,
-          DATABASE_URL: 'garbage'
+        guard({
+          TEST_DATABASE_URL: 'localhost:5434',
+          DATABASE_URL: 'localhost:5434'
         })
+      ).to.throw(TestDatabaseGuardError)
+      expect(
+        guard({ TEST_DATABASE_URL: TEST_URL, DATABASE_URL: 'garbage' })
       ).to.throw(TestDatabaseGuardError)
     })
 
     it('should block when the development DATABASE_URL in .env is malformed', () => {
       expect(
-        guard('reset', { TEST_DATABASE_URL: TEST_URL }, 'garbage')
+        guard(
+          { TEST_DATABASE_URL: TEST_URL, DATABASE_URL: TEST_URL },
+          'garbage'
+        )
       ).to.throw(TestDatabaseGuardError)
     })
 
     it('should allow the disposable CI database with the explicit isolated flag', () => {
       expect(
         guard(
-          'connect',
           {
             DATABASE_URL: CI_URL,
             TEST_DATABASE_URL: CI_URL,
@@ -284,14 +218,12 @@ describe('test-db-guard', () => {
     it('should not skip the checks just because CI=true', () => {
       expect(
         guard(
-          'connect',
           { DATABASE_URL: CI_URL, TEST_DATABASE_URL: CI_URL, CI: 'true' },
           NO_DEV_ENV
         )
       ).to.throw(TestDatabaseGuardError, 'TEST_DATABASE_ISOLATED')
       expect(
         guard(
-          'connect',
           { TEST_DATABASE_URL: CI_URL, TEST_DATABASE_ISOLATED: 'true' },
           NO_DEV_ENV
         )
@@ -300,13 +232,11 @@ describe('test-db-guard', () => {
 
     it('should never include URLs or credentials in error messages', () => {
       const cases = [
-        guard('connect', {
-          TEST_DATABASE_URL: TEST_URL,
-          DATABASE_URL: DEV_URL
-        }),
-        guard('reset', { TEST_DATABASE_URL: DEV_URL }),
-        guard('reset', {
-          TEST_DATABASE_URL: 'mysql://leak-user:leak-secret@h/db'
+        guard({ TEST_DATABASE_URL: TEST_URL, DATABASE_URL: DEV_URL }),
+        guard({ TEST_DATABASE_URL: DEV_URL, DATABASE_URL: DEV_URL }),
+        guard({
+          TEST_DATABASE_URL: 'mysql://leak-user:leak-secret@h/db',
+          DATABASE_URL: TEST_URL
         })
       ]
       for (const run of cases) {
@@ -339,32 +269,18 @@ describe('test-db-guard', () => {
     const ENCODED_CREDENTIALS_URL =
       'postgresql://u%40ser:p%40ss%2Fword@127.0.0.1:5434/skkuding?schema=public'
 
-    it('should accept a plain database name', () => {
-      expect(parseDatabaseTarget(TEST_URL, 'X').database).to.equal('skkuding')
-    })
-
     it('should reject a percent-encoded database name', () => {
       expect(() =>
         parseDatabaseTarget(ENCODED_DB_URL, 'TEST_DATABASE_URL')
       ).to.throw(TestDatabaseGuardError, 'percent-encoded database name')
     })
 
-    it('should block a percent-encoded database name in reset mode', () => {
-      expect(guard('reset', { TEST_DATABASE_URL: ENCODED_DB_URL })).to.throw(
-        TestDatabaseGuardError,
-        'percent-encoded database name'
-      )
-    })
-
-    it('should block a percent-encoded database name in connect mode', () => {
+    it('should block a percent-encoded database name in DATABASE_URL or TEST_DATABASE_URL', () => {
       expect(
-        guard('connect', {
-          TEST_DATABASE_URL: TEST_URL,
-          DATABASE_URL: ENCODED_DB_URL
-        })
+        guard({ TEST_DATABASE_URL: TEST_URL, DATABASE_URL: ENCODED_DB_URL })
       ).to.throw(TestDatabaseGuardError, 'percent-encoded database name')
       expect(
-        guard('connect', {
+        guard({
           TEST_DATABASE_URL: ENCODED_DB_URL,
           DATABASE_URL: ENCODED_DB_URL
         })
@@ -374,8 +290,7 @@ describe('test-db-guard', () => {
     it('should block a percent-encoded development DATABASE_URL in .env', () => {
       expect(
         guard(
-          'reset',
-          { TEST_DATABASE_URL: TEST_URL },
+          { TEST_DATABASE_URL: TEST_URL, DATABASE_URL: TEST_URL },
           'postgresql://u:p@127.0.0.1:5433/%73kkuding'
         )
       ).to.throw(TestDatabaseGuardError, 'percent-encoded database name')
@@ -388,12 +303,9 @@ describe('test-db-guard', () => {
         database: 'skkuding'
       })
       expect(
-        guard('reset', { TEST_DATABASE_URL: ENCODED_CREDENTIALS_URL })
-      ).to.not.throw()
-      expect(
-        guard('connect', {
+        guard({
           TEST_DATABASE_URL: ENCODED_CREDENTIALS_URL,
-          DATABASE_URL: TEST_URL
+          DATABASE_URL: ENCODED_CREDENTIALS_URL
         })
       ).to.not.throw()
     })

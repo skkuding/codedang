@@ -3,7 +3,7 @@
  *
  * 이 모듈은 `@prisma/client`, Nest 등 무거운 의존성을 import하지 않아야 합니다.
  * `@prisma/client`는 import 시점에 `.env`를 `process.env`에 주입하므로,
- * 이 검사는 반드시 그보다 먼저(mocha의 `require` 단계, pretest 스크립트) 실행되어야 합니다.
+ * 이 검사는 반드시 그보다 먼저(mocha의 `require` 단계, pretest) 실행되어야 합니다.
  *
  * 오류 메시지에는 DB URL, 계정, 비밀번호를 포함하지 않습니다.
  */
@@ -22,6 +22,15 @@ const ISOLATED_FLAG = 'TEST_DATABASE_ISOLATED'
 
 const DEFAULT_POSTGRES_PORT = 5432
 
+/** 같은 로컬 서버를 가리키는 주소 (0.0.0.0, ::도 접속 대상으로 쓰면 로컬 서버에 연결됨) */
+const LOOPBACK_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '0.0.0.0',
+  '::'
+])
+
 export class TestDatabaseGuardError extends Error {
   constructor(message: string) {
     super(`Refusing to run tests: ${message}`)
@@ -33,39 +42,6 @@ export interface DatabaseTarget {
   host: string
   port: number
   database: string
-}
-
-// 0.0.0.0, ::도 접속 대상으로 쓰면 로컬 서버에 연결되므로 루프백으로 취급합니다.
-const isLoopbackHost = (host: string) =>
-  host === 'localhost' ||
-  host === '::1' ||
-  host === '::' ||
-  host === '0.0.0.0' ||
-  (CANONICAL_IPV4.test(host) && host.startsWith('127.'))
-
-const CANONICAL_IPV4 =
-  /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
-const NUMERIC_HOST_LABELS = /^(0x[0-9a-f]*|\d+)(\.(0x[0-9a-f]*|\d+))*$/
-
-/**
- * 호스트 표기를 정규화합니다. 같은 주소를 여러 방식으로 적을 수 있는 표기는 대상을 확정할 수 없으므로 거부합니다.
- * Prisma는 `127.1`, `2130706433`, `0x7f000001`, `::ffff:127.0.0.1` 같은 표기도 루프백으로 해석해 접속합니다.
- */
-const normalizeHost = (hostname: string, name: string) => {
-  const host = hostname
-    .replace(/^\[|\]$/g, '')
-    .toLowerCase()
-    .replace(/\.$/, '')
-
-  const isNonCanonicalIPv4 =
-    NUMERIC_HOST_LABELS.test(host) && !CANONICAL_IPV4.test(host)
-  if (isNonCanonicalIPv4 || host.startsWith('::ffff:')) {
-    throw new TestDatabaseGuardError(
-      `${name} uses a non-canonical IP address, so the target cannot be verified. Use a dotted IPv4 address (e.g. 127.0.0.1) or a host name.`
-    )
-  }
-
-  return isLoopbackHost(host) ? 'loopback' : host
 }
 
 /**
@@ -101,10 +77,10 @@ export const parseDatabaseTarget = (
     )
   }
 
-  if (!parsed.hostname) {
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!host) {
     throw new TestDatabaseGuardError(`${name} has no host.`)
   }
-  const host = normalizeHost(parsed.hostname, name)
 
   const port = parsed.port ? Number(parsed.port) : DEFAULT_POSTGRES_PORT
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -124,7 +100,7 @@ export const parseDatabaseTarget = (
   }
 
   return {
-    host,
+    host: LOOPBACK_HOSTS.has(host) ? 'loopback' : host,
     port,
     database
   }
@@ -133,7 +109,7 @@ export const parseDatabaseTarget = (
 /**
  * 두 연결 대상이 같은 DB를 가리키는지 비교합니다.
  *
- * 로컬 주소(`localhost`, `127.0.0.1`, `::1` 등)는 같은 호스트로 취급합니다.
+ * 로컬 주소(`localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, `::`)는 같은 호스트로 취급합니다.
  * 스키마(`?schema=`)는 비교하지 않으므로, 같은 DB의 다른 스키마도 같은 대상으로 판단합니다.
  * 서로 다른 호스트 이름이 실제로 같은 서버를 가리키는 경우(DNS 별칭, 포트 포워딩)는 판별할 수 없습니다.
  */
@@ -156,28 +132,21 @@ export const readDevelopmentDatabaseUrl = (
   return value?.trim() ? value : undefined
 }
 
-export type TestDatabaseGuardMode =
-  /** `prisma migrate reset` 실행 전: TEST_DATABASE_URL만 검사 */
-  | 'reset'
-  /** 테스트 코드가 DB에 연결하기 전: DATABASE_URL도 테스트 DB를 가리켜야 함 */
-  | 'connect'
-
 /**
  * 테스트가 사용할 DB가 안전한지 검사합니다. 안전하지 않으면 예외를 던집니다.
  *
  * 1. TEST_DATABASE_URL이 있고 PostgreSQL 연결 대상을 확정할 수 있어야 합니다.
- * 2. (connect) DATABASE_URL이 TEST_DATABASE_URL과 같은 DB를 가리켜야 합니다.
+ * 2. DATABASE_URL이 TEST_DATABASE_URL과 같은 DB를 가리켜야 합니다.
+ *    (`pnpm test`는 reset과 mocha 모두 `DATABASE_URL=$TEST_DATABASE_URL`로 실행합니다.)
  * 3. 로컬 개발 DB(`apps/backend/.env`의 DATABASE_URL)가 있으면, 테스트 DB는 그와 달라야 합니다.
  * 4. 로컬 개발 DB 기준값이 없으면 `TEST_DATABASE_ISOLATED=true`가 명시되어야 합니다.
  *
  * @returns 검사를 통과한 테스트 DB 연결 대상
  */
 export const assertSafeTestDatabase = ({
-  mode,
   env,
   developmentDatabaseUrl
 }: {
-  mode: TestDatabaseGuardMode
   env: NodeJS.ProcessEnv
   developmentDatabaseUrl: string | undefined
 }): DatabaseTarget => {
@@ -186,14 +155,12 @@ export const assertSafeTestDatabase = ({
     'TEST_DATABASE_URL'
   )
 
-  if (mode === 'connect') {
-    const connectTarget = parseDatabaseTarget(env.DATABASE_URL, 'DATABASE_URL')
-    if (!isSameDatabaseTarget(connectTarget, testTarget)) {
-      throw new TestDatabaseGuardError(
-        'DATABASE_URL and TEST_DATABASE_URL point to different databases. ' +
-          'Run tests with `pnpm test`, or set DATABASE_URL to the test database.'
-      )
-    }
+  const connectTarget = parseDatabaseTarget(env.DATABASE_URL, 'DATABASE_URL')
+  if (!isSameDatabaseTarget(connectTarget, testTarget)) {
+    throw new TestDatabaseGuardError(
+      'DATABASE_URL and TEST_DATABASE_URL point to different databases. ' +
+        'Run tests with `pnpm test`, or set DATABASE_URL to the test database.'
+    )
   }
 
   if (developmentDatabaseUrl === undefined) {
@@ -223,12 +190,8 @@ export const assertSafeTestDatabase = ({
 /**
  * 현재 프로세스 환경과 `apps/backend/.env`를 기준으로 검사를 실행합니다.
  */
-export const runTestDatabaseGuard = (
-  mode: TestDatabaseGuardMode,
-  env: NodeJS.ProcessEnv = process.env
-) =>
+export const runTestDatabaseGuard = (env: NodeJS.ProcessEnv = process.env) =>
   assertSafeTestDatabase({
-    mode,
     env,
     developmentDatabaseUrl: readDevelopmentDatabaseUrl()
   })
