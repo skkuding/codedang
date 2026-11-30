@@ -78,6 +78,7 @@ export function VerificationRunCard({
             <BulletIcon className="size-5" />
             <p>{DETAIL_TEXT}</p>
           </div>
+          {/* TODO: 검증 결과 파일 다운로드 API 연동 후, 실패 박스와 동일하게 우측에 '파일 다운받기' 버튼 추가 */}
         </div>
       )}
       {(isRejected || status === 'Failed') && (
