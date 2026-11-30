@@ -17,8 +17,6 @@ interface VerificationRunCardProps {
   errorMessage: string | null
 }
 
-const DETAIL_TEXT = '자세한 내용은 파일을 다운로드하여 확인하세요'
-
 export function VerificationRunCard({
   title,
   description,
@@ -76,7 +74,7 @@ export function VerificationRunCard({
           <div className="text-caption1_m_13 text-color-blue-50 flex items-center pl-7">
             <p>{dateFormatter(result.verifiedAt, 'YYYY.MM.DD HH:mm')}</p>
             <BulletIcon className="size-5" />
-            <p>{DETAIL_TEXT}</p>
+            <p>자세한 내용은 파일을 다운로드하여 확인하세요</p>
           </div>
           {/* TODO: 검증 결과 파일 다운로드 API 연동 후, 실패 박스와 동일하게 우측에 '파일 다운받기' 버튼 추가 */}
         </div>
@@ -98,7 +96,7 @@ export function VerificationRunCard({
             <div className="text-caption1_m_13 text-flowkit-red flex items-center pl-7">
               <p>{dateFormatter(result.verifiedAt, 'YYYY.MM.DD HH:mm')}</p>
               <BulletIcon className="size-5" />
-              <p>{DETAIL_TEXT}</p>
+              <p>자세한 내용은 파일을 다운로드하여 확인하세요</p>
             </div>
           ) : (
             errorMessage && (
