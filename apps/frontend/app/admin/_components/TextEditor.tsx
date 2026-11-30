@@ -6,6 +6,7 @@ import { cn } from '@/libs/utils'
 import ShrinkIcon from '@/public/icons/texteditor-shrink.svg'
 import type { Range } from '@tiptap/core'
 import { InputRule } from '@tiptap/core'
+import CharacterCount from '@tiptap/extension-character-count'
 import Code from '@tiptap/extension-code'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import Heading from '@tiptap/extension-heading'
@@ -34,6 +35,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { common, createLowlight } from 'lowlight'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { maxLength } from 'valibot'
 import { CodeBlockComponent } from './tiptap/CodeBlockComponent'
 import { FileDownloadNode } from './tiptap/FileDownloadNode'
 import { HeadingStyleBar } from './tiptap/HeadingStyleBar'
@@ -57,6 +59,7 @@ interface TextEditorProps {
   onShrink?: (richText: string) => void
   showToolbar?: boolean
   showInsertNodeBar?: boolean
+  maxLength?: number
 }
 
 export function TextEditor({
@@ -67,7 +70,8 @@ export function TextEditor({
   isExpanded = false,
   onShrink,
   showToolbar = true,
-  showInsertNodeBar = true
+  showInsertNodeBar = true,
+  maxLength
 }: TextEditorProps) {
   const lowlight = createLowlight(common)
 
@@ -98,6 +102,10 @@ export function TextEditor({
           editor.getHTML() === '<p></p>' ? placeholder : '',
         emptyEditorClass:
           'before:absolute before:text-gray-300 before:float-left before:content-[attr(data-placeholder)] before:pointer-events-none'
+      }),
+      CharacterCount.configure({
+        limit: maxLength ?? null,
+        mode: 'textSize'
       }),
       Underline,
       ImageExtension,
@@ -271,6 +279,7 @@ export function TextEditor({
               onChange={onChange}
               defaultValue={editor?.getHTML()}
               isExpanded={true}
+              maxLength={maxLength}
               onShrink={(content) => {
                 editor?.commands.setContent(content)
                 setIsExpandedScreenOpen(false)
