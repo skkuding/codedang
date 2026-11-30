@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config'
 import { RolesModule } from '@libs/auth'
 import { StorageModule } from '@libs/storage'
 import { ProblemController } from './controllers/problem.controller'
+import { ProblemTagLoader } from './loaders/problem-tag.loader'
 import { ProblemLoader } from './loaders/problem.loader'
 import {
   FileResolver,
@@ -26,6 +27,7 @@ import {
     ProblemResolver,
     ProblemTagResolver,
     ProblemLoader,
+    ProblemTagLoader,
     TagResolver,
     TestcaseResolver,
     FileResolver,
