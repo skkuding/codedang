@@ -50,7 +50,7 @@ export function ValidatorPage() {
 
       <SectionCard
         title="Validator 업로드"
-        description="Input 테스트케이스를 검증하는 파일 및 스크립트를 업로드하세요 (최대 한 개의 파일 업로드 가능)"
+        description="생성된 Input을 검증하는 파일 및 스크립트를 업로드하세요 (최대 한 개의 파일 업로드 가능)"
         headerClassName="gap-[6px]"
         actions={
           <FileUploadButton
