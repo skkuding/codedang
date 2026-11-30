@@ -107,17 +107,6 @@ describe('TagService', () => {
     })
   })
 
-  describe('getProblemTags', () => {
-    afterEach(() => {
-      db.problemTag.findMany.reset()
-    })
-
-    it('should return a problem tag array', async () => {
-      db.problemTag.findMany.resolves(exampleProblemTags)
-      expect(await service.getProblemTags(1)).to.deep.equal(exampleProblemTags)
-    })
-  })
-
   describe('getProblemTagsByProblemIds', () => {
     afterEach(() => {
       db.problemTag.findMany.reset()
