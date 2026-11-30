@@ -7,7 +7,11 @@ import {
   EntityNotExistException
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
-import { exampleProblemTags, exampleTag } from '../mock/mock'
+import {
+  exampleMultipleProblemTags,
+  exampleProblemTags,
+  exampleTag
+} from '../mock/mock'
 import { TagService } from './tag.service'
 
 const db = {
@@ -105,12 +109,46 @@ describe('TagService', () => {
 
   describe('getProblemTags', () => {
     afterEach(() => {
-      db.problemTestcase.findMany.reset()
+      db.problemTag.findMany.reset()
     })
 
     it('should return a problem tag array', async () => {
       db.problemTag.findMany.resolves(exampleProblemTags)
       expect(await service.getProblemTags(1)).to.deep.equal(exampleProblemTags)
+    })
+  })
+
+  describe('getProblemTagsByProblemIds', () => {
+    afterEach(() => {
+      db.problemTag.findMany.reset()
+    })
+
+    it('should return problem tags for multiple problemIds', async () => {
+      const problemIds = [1, 2]
+
+      db.problemTag.findMany.resolves(exampleMultipleProblemTags)
+
+      const result = await service.getProblemTagsByProblemIds(problemIds)
+
+      expect(result).to.deep.equal(exampleMultipleProblemTags)
+
+      expect(
+        db.problemTag.findMany.calledOnceWithExactly({
+          where: {
+            problemId: {
+              in: problemIds
+            }
+          }
+        })
+      ).to.be.true
+    })
+
+    it('should return an empty array when no problem tags exist', async () => {
+      db.problemTag.findMany.resolves([])
+
+      const result = await service.getProblemTagsByProblemIds([3])
+
+      expect(result).to.deep.equal([])
     })
   })
 })

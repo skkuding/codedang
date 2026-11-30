@@ -108,4 +108,14 @@ export class TagService {
       }
     })
   }
+
+  async getProblemTagsByProblemIds(problemIds: readonly number[]) {
+    return await this.prisma.problemTag.findMany({
+      where: {
+        problemId: {
+          in: [...problemIds]
+        }
+      }
+    })
+  }
 }
