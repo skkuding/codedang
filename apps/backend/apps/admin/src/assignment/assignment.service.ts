@@ -639,8 +639,8 @@ export class AssignmentService {
       }
     })
 
-    const scoreSummary = await this.getAssignmentScoreSummary(
-      userId,
+    const [scoreSummary] = await this.getAssignmentScoreSummariesByUserIds(
+      [userId],
       assignmentId
     )
 
@@ -752,10 +752,14 @@ export class AssignmentService {
     }
   }
 
-  /**
-   * 특정 user의 특정 Assignment에 대한 총점, 통과한 문제 개수와 각 문제별 테스트케이스 통과 개수를 불러옵니다.
-   */
-  async getAssignmentScoreSummary(userId: number, assignmentId: number) {
+  async getAssignmentScoreSummariesByUserIds(
+    userIds: readonly number[],
+    assignmentId: number
+  ) {
+    if (userIds.length === 0) {
+      return []
+    }
+
     const [assignmentProblems, rawAssignmentProblemRecords] = await Promise.all(
       [
         this.prisma.assignmentProblem.findMany({
@@ -765,67 +769,35 @@ export class AssignmentService {
         }),
         this.prisma.assignmentProblemRecord.findMany({
           where: {
-            userId,
-            assignmentId
+            assignmentId,
+            userId: { in: [...userIds] }
           }
         })
       ]
     )
 
-    // 오직 현재 Assignment에 남아있는 문제들의 제출에 대해서만 ScoreSummary 계산
     const assignmentProblemIds = assignmentProblems.map(
-      (assignmentProblem) => assignmentProblem.problemId
-    )
-    const assignmentProblemRecords = rawAssignmentProblemRecords.filter(
-      (record) => assignmentProblemIds.includes(record.problemId)
+      (problem) => problem.problemId
     )
 
-    const maxScoreMap = assignmentProblems.reduce(
-      (map, problem) => {
-        map[problem.problemId] = problem.score
-        return map
-      },
-      {} as Record<number, number>
+    const maxScoreMap = new Map(
+      assignmentProblems.map((problem) => [problem.problemId, problem.score])
     )
 
-    const problemScores = assignmentProblemRecords.map((record) => ({
-      problemId: record.problemId,
-      score: record.score,
-      maxScore: maxScoreMap[record.problemId],
-      finalScore: record.finalScore
-    }))
-
-    // const testcaseCounts = await this.prisma.problemTestcase.groupBy({
-    //   by: ['problemId'],
-    //   where: {
-    //     problemId: { in: assignmentProblemIds },
-    //     isOutdated: false
-    //   },
-    //   // eslint-disable-next-line @typescript-eslint/naming-convention
-    //   _count: {
-    //     problemId: true
-    //   }
-    // })
-
-    /**
-     * 각 문제 별 Testcase 개수
-     */
-    // const testcaseCountMap = testcaseCounts.reduce(
-    //   (map, { problemId, _count }) => {
-    //     map[problemId] = _count.problemId
-    //     return map
-    //   },
-    //   {} as Record<number, number>
-    // )
+    const assignmentPerfectScore = assignmentProblems.reduce(
+      (total, { score }) => total + score,
+      0
+    )
 
     const submissions = await this.prisma.submission.findMany({
       where: {
         assignmentId,
-        userId,
+        userId: { in: [...userIds] },
         problemId: { in: assignmentProblemIds }
       },
       select: {
         id: true,
+        userId: true,
         problemId: true,
         createTime: true,
         result: true,
@@ -842,83 +814,113 @@ export class AssignmentService {
       orderBy: [{ createTime: 'desc' }, { id: 'desc' }]
     })
 
-    const latestSubmissionMap = new Map<number, (typeof submissions)[number]>()
+    const groupByUserId = <T extends { userId: number | null }>(
+      items: readonly T[]
+    ) => {
+      const map = new Map<number, T[]>()
 
-    for (const submission of submissions) {
-      if (!latestSubmissionMap.has(submission.problemId)) {
-        latestSubmissionMap.set(submission.problemId, submission)
+      for (const item of items) {
+        if (item.userId === null) continue
+
+        const group = map.get(item.userId) ?? []
+        group.push(item)
+        map.set(item.userId, group)
       }
+
+      return map
     }
 
-    /**
-     * 문제 별 Accepted된 testcase의 개수 (latestSubmission 기준)
-     */
-    const acceptedCountsByProblem = assignmentProblemIds.reduce(
-      (map, problemId) => {
-        const latestSubmission = latestSubmissionMap.get(problemId)
-        if (!latestSubmission) {
-          map[problemId] = { acceptedCount: 0, totalCount: 0 }
-          return map
-        }
-
-        const acceptedCount = latestSubmission.submissionResult.reduce(
-          (acc, testcaseResult) =>
-            testcaseResult.result === ResultStatus.Accepted ? acc + 1 : acc,
-          0
-        )
-
-        map[problemId] = {
-          acceptedCount,
-          totalCount: latestSubmission.submissionResult.length
-        }
-        return map
-      },
-      {} as Record<number, { acceptedCount: number; totalCount: number }>
+    const recordsByUserId = groupByUserId(
+      rawAssignmentProblemRecords.filter((record) =>
+        maxScoreMap.has(record.problemId)
+      )
     )
 
-    /**
-     * 문제 별 score과 testcase 개수(전체, 정답)에 대한 집합 배열
-     */
-    const scoreSummaryByProblem = assignmentProblemIds.map((problemId) => {
-      const problemScore =
-        problemScores.find((score) => score.problemId === problemId) ?? null
+    const submissionsByUserId = groupByUserId(submissions)
 
-      const testcaseInfo = acceptedCountsByProblem[problemId] ?? {
-        acceptedCount: 0,
-        totalCount: 0
+    const buildProblemScores = (
+      records: typeof rawAssignmentProblemRecords
+    ) => {
+      return records.map((record) => ({
+        problemId: record.problemId,
+        score: record.score,
+        maxScore: maxScoreMap.get(record.problemId) ?? 0,
+        finalScore: record.finalScore
+      }))
+    }
+
+    const getLatestSubmissions = (userSubmissions: typeof submissions) => {
+      const latestSubmissionMap = new Map<
+        number,
+        (typeof submissions)[number]
+      >()
+
+      for (const submission of userSubmissions) {
+        if (!latestSubmissionMap.has(submission.problemId)) {
+          latestSubmissionMap.set(submission.problemId, submission)
+        }
+      }
+
+      return latestSubmissionMap
+    }
+
+    const calculateTestcaseCounts = (
+      submission: (typeof submissions)[number] | undefined
+    ) => {
+      if (!submission) {
+        return {
+          acceptedTestcaseCount: 0,
+          totalTestcaseCount: 0
+        }
       }
 
       return {
-        problemId,
-        score: problemScore?.score ?? new Prisma.Decimal(0),
-        maxScore: problemScore?.maxScore ?? 0,
-        finalScore: problemScore?.finalScore ?? null,
-        acceptedTestcaseCount: testcaseInfo.acceptedCount,
-        totalTestcaseCount: testcaseInfo.totalCount
+        acceptedTestcaseCount: submission.submissionResult.filter(
+          (result) => result.result === ResultStatus.Accepted
+        ).length,
+        totalTestcaseCount: submission.submissionResult.length
       }
-    })
-
-    const scoreSummary = {
-      submittedProblemCount: assignmentProblemRecords.filter(
-        (record) => record.isSubmitted
-      ).length, // Assignment에 존재하는 문제 중 제출된 문제의 개수
-      totalProblemCount: assignmentProblems.length, // Assignment에 존재하는 Problem의 총 개수
-      userAssignmentScore: problemScores.reduce(
-        (total, { score }) => total.plus(score),
-        new Prisma.Decimal(0)
-      ), // Assignment에서 유저가 받은 점수
-      assignmentPerfectScore: assignmentProblems.reduce(
-        (total, { score }) => total + score,
-        0
-      ), // Assignment의 만점
-      userAssignmentFinalScore: assignmentProblemRecords.reduce(
-        (total, { finalScore }) => total.plus(finalScore ?? 0),
-        new Prisma.Decimal(0)
-      ),
-      scoreSummaryByProblem // 개별 Problem의 점수 및 테스트케이스 개수(정답, 전체) 리스트
     }
 
-    return scoreSummary
+    const calculateScoreSummary = (userId: number) => {
+      const records = recordsByUserId.get(userId) ?? []
+      const userSubmissions = submissionsByUserId.get(userId) ?? []
+
+      const problemScores = buildProblemScores(records)
+      const latestSubmissions = getLatestSubmissions(userSubmissions)
+
+      const scoreSummaryByProblem = assignmentProblemIds.map((problemId) => {
+        const problemScore = problemScores.find(
+          (score) => score.problemId === problemId
+        )
+
+        return {
+          problemId,
+          score: problemScore?.score ?? new Prisma.Decimal(0),
+          maxScore: problemScore?.maxScore ?? 0,
+          finalScore: problemScore?.finalScore ?? null,
+          ...calculateTestcaseCounts(latestSubmissions.get(problemId))
+        }
+      })
+
+      return {
+        submittedProblemCount: records.filter((record) => record.isSubmitted)
+          .length,
+        totalProblemCount: assignmentProblems.length,
+        userAssignmentScore: problemScores.reduce(
+          (total, { score }) => total.plus(score),
+          new Prisma.Decimal(0)
+        ),
+        assignmentPerfectScore,
+        userAssignmentFinalScore: records.reduce(
+          (total, { finalScore }) => total.plus(finalScore ?? 0),
+          new Prisma.Decimal(0)
+        ),
+        scoreSummaryByProblem
+      }
+    }
+
+    return userIds.map(calculateScoreSummary)
   }
 
   async getAssignmentScoreSummaries(
@@ -994,20 +996,24 @@ export class AssignmentService {
       }
     })
 
-    const assignmentRecordsWithScoreSummary = await Promise.all(
-      assignmentRecords.map(async (record) => {
+    const userIds = assignmentRecords.map((record) => record.userId as number)
+
+    const scoreSummaries = await this.getAssignmentScoreSummariesByUserIds(
+      userIds,
+      assignmentId
+    )
+
+    const assignmentRecordsWithScoreSummary = assignmentRecords.map(
+      (record, index) => {
         return {
           userId: record.userId,
           username: record.user?.username,
           studentId: record.user?.studentId,
           realName: record.user?.userProfile?.realName,
           major: record.user?.major,
-          ...(await this.getAssignmentScoreSummary(
-            record.userId as number,
-            assignmentId
-          ))
+          ...scoreSummaries[index]
         }
-      })
+      }
     )
 
     return assignmentRecordsWithScoreSummary

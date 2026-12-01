@@ -459,11 +459,12 @@ describe('AssignmentService', () => {
     })
   })
 
-  describe('getAssignmentScoreSummary', () => {
+  describe('getAssignmentScoreSummariesByUserIds', () => {
     it('should return score summary', async () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 30,
           finalScore: 25,
@@ -479,8 +480,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -507,6 +508,7 @@ describe('AssignmentService', () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 40,
           finalScore: null,
@@ -522,8 +524,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -550,6 +552,7 @@ describe('AssignmentService', () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 0,
           finalScore: null,
@@ -565,8 +568,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -601,8 +604,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -623,6 +626,73 @@ describe('AssignmentService', () => {
           }
         ]
       })
+    })
+
+    it('should return score summaries for multiple users', async () => {
+      const anotherUserId = userId + 1
+
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+
+      db.assignmentProblemRecord.findMany.resolves([
+        {
+          userId,
+          problemId,
+          score: 30,
+          finalScore: 25,
+          isSubmitted: true
+        },
+        {
+          userId: anotherUserId,
+          problemId,
+          score: 40,
+          finalScore: 35,
+          isSubmitted: true
+        }
+      ])
+
+      db.submission.findMany.resolves([])
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [userId, anotherUserId],
+        assignmentId
+      )
+
+      expect(summaries).to.deep.equal([
+        {
+          submittedProblemCount: 1,
+          totalProblemCount: 1,
+          userAssignmentScore: new Prisma.Decimal(30),
+          assignmentPerfectScore: 50,
+          userAssignmentFinalScore: new Prisma.Decimal(25),
+          scoreSummaryByProblem: [
+            {
+              problemId,
+              score: 30,
+              maxScore: 50,
+              finalScore: 25,
+              acceptedTestcaseCount: 0,
+              totalTestcaseCount: 0
+            }
+          ]
+        },
+        {
+          submittedProblemCount: 1,
+          totalProblemCount: 1,
+          userAssignmentScore: new Prisma.Decimal(40),
+          assignmentPerfectScore: 50,
+          userAssignmentFinalScore: new Prisma.Decimal(35),
+          scoreSummaryByProblem: [
+            {
+              problemId,
+              score: 40,
+              maxScore: 50,
+              finalScore: 35,
+              acceptedTestcaseCount: 0,
+              totalTestcaseCount: 0
+            }
+          ]
+        }
+      ])
     })
   })
 
