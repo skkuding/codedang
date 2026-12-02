@@ -967,6 +967,20 @@ describe('AssignmentService', () => {
         db.assignmentProblem.findMany.secondCall.args[0].where
       ).to.deep.equal({ assignmentId: { in: [1, 2] } })
     })
+
+    it('should fall back to 0 totalScore when no score rows remain for an assignment', async () => {
+      // 두 조회 사이에 assignment의 마지막 문제가 삭제되어 총점 조회 결과에 해당 assignment가 없는 경우
+      db.assignmentProblem.findMany.reset()
+      db.assignmentProblem.findMany
+        .onFirstCall()
+        .resolves([{ assignment: { ...assignment, group: {} }, score: 30 }])
+        .onSecondCall()
+        .resolves([])
+
+      const res = await service.getAssignmentsByProblemId(problemId, userId)
+
+      expect(res.ongoing[0]).to.include({ id: 1, totalScore: 0 })
+    })
   })
 
   describe('autoFinalizeScore', () => {

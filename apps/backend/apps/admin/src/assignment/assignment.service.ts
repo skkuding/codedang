@@ -1111,7 +1111,7 @@ export class AssignmentService {
     const assignments = assignmentProblems.map((assignmentProblem) => ({
       ...assignmentProblem.assignment,
       problemScore: assignmentProblem.score,
-      totalScore: totalScores.get(assignmentProblem.assignment.id)
+      totalScore: totalScores.get(assignmentProblem.assignment.id) ?? 0
     }))
 
     const now = new Date()
