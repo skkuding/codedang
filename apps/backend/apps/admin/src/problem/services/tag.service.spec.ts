@@ -90,20 +90,32 @@ describe('TagService', () => {
       ).to.be.rejectedWith(EntityNotExistException)
     })
   })
-  describe('getTag', () => {
+  describe('getTagsByIds', () => {
     afterEach(() => {
-      db.tag.findUnique.reset()
+      db.tag.findMany.reset()
     })
 
-    it('should return a tag object', async () => {
-      db.tag.findUnique.resolves(exampleTag)
-      expect(await service.getTag(1)).to.deep.equal(exampleTag)
+    it('should return tags for multiple tagIds with a single query', async () => {
+      const tagIds = [1, 2]
+      const tags = [exampleTag, { ...exampleTag, id: 2 }]
+      db.tag.findMany.resolves(tags)
+
+      const result = await service.getTagsByIds(tagIds)
+
+      expect(result).to.deep.equal(tags)
+      expect(
+        db.tag.findMany.calledOnceWithExactly({
+          where: { id: { in: tagIds } }
+        })
+      ).to.be.true
     })
 
-    it('should throw an EntityNotExist exception when tagId do not exist', async () => {
-      await expect(service.getTag(999)).to.be.rejectedWith(
-        EntityNotExistException
-      )
+    it('should return an empty array when no tags exist', async () => {
+      db.tag.findMany.resolves([])
+
+      const result = await service.getTagsByIds([999])
+
+      expect(result).to.deep.equal([])
     })
   })
 

@@ -89,16 +89,12 @@ export class TagService {
     return await this.prisma.tag.findMany()
   }
 
-  async getTag(tagId: number) {
-    const tag = await this.prisma.tag.findUnique({
+  async getTagsByIds(tagIds: readonly number[]) {
+    return await this.prisma.tag.findMany({
       where: {
-        id: tagId
+        id: { in: [...tagIds] }
       }
     })
-    if (tag == null) {
-      throw new EntityNotExistException('problem')
-    }
-    return tag
   }
 
   async getProblemTagsByProblemIds(problemIds: readonly number[]) {

@@ -5,6 +5,7 @@ import { StorageModule } from '@libs/storage'
 import { ProblemController } from './controllers/problem.controller'
 import { ProblemTagLoader } from './loaders/problem-tag.loader'
 import { ProblemLoader } from './loaders/problem.loader'
+import { TagLoader } from './loaders/tag.loader'
 import {
   FileResolver,
   ProblemTagResolver,
@@ -28,6 +29,7 @@ import {
     ProblemTagResolver,
     ProblemLoader,
     ProblemTagLoader,
+    TagLoader,
     TagResolver,
     TestcaseResolver,
     FileResolver,
