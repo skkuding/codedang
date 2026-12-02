@@ -252,7 +252,8 @@ const db = {
     create: stub().resolves(AssignmentProblem),
     findMany: stub().resolves([AssignmentProblem]),
     findFirstOrThrow: stub().resolves(AssignmentProblem),
-    findUnique: stub().resolves(AssignmentProblem)
+    findUnique: stub().resolves(AssignmentProblem),
+    count: stub().resolves(1)
   },
   assignmentRecord: {
     findMany: stub().resolves([AssignmentRecord]),
@@ -765,6 +766,73 @@ describe('AssignmentService', () => {
           ]
         }
       ])
+    })
+  })
+
+  describe('getAssignmentsByProblemId', () => {
+    const finishedAssignment = {
+      ...assignment,
+      id: 2,
+      startTime: faker.date.past({ years: 2 }),
+      endTime: faker.date.past({ years: 1 })
+    }
+
+    beforeEach(() => {
+      db.assignmentProblem.count.resolves(2)
+      db.problem.findFirstOrThrow.resolves({
+        ...problem,
+        createdById: userId,
+        sharedGroups: []
+      })
+      db.assignmentProblem.findMany.resetHistory()
+      // 1st call: assignments containing the problem, 2nd call: all scores of those assignments
+      db.assignmentProblem.findMany
+        .onFirstCall()
+        .resolves([
+          { assignment: { ...assignment, group: {} }, score: 30 },
+          { assignment: { ...finishedAssignment, group: {} }, score: 10 }
+        ])
+        .onSecondCall()
+        .resolves([
+          { assignmentId: 1, score: 30 },
+          { assignmentId: 1, score: 30 },
+          { assignmentId: 1, score: 40 },
+          { assignmentId: 2, score: 10 },
+          { assignmentId: 2, score: 40 }
+        ])
+    })
+
+    afterEach(() => {
+      db.assignmentProblem.findMany.reset()
+      db.assignmentProblem.findMany.resolves([AssignmentProblem])
+    })
+
+    it('should return problemScore and totalScore of each assignment grouped by status', async () => {
+      const res = await service.getAssignmentsByProblemId(problemId, userId)
+
+      expect(res.upcoming).to.have.length(0)
+      expect(res.ongoing).to.have.length(1)
+      expect(res.ongoing[0]).to.include({
+        id: 1,
+        problemScore: 30,
+        totalScore: 100
+      })
+      expect(res.finished).to.have.length(1)
+      expect(res.finished[0]).to.include({
+        id: 2,
+        problemScore: 10,
+        totalScore: 50
+      })
+    })
+
+    it('should fetch total scores of all assignments with a single query', async () => {
+      await service.getAssignmentsByProblemId(problemId, userId)
+
+      // one for the assignment list and one for the total scores, regardless of assignment count
+      expect(db.assignmentProblem.findMany.callCount).to.equal(2)
+      expect(
+        db.assignmentProblem.findMany.secondCall.args[0].where
+      ).to.deep.equal({ assignmentId: { in: [1, 2] } })
     })
   })
 

@@ -1102,17 +1102,17 @@ export class AssignmentService {
       }
     })
 
-    const assignments = await Promise.all(
-      assignmentProblems.map(async (assignmentProblem) => {
-        return {
-          ...assignmentProblem.assignment,
-          problemScore: assignmentProblem.score,
-          totalScore: await this.getTotalScoreOfAssignment(
-            assignmentProblem.assignment.id
-          )
-        }
-      })
+    const assignmentIds = assignmentProblems.map(
+      (assignmentProblem) => assignmentProblem.assignment.id
     )
+
+    const totalScores = await this.getTotalScoreOfAssignments(assignmentIds)
+
+    const assignments = assignmentProblems.map((assignmentProblem) => ({
+      ...assignmentProblem.assignment,
+      problemScore: assignmentProblem.score,
+      totalScore: totalScores.get(assignmentProblem.assignment.id)
+    }))
 
     const now = new Date()
 
@@ -1139,21 +1139,26 @@ export class AssignmentService {
     return assignmentsGroupedByStatus
   }
 
-  async getTotalScoreOfAssignment(assignmentId: number) {
-    const assignmentProblemScores =
+  async getTotalScoreOfAssignments(assignmentIds: number[]) {
+    const assignmentsProblemScores =
       await this.prisma.assignmentProblem.findMany({
         where: {
-          assignmentId
+          assignmentId: { in: assignmentIds }
         },
         select: {
+          assignmentId: true,
           score: true
         }
       })
 
-    return assignmentProblemScores.reduce(
-      (total, problem) => total + problem.score,
-      0
-    )
+    const totalScoresByAssignmentIds = new Map<number, number>()
+    for (const { assignmentId, score } of assignmentsProblemScores) {
+      totalScoresByAssignmentIds.set(
+        assignmentId,
+        (totalScoresByAssignmentIds.get(assignmentId) ?? 0) + score
+      )
+    }
+    return totalScoresByAssignmentIds
   }
 
   async updateAssignmentProblemRecord(
