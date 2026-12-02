@@ -186,6 +186,11 @@ export function EditContestForm({
         }
       })
 
+      // NOTE: 이후 단계에서 실패하면 버튼이 복구되어 재시도가 가능하다. 이미
+      // 삭제한 id로 removeProblemsFromContest를 다시 호출하면 서버가
+      // findUniqueOrThrow로 실패하므로, 삭제 성공 시점에 비워 둔다.
+      setPrevProblemIds([])
+
       await importProblemsToContest({
         variables: {
           contestId,
