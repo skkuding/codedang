@@ -695,6 +695,139 @@ describe('AssignmentService', () => {
         }
       ])
     })
+
+    it('should return empty array without querying when userIds is empty', async () => {
+      db.assignmentProblem.findMany.resetHistory()
+      db.assignmentProblemRecord.findMany.resetHistory()
+      db.submission.findMany.resetHistory()
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [],
+        assignmentId
+      )
+
+      expect(summaries).to.deep.equal([])
+      expect(db.assignmentProblem.findMany.called).to.be.false
+      expect(db.assignmentProblemRecord.findMany.called).to.be.false
+      expect(db.submission.findMany.called).to.be.false
+    })
+
+    it('should count testcases from the latest submission of each problem per user', async () => {
+      const anotherUserId = userId + 1
+
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([])
+      db.submission.findMany.resolves([
+        {
+          userId,
+          problemId,
+          submissionResult: [
+            { result: ResultStatus.Accepted },
+            { result: ResultStatus.Accepted },
+            { result: ResultStatus.WrongAnswer }
+          ]
+        },
+        {
+          userId,
+          problemId,
+          submissionResult: [{ result: ResultStatus.Accepted }]
+        },
+        {
+          userId: anotherUserId,
+          problemId,
+          submissionResult: [
+            { result: ResultStatus.WrongAnswer },
+            { result: ResultStatus.WrongAnswer }
+          ]
+        }
+      ])
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [userId, anotherUserId],
+        assignmentId
+      )
+
+      expect(summaries[0].scoreSummaryByProblem[0]).to.include({
+        problemId,
+        acceptedTestcaseCount: 2,
+        totalTestcaseCount: 3
+      })
+      expect(summaries[1].scoreSummaryByProblem[0]).to.include({
+        problemId,
+        acceptedTestcaseCount: 0,
+        totalTestcaseCount: 2
+      })
+    })
+
+    it('should ignore records and submissions without userId', async () => {
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([
+        {
+          userId: null,
+          problemId,
+          score: 30,
+          finalScore: 25,
+          isSubmitted: true
+        }
+      ])
+      db.submission.findMany.resolves([
+        {
+          userId: null,
+          problemId,
+          submissionResult: [{ result: ResultStatus.Accepted }]
+        }
+      ])
+
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
+        assignmentId
+      )
+
+      expect(summary.submittedProblemCount).to.equal(0)
+      expect(summary.userAssignmentScore).to.deep.equal(new Prisma.Decimal(0))
+      expect(summary.scoreSummaryByProblem[0]).to.include({
+        acceptedTestcaseCount: 0,
+        totalTestcaseCount: 0
+      })
+    })
+  })
+
+  describe('getAssignmentSubmissionSummaryByUserId', () => {
+    it('should return submissions with the user score summary', async () => {
+      db.submission.findMany.resolves([
+        {
+          assignmentId,
+          problemId,
+          result: ResultStatus.Accepted,
+          language: 'Cpp',
+          createTime: new Date(),
+          codeSize: 10,
+          userIp: '127.0.0.1',
+          id: 1,
+          problem: { title: 'title', assignmentProblem: [{ order: 2 }] },
+          user: { username: 'user', studentId: '2020000000' }
+        }
+      ])
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([
+        { userId, problemId, score: 30, finalScore: 25, isSubmitted: true }
+      ])
+
+      const result = await service.getAssignmentSubmissionSummaryByUserId({
+        take: 10,
+        assignmentId,
+        userId,
+        problemId: null,
+        cursor: null
+      })
+
+      expect(result.submissions).to.have.length(1)
+      expect(result.submissions[0]).to.include({ problemId, order: 2 })
+      expect(result.scoreSummary.userAssignmentScore).to.deep.equal(
+        new Prisma.Decimal(30)
+      )
+      expect(result.scoreSummary.assignmentPerfectScore).to.equal(50)
+    })
   })
 
   describe('getAssignmentScoreSummaries', () => {
