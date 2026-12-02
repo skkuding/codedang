@@ -136,7 +136,7 @@ export function EditContestForm({
     }
   }, [problemData, setPrevProblemIds, setProblems])
 
-  const [updateContest, { error }] = useMutation(UPDATE_CONTEST)
+  const [updateContest] = useMutation(UPDATE_CONTEST)
   const [importProblemsToContest] = useMutation(IMPORT_PROBLEMS_TO_CONTEST)
   const [removeProblemsFromContest] = useMutation(REMOVE_PROBLEMS_FROM_CONTEST)
   const [updateContestProblemsOrder] = useMutation(
@@ -146,6 +146,14 @@ export function EditContestForm({
   const isSubmittable = (input: UpdateContestInput) => {
     if (input.startTime >= input.endTime) {
       toast.error('Start time must be earlier than end time')
+      return
+    }
+    if (
+      input.registerDueTime &&
+      input.startTime &&
+      input.registerDueTime >= input.startTime
+    ) {
+      toast.error('Join duetime must be earlier than start time')
       return
     }
     if (
@@ -162,52 +170,58 @@ export function EditContestForm({
     delete input.contestRecord // contestRecord는 서버에 보내지 않음
 
     setIsLoading(true)
-    await updateContest({
-      variables: {
-        contestId,
-        input
-      }
-    })
 
-    if (error) {
-      toast.error('Failed to update contest')
-      return
+    try {
+      await updateContest({
+        variables: {
+          contestId,
+          input
+        }
+      })
+
+      await removeProblemsFromContest({
+        variables: {
+          contestId,
+          problemIds: prevProblemIds
+        }
+      })
+
+      await importProblemsToContest({
+        variables: {
+          contestId,
+          problemIdsWithScore: problems.map((problem) => {
+            return {
+              problemId: problem.id,
+              score: problem.score
+            }
+          })
+        }
+      })
+
+      const orderArray = problems
+        .sort((a, b) => a.order - b.order)
+        .map((problem) => problem.id)
+
+      await updateContestProblemsOrder({
+        variables: {
+          contestId,
+          orders: orderArray
+        }
+      })
+
+      setShouldSkipWarning(true)
+      toast.success('Contest updated successfully')
+      router.push('/admin/contest')
+      router.refresh()
+    } catch (error) {
+      // NOTE: Apollo throws on GraphQL errors, so the server-side validation
+      // message(e.g. 'RegisterDueTime must be earlier than StartTime') is
+      // surfaced here instead of being swallowed as an unhandled rejection.
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to update contest'
+      )
+      setIsLoading(false)
     }
-
-    await removeProblemsFromContest({
-      variables: {
-        contestId,
-        problemIds: prevProblemIds
-      }
-    })
-
-    await importProblemsToContest({
-      variables: {
-        contestId,
-        problemIdsWithScore: problems.map((problem) => {
-          return {
-            problemId: problem.id,
-            score: problem.score
-          }
-        })
-      }
-    })
-
-    const orderArray = problems
-      .sort((a, b) => a.order - b.order)
-      .map((problem) => problem.id)
-
-    await updateContestProblemsOrder({
-      variables: {
-        contestId,
-        orders: orderArray
-      }
-    })
-
-    setShouldSkipWarning(true)
-    toast.success('Contest updated successfully')
-    router.push('/admin/contest')
-    router.refresh()
   }
 
   return (

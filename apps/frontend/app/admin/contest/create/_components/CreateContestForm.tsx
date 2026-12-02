@@ -44,7 +44,7 @@ export function CreateContestForm({
   const { setShouldSkipWarning } = useConfirmNavigationContext()
   const router = useRouter()
 
-  const [createContest, { error }] = useMutation(CREATE_CONTEST)
+  const [createContest] = useMutation(CREATE_CONTEST)
   const [importProblemsToContest] = useMutation(IMPORT_PROBLEMS_TO_CONTEST)
   const [updateContestProblemsOrder] = useMutation(
     UPDATE_CONTEST_PROBLEMS_ORDER
@@ -73,47 +73,55 @@ export function CreateContestForm({
     const input = methods.getValues()
     setIsCreating(true)
 
-    const { data } = await createContest({
-      variables: {
-        input
+    try {
+      const { data } = await createContest({
+        variables: {
+          input
+        }
+      })
+
+      if (!data?.createContest.id) {
+        throw new Error('Failed to create contest')
       }
-    })
 
-    const contestId = Number(data?.createContest.id)
+      const contestId = Number(data.createContest.id)
 
-    if (error) {
-      toast.error('Failed to create contest')
+      await importProblemsToContest({
+        variables: {
+          contestId,
+          problemIdsWithScore: problems.map((problem) => {
+            return {
+              problemId: problem.id,
+              score: problem.score ?? 1
+            }
+          })
+        }
+      })
+
+      const orderArray = problems
+        .sort((a, b) => a.order - b.order)
+        .map((problem) => problem.id)
+
+      await updateContestProblemsOrder({
+        variables: {
+          contestId,
+          orders: orderArray
+        }
+      })
+
+      setShouldSkipWarning(true)
+      toast.success('Contest created successfully')
+      router.push('/admin/contest')
+      router.refresh()
+    } catch (error) {
+      // NOTE: Apollo throws on GraphQL errors, so the server-side validation
+      // message(e.g. 'RegisterDueTime must be earlier than StartTime') is
+      // surfaced here instead of being swallowed as an unhandled rejection.
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to create contest'
+      )
       setIsCreating(false)
-      return
     }
-
-    await importProblemsToContest({
-      variables: {
-        contestId,
-        problemIdsWithScore: problems.map((problem) => {
-          return {
-            problemId: problem.id,
-            score: problem.score ?? 1
-          }
-        })
-      }
-    })
-
-    const orderArray = problems
-      .sort((a, b) => a.order - b.order)
-      .map((problem) => problem.id)
-
-    await updateContestProblemsOrder({
-      variables: {
-        contestId,
-        orders: orderArray
-      }
-    })
-
-    setShouldSkipWarning(true)
-    toast.success('Contest created successfully')
-    router.push('/admin/contest')
-    router.refresh()
   }
 
   return (
