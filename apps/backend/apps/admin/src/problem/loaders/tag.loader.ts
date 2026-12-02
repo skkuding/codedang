@@ -1,8 +1,10 @@
 import { Injectable, Scope } from '@nestjs/common'
 import type { Tag } from '@prisma/client'
-import * as DataLoader from 'dataloader'
 import { EntityNotExistException } from '@libs/exception'
 import { TagService } from '../services/tag.service'
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+import DataLoader = require('dataloader')
 
 @Injectable({ scope: Scope.REQUEST })
 export class TagLoader extends DataLoader<number, Tag> {
