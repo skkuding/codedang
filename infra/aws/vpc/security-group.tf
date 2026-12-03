@@ -16,6 +16,13 @@ module "database_security_groups" {
           cidr_blocks = ["0.0.0.0/0"]
         },
         {
+          description = "PostgreSQL from production cluster nodes"
+          from_port   = var.postgres_port
+          to_port     = var.postgres_port
+          protocol    = "tcp"
+          cidr_blocks = [for ip in module.cluster_nodes.production_node_ips : "${ip}/32"]
+        },
+        {
           description = "HTTPS"
           from_port   = 443
           to_port     = 443
