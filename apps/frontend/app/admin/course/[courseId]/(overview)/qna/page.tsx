@@ -6,9 +6,9 @@ import { AssignmentTableFallback } from '../../../_components/AssignmentTable'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Page(props: {
-  params: Promise<{ courseId: string }>
-}) {
+export default async function Page(
+  props: PageProps<'/admin/course/[courseId]/qna'>
+) {
   const { courseId } = await props.params
   return (
     <div className="space-y-5">

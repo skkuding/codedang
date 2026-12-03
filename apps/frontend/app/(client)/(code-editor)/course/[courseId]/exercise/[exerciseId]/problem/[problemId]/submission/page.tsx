@@ -6,9 +6,9 @@ import {
   SubmissionPaginatedTableFallback
 } from './_components/SubmissionPaginatedTable'
 
-export default async function SubmissionPage(props: {
-  params: Promise<{ courseId: string; exerciseId: string; problemId: string }>
-}) {
+export default async function SubmissionPage(
+  props: PageProps<'/course/[courseId]/exercise/[exerciseId]/problem/[problemId]/submission'>
+) {
   const { courseId, exerciseId, problemId } = await props.params
 
   return (

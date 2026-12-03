@@ -6,9 +6,9 @@ import {
   ParticipantTableFallback
 } from './_components/ParticipantTable'
 
-export default async function Submission(props: {
-  params: Promise<{ contestId: string }>
-}) {
+export default async function Submission(
+  props: PageProps<'/admin/contest/[contestId]'>
+) {
   const params = await props.params
   return (
     <ErrorBoundary fallback={FetchErrorFallback}>

@@ -20,10 +20,7 @@ async function fetchContestRoles() {
 export default async function Layout({
   children,
   params
-}: {
-  children: React.ReactNode
-  params: Promise<{ contestId: string }>
-}) {
+}: Pick<LayoutProps<'/admin/contest/[contestId]'>, 'children' | 'params'>) {
   const { contestId } = await params
   const roles = await fetchContestRoles()
 

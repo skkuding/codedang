@@ -20,11 +20,9 @@ import { Suspense, useState, use } from 'react'
 import { FaEye } from 'react-icons/fa'
 import { ParticipantTableFallback } from '../../../../../_components/ParticipantTable'
 
-interface InformationProps {
-  params: Promise<{ courseId: string; assignmentId: string }>
-}
-
-export default function Information(props: InformationProps) {
+export default function Information(
+  props: PageProps<'/admin/course/[courseId]/assignment/[assignmentId]'>
+) {
   const params = use(props.params)
   const assignmentData = useQuery(GET_ASSIGNMENT, {
     variables: {
