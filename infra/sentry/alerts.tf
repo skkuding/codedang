@@ -101,7 +101,10 @@ resource "sentry_alert" "uptime" {
     for key, m in sentry_uptime_monitor.service : m.id
     if local.uptime_monitors[key].environment == each.key
   ]
-  frequency_minutes = 5
+  # Each monitor has one issue that is resolved on recovery and regressed on
+  # the next downtime. Throttling would drop a recovery or recurrence that
+  # follows within the window.
+  frequency_minutes = 0
   environment       = each.key
 
   trigger_conditions = [
