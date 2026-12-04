@@ -6,13 +6,5 @@ export function isManagementNavItemActive(
     return pathname === itemPath
   }
 
-  if (
-    itemPath === '/admin/course' &&
-    (pathname === '/admin/blueprint' ||
-      pathname.startsWith('/admin/blueprint/'))
-  ) {
-    return true
-  }
-
   return pathname.startsWith(itemPath)
 }
