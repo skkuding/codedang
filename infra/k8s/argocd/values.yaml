@@ -75,8 +75,12 @@ server:
     enabled: true
     hostnames:
       - argocd.codedang.com
+    # group and kind are the API server defaults. With ServerSideApply, Argo CD
+    # reports any defaulted field missing here as drift.
     parentRefs:
-      - name: main-gateway
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+        name: main-gateway
         namespace: kube-system
         sectionName: https-wildcard
 
