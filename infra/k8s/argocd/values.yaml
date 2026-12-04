@@ -75,8 +75,6 @@ server:
     enabled: true
     hostnames:
       - argocd.codedang.com
-    # group and kind are the API server defaults. With ServerSideApply, Argo CD
-    # reports any defaulted field missing here as drift.
     parentRefs:
       - group: gateway.networking.k8s.io
         kind: Gateway
