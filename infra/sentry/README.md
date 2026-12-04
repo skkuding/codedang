@@ -16,6 +16,8 @@ sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림)을 Terrafo
 - **Discord·GitHub 연동 설치**: Terraform에서는 설치된 연동을 조회만 할 수 있습니다.
 - **소스맵 업로드용 CI 토큰, 장애 진단 에이전트용 읽기 전용 토큰**
   - CI 토큰은 Organization Auth Token으로 발급해 GitHub 저장소 secret `SENTRY_AUTH_TOKEN`에 넣습니다. 스테이지·프로덕션 배포 때 프론트 이미지를 빌드하면서 소스맵을 올리는 데 씁니다.
+  - 에이전트 토큰은 `ai-agent` Internal Integration(Project · Issue & Event · Organization Read)에서 클러스터마다 발급해 `infra/k8s/ai-agent/overlays/*/sentry-token.yaml`에 둡니다.
+    - Sentry는 Project Read만으로도 Seer 자동 실행 설정과 모바일 빌드 검사 설정을 바꿀 수 있게 열어 둡니다. 이름·알림 같은 나머지 설정은 바꿀 수 없습니다.
 
 ## Output
 
