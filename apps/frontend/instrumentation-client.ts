@@ -30,7 +30,6 @@ init({
       removeHighlightText: '지우기',
       submitButtonLabel: '보내기',
       cancelButtonLabel: '취소',
-      confirmButtonLabel: '확인',
       successMessageText: '제보해 주셔서 감사합니다!',
       errorEmptyMessageText: '내용을 적어 주세요.',
       errorNoClientText: '지금은 제보를 보낼 수 없어요.',
