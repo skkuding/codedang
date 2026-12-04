@@ -17,7 +17,6 @@ init({
       showName: false,
       showEmail: false,
       triggerLabel: '버그 제보',
-      triggerAriaLabel: '버그 제보하기',
       formTitle: '버그 제보',
       messageLabel: '어떤 문제가 있었나요?',
       messagePlaceholder:
@@ -30,13 +29,7 @@ init({
       removeHighlightText: '지우기',
       submitButtonLabel: '보내기',
       cancelButtonLabel: '취소',
-      confirmButtonLabel: '확인',
-      successMessageText: '제보해 주셔서 감사합니다!',
-      errorEmptyMessageText: '내용을 적어 주세요.',
-      errorNoClientText: '지금은 제보를 보낼 수 없어요.',
-      errorTimeoutText: '전송 시간이 초과됐어요. 다시 시도해 주세요.',
-      errorForbiddenText: '이 사이트에서는 제보를 보낼 수 없어요.',
-      errorGenericText: '제보를 보내지 못했어요. 다시 시도해 주세요.'
+      successMessageText: '제보해 주셔서 감사합니다!'
     })
   ]
 })
