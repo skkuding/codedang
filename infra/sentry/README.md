@@ -16,31 +16,7 @@ sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림)을 Terrafo
 - **Discord·GitHub 연동 설치**: Terraform에서는 설치된 연동을 조회만 할 수 있습니다.
 - **소스맵 업로드용 CI 토큰, 장애 진단 에이전트용 읽기 전용 토큰**
   - CI 토큰은 Organization Auth Token으로 발급해 GitHub 저장소 secret `SENTRY_AUTH_TOKEN`에 넣습니다. 스테이지·프로덕션 배포 때 프론트 이미지를 빌드하면서 소스맵을 올리는 데 씁니다.
-  - 에이전트 토큰은 아래 "에이전트 토큰"을 보세요.
-
-## 에이전트 토큰
-
-Discord 에이전트가 Sentry 오류를 읽을 때 쓰는 토큰입니다. 사람 계정에 묶이지 않도록 `ai-agent` Internal Integration에서 발급합니다.
-
-- **권한**: Project · Issue & Event · Organization은 Read, 나머지는 No Access. 오류와 이벤트는 읽히고, 이슈 수정·팀 생성 같은 쓰기는 거부됩니다.
-  - 예외: Sentry는 Project Read만으로도 Seer 자동 실행 설정과 모바일 빌드 검사 설정을 바꿀 수 있게 열어 둡니다. 이름·알림 같은 나머지 설정은 바꿀 수 없습니다.
-- **보관 위치**: 클러스터마다 토큰을 따로 발급해 `infra/k8s/ai-agent/overlays/{stage,production}/sentry-token.yaml` SealedSecret으로만 둡니다. 클러스터 안 Secret 이름은 `ai-agent` 네임스페이스의 `sentry-ai-agent-token`, 키는 `token`입니다. 다른 곳에 사본을 두지 않습니다.
-- **교체 담당**: 인프라팀(Sentry Owner·Manager). 토큰은 만료되지 않으므로 유출이 의심될 때 교체합니다.
-
-교체 방법:
-
-1. Sentry > Settings > Developer Settings > Custom Integrations > `ai-agent`에서 새 토큰을 발급합니다.
-2. 대상 클러스터의 kubeconfig로 sealing해 해당 환경의 `sentry-token.yaml`의 `token` 값을 바꿉니다. 토큰은 화면에 보이지 않게 입력합니다.
-
-   ```bash
-   read -rs TOKEN && printf %s "$TOKEN" | kubeseal --raw \
-     --controller-name sealed-secrets --controller-namespace kube-system \
-     --namespace ai-agent --name sentry-ai-agent-token --from-file=/dev/stdin
-   ```
-
-3. 배포된 뒤 Sentry에서 옛 토큰을 삭제합니다.
-
-사람이 로컬에서 Sentry를 볼 때는 이 토큰을 쓰지 않고, 각자 Sentry 계정으로 로그인합니다.
+  - 에이전트 토큰은 `ai-agent` Internal Integration(Project · Issue & Event · Organization Read)에서 클러스터마다 발급해 `infra/k8s/ai-agent/overlays/*/sentry-token.yaml`에 둡니다.
 
 ## Output
 
