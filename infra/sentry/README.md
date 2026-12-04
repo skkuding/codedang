@@ -1,6 +1,17 @@
 # Sentry
 
-sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림)을 Terraform으로 관리합니다.
+sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림, 업타임 모니터)을 Terraform으로 관리합니다.
+
+## 알림
+
+| 알림 | 프로덕션 | 스테이지 |
+| --- | --- | --- |
+| 서비스 접속 장애 (업타임) | Discord 프로덕션 채널 + `codedang` 팀 메일 | Discord 스테이지 채널 |
+| 사용자 제보 | Discord 프로덕션 채널 + `codedang` 팀 메일 | Discord 스테이지 채널 |
+| 화면 오류 (처음 생긴 것, 다시 생긴 것) | 메일 | 없음 |
+
+- Discord 채널은 Alertmanager가 쓰는 채널과 같습니다. 채널 ID는 Discord 개발자 모드에서 채널을 우클릭해 "ID 복사"로 얻습니다.
+- 메일은 Sentry `codedang` 팀 멤버에게 갑니다. 받는 사람을 바꾸려면 Sentry 화면에서 팀 멤버를 바꾸세요.
 
 ## 실행 전 준비
 
