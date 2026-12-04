@@ -28,11 +28,11 @@ locals {
   # runs on less reliable servers, so it skips email.
   alert_destinations = {
     production = {
-      discord_channel_id = "1498125839932330126"
+      discord_channel_id = "1498125839932330126" # #watch-status-monitoring-production
       email              = true
     }
     stage = {
-      discord_channel_id = "1479798713835589774"
+      discord_channel_id = "1479798713835589774" # #watch-status-monitoring-stage
       email              = false
     }
   }
