@@ -13,6 +13,9 @@ init({
     feedbackIntegration({
       showBranding: false,
       colorScheme: 'light',
+      // `primary` in tailwind.config.ts. The widget renders in a shadow DOM,
+      // so Tailwind classes do not reach it.
+      themeLight: { accentBackground: '#3581FA' },
       showName: false,
       showEmail: false,
       triggerLabel: '버그 제보',
