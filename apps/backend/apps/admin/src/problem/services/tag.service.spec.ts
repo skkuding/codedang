@@ -7,7 +7,11 @@ import {
   EntityNotExistException
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
-import { exampleProblemTags, exampleTag } from '../mock/mock'
+import {
+  exampleMultipleProblemTags,
+  exampleProblemTags,
+  exampleTag
+} from '../mock/mock'
 import { TagService } from './tag.service'
 
 const db = {
@@ -86,31 +90,66 @@ describe('TagService', () => {
       ).to.be.rejectedWith(EntityNotExistException)
     })
   })
-  describe('getTag', () => {
+  describe('getTagsByIds', () => {
     afterEach(() => {
-      db.tag.findUnique.reset()
+      db.tag.findMany.reset()
     })
 
-    it('should return a tag object', async () => {
-      db.tag.findUnique.resolves(exampleTag)
-      expect(await service.getTag(1)).to.deep.equal(exampleTag)
+    it('should return tags for multiple tagIds with a single query', async () => {
+      const tagIds = [1, 2]
+      const tags = [exampleTag, { ...exampleTag, id: 2 }]
+      db.tag.findMany.resolves(tags)
+
+      const result = await service.getTagsByIds(tagIds)
+
+      expect(result).to.deep.equal(tags)
+      expect(
+        db.tag.findMany.calledOnceWithExactly({
+          where: { id: { in: tagIds } }
+        })
+      ).to.be.true
     })
 
-    it('should throw an EntityNotExist exception when tagId do not exist', async () => {
-      await expect(service.getTag(999)).to.be.rejectedWith(
-        EntityNotExistException
-      )
+    it('should return an empty array when no tags exist', async () => {
+      db.tag.findMany.resolves([])
+
+      const result = await service.getTagsByIds([999])
+
+      expect(result).to.deep.equal([])
     })
   })
 
-  describe('getProblemTags', () => {
+  describe('getProblemTagsByProblemIds', () => {
     afterEach(() => {
-      db.problemTestcase.findMany.reset()
+      db.problemTag.findMany.reset()
     })
 
-    it('should return a problem tag array', async () => {
-      db.problemTag.findMany.resolves(exampleProblemTags)
-      expect(await service.getProblemTags(1)).to.deep.equal(exampleProblemTags)
+    it('should return problem tags for multiple problemIds', async () => {
+      const problemIds = [1, 2]
+
+      db.problemTag.findMany.resolves(exampleMultipleProblemTags)
+
+      const result = await service.getProblemTagsByProblemIds(problemIds)
+
+      expect(result).to.deep.equal(exampleMultipleProblemTags)
+
+      expect(
+        db.problemTag.findMany.calledOnceWithExactly({
+          where: {
+            problemId: {
+              in: problemIds
+            }
+          }
+        })
+      ).to.be.true
+    })
+
+    it('should return an empty array when no problem tags exist', async () => {
+      db.problemTag.findMany.resolves([])
+
+      const result = await service.getProblemTagsByProblemIds([3])
+
+      expect(result).to.deep.equal([])
     })
   })
 })

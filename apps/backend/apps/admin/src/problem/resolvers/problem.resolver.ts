@@ -19,6 +19,7 @@ import {
   IDValidationPipe,
   RequiredIntPipe
 } from '@libs/pipe'
+import { ProblemTagLoader } from '../loaders/problem-tag.loader'
 import {
   CreateProblemInput,
   UploadFileInput,
@@ -26,14 +27,14 @@ import {
   UpdateProblemInput
 } from '../model/problem.input'
 import { ProblemWithIsVisible } from '../model/problem.output'
-import { ProblemService, TagService, TestcaseService } from '../services'
+import { ProblemService, TestcaseService } from '../services'
 
 @Resolver(() => ProblemWithIsVisible)
 @UseDisableAdminGuard()
 export class ProblemResolver {
   constructor(
     private readonly problemService: ProblemService,
-    private readonly tagService: TagService,
+    private readonly problemTagLoader: ProblemTagLoader,
     private readonly testcaseService: TestcaseService
   ) {}
 
@@ -103,7 +104,7 @@ export class ProblemResolver {
 
   @ResolveField('tag', () => [ProblemTag])
   async getProblemTags(@Parent() problem: ProblemWithIsVisible) {
-    return await this.tagService.getProblemTags(problem.id)
+    return await this.problemTagLoader.load(problem.id)
   }
 
   @ResolveField('testcase', () => [ProblemTestcase])

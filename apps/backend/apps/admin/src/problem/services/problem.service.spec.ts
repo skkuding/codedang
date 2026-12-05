@@ -210,6 +210,32 @@ describe('ProblemService', () => {
     })
   })
 
+  describe('getProblemsByIds', () => {
+    it('should return problems matched with ids', async () => {
+      db.problem.findMany.resolves(problems)
+      const ids = problems.map((problem) => problem.id)
+
+      const result = await service.getProblemsByIds(ids)
+
+      expect(result).to.deep.equal(problemsWithIsVisible)
+
+      expect(
+        db.problem.findMany.calledWithExactly({
+          where: {
+            id: { in: ids }
+          }
+        })
+      ).to.be.true
+    })
+    it('should return an empty array when no problems are found', async () => {
+      db.problem.findMany.resolves([])
+
+      const result = await service.getProblemsByIds([999])
+
+      expect(result).to.deep.equal([])
+    })
+  })
+
   describe('updateProblem', () => {
     const testcase = { ...testcaseInput, id: 1 }
     it('should return updated problem', async () => {
