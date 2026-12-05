@@ -30,6 +30,14 @@ export const UseDisableGroupLeaderGuard = () => {
   return applyDecorators(SetMetadata(GROUP_LEADER_NOT_NEEDED_KEY, true))
 }
 
+/**
+ * GroupMemberGuard가 query의 groupId 대신 path parameter `:groupId`로
+ * 멤버십을 검사하도록 지정합니다. Guard를 등록하지 않으며, 전역으로 등록된
+ * GroupMemberGuard가 이 metadata를 읽습니다.
+ */
+export const GROUP_ID_FROM_PATH_KEY = 'group-id-from-path'
+export const GroupIdFromPath = () => SetMetadata(GROUP_ID_FROM_PATH_KEY, true)
+
 export const CONTEST_ROLES_DISABLE_KEY = 'contest-roles-not-needed'
 export const UseContestRolesGuard = (role: ContestRole) => {
   return applyDecorators(
