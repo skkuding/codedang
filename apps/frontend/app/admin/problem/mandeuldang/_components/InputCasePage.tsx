@@ -2,25 +2,42 @@
 
 import { cn } from '@/libs/utils'
 import ArrowRightNarrowIcon from '@/public/icons/arrow-right-narrow.svg'
-import { useState } from 'react'
+import { mockGenerateInput } from '../_libs/mockGeneratorApi'
+import { mockGenerateOutput } from '../_libs/mockOutputApi'
+import { mockRunValidation } from '../_libs/mockVerificationApi'
+import { useTestcaseGeneration } from '../_libs/useTestcaseGeneration'
+import { useVerification } from '../_libs/useVerification'
 import { GeneratorPage } from './GeneratorPage'
 import { OutputCasePage } from './OutputCasePage'
 import { ValidatorPage } from './ValidatorPage'
 
 const SUB_TAB_INFO = [
-  { label: 'Generator', text: 'INPUT 생성', Component: GeneratorPage },
-  { label: 'Validator', text: '입력 검증', Component: ValidatorPage },
-  { label: 'Output', text: 'OUTPUT 생성', Component: OutputCasePage }
+  { label: 'Generator', text: 'INPUT 생성' },
+  { label: 'Validator', text: 'INPUT 검증' },
+  { label: 'Output', text: 'OUTPUT 생성' }
 ] as const
 
-export function InputCasePage() {
-  const [subTab, setSubTab] = useState('Generator')
+interface InputCasePageProps {
+  subTab: string
+  setSubTab: (subTab: string) => void
+}
+
+export function InputCasePage({ subTab, setSubTab }: InputCasePageProps) {
+  const inputGeneration = useTestcaseGeneration(mockGenerateInput)
+  const validation = useVerification(mockRunValidation)
+  const outputGeneration = useTestcaseGeneration(mockGenerateOutput)
+
+  const resetInputDependents = () => {
+    validation.reset()
+    outputGeneration.reset()
+  }
+
   const nextSubTab =
     SUB_TAB_INFO[SUB_TAB_INFO.findIndex(({ label }) => label === subTab) + 1]
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3 rounded-[12px] bg-white px-6 py-5">
+      <div className="border-line-neutral flex items-center justify-between gap-3 rounded-[12px] border bg-white px-6 py-5 shadow-[0_4px_20px_0_rgba(53,78,116,0.10)]">
         <div className="flex gap-7">
           {SUB_TAB_INFO.map(({ label, text }) => (
             <button
@@ -49,11 +66,39 @@ export function InputCasePage() {
         </button>
       </div>
 
-      {SUB_TAB_INFO.map(({ label, Component }) => (
-        <div key={label} className={cn({ hidden: subTab !== label })}>
-          <Component />
-        </div>
-      ))}
+      <div className={cn({ hidden: subTab !== 'Generator' })}>
+        <GeneratorPage
+          generation={inputGeneration}
+          onGenerate={(testCaseCount) =>
+            inputGeneration.generate(testCaseCount, resetInputDependents)
+          }
+          onReset={() => {
+            inputGeneration.reset()
+            resetInputDependents()
+          }}
+          isOtherRunning={
+            validation.isVerifying || outputGeneration.isGenerating
+          }
+        />
+      </div>
+      <div className={cn({ hidden: subTab !== 'Validator' })}>
+        <ValidatorPage
+          validation={validation}
+          hasGeneratedInput={inputGeneration.generatedTestcase !== null}
+          isOtherRunning={
+            inputGeneration.isGenerating || outputGeneration.isGenerating
+          }
+        />
+      </div>
+      <div className={cn({ hidden: subTab !== 'Output' })}>
+        <OutputCasePage
+          generation={outputGeneration}
+          generatedInput={inputGeneration.generatedTestcase}
+          isOtherRunning={
+            inputGeneration.isGenerating || validation.isVerifying
+          }
+        />
+      </div>
     </div>
   )
 }
