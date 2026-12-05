@@ -6,16 +6,14 @@ import type { ContestProblem } from '@/types/type'
 import type { Contest } from '@/types/type'
 import { columns } from './_components/Columns'
 
-interface ContestProblemProps {
-  params: Promise<{ contestId: string }>
-}
-
 interface ContestApiResponse {
   data: ContestProblem[]
   total: number
 }
 
-export default async function ContestProblem(props: ContestProblemProps) {
+export default async function ContestProblem(
+  props: PageProps<'/contest/[contestId]/problem'>
+) {
   const { contestId } = await props.params
 
   // TODO: use `getContestProblemList` from _libs/apis folder

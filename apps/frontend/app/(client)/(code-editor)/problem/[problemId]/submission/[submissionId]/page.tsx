@@ -6,12 +6,9 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { SubmissionDetail } from '../_components/SubmissionDetail'
 
-export default async function Page(props: {
-  params: Promise<{
-    problemId: string
-    submissionId: string
-  }>
-}) {
+export default async function Page(
+  props: PageProps<'/problem/[problemId]/submission/[submissionId]'>
+) {
   const { submissionId, problemId } = await props.params
 
   return (

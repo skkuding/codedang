@@ -11,13 +11,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { use } from 'react'
 
-interface PageProps {
-  params: Promise<{
-    problemId: string
-  }>
-}
-
-export default function Page(props: PageProps) {
+export default function Page(
+  props: PageProps<'/admin/problem/[problemId]/preview'>
+) {
   const params = use(props.params)
   const { problemId } = params
   const router = useRouter()

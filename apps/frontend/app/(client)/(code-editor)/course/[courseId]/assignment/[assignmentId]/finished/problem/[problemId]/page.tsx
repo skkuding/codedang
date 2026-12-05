@@ -1,12 +1,8 @@
 import { EditorSkeleton } from '@/app/(client)/(code-editor)/_components/EditorSkeleton'
 import { FinishedNoticePanel } from '@/app/(client)/(code-editor)/_components/FinishedNoticePanel'
 
-interface AssignmentFinishedPageProps {
-  params: Promise<{ problemId: string; assignmentId: string; courseId: string }>
-}
-
 export default async function AssignmentFinishedPage(
-  props: AssignmentFinishedPageProps
+  props: PageProps<'/course/[courseId]/assignment/[assignmentId]/finished/problem/[problemId]'>
 ) {
   const { problemId, assignmentId, courseId } = await props.params
 
