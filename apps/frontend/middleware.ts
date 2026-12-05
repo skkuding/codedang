@@ -16,7 +16,7 @@ export const middleware = async (req: NextRequest) => {
   const { pathname } = req.nextUrl
 
   const isCourseDetailPath = /^\/course\/.+/.test(pathname)
-  const isBlueprintPath = /^\/admin\/blueprint(?:\/|$)/.test(pathname)
+  const isBlueprintPath = /^\/admin\/course\/blueprint(?:\/|$)/.test(pathname)
 
   if ((isCourseDetailPath || isBlueprintPath) && !token) {
     const loginUrl = new URL('/login', req.url)

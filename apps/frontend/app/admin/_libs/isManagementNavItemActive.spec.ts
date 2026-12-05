@@ -15,19 +15,24 @@ const activeMenuPaths = (pathname: string) =>
 
 describe('Management sidebar active menu', () => {
   it.each([
-    '/admin/blueprint',
-    '/admin/blueprint/',
-    '/admin/blueprint/72',
-    '/admin/blueprint/72/assignment',
-    '/admin/blueprint/72/assignment/91',
-    '/admin/blueprint/72/exercise',
-    '/admin/blueprint/72/exercise/92',
-    '/admin/blueprint/72/future/child'
+    '/admin/course/blueprint',
+    '/admin/course/blueprint/',
+    '/admin/course/blueprint/72',
+    '/admin/course/blueprint/72/assignment',
+    '/admin/course/blueprint/72/assignment/91',
+    '/admin/course/blueprint/72/exercise',
+    '/admin/course/blueprint/72/exercise/92',
+    '/admin/course/blueprint/72/future/child',
+    '/admin/course/blueprint/72/assignment/create',
+    '/admin/course/blueprint/72/exercise/92/edit',
+    '/admin/course/blueprint/72/notice'
   ])('selects only Course on Blueprint routes: %s', (pathname) => {
     expect(activeMenuPaths(pathname)).toEqual(['/admin/course'])
   })
 
   it.each([
+    '/admin/blueprint',
+    '/admin/blueprint/72/assignment',
     '/admin/blueprints',
     '/admin/blueprints/72/assignment',
     '/admin/blueprint-copy',
