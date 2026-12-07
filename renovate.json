@@ -19,6 +19,15 @@
     {
       "matchDatasources": ["golang-version"],
       "enabled": false
+    },
+    {
+      "description": "Freeze HashiCorp updates until Dec 2026 release-signing key rotation is confirmed (TAS-3310)",
+      "matchPackageNames": [
+        "hashicorp/*",
+        "registry.terraform.io/hashicorp/*",
+        "ghcr.io/devcontainers/features/terraform"
+      ],
+      "enabled": false
     }
   ]
 }
