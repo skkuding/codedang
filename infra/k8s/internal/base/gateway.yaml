@@ -65,7 +65,6 @@ spec:
                   - monitoring-prometheus
                   - n8n
                   - rabbitmq
-                  - runner
 
       # stage domain listener
     - name: https-stage-wildcard
@@ -92,7 +91,6 @@ spec:
                   - monitoring-grafana
                   - monitoring-prometheus
                   - rabbitmq
-                  - runner
 
       # preview domain listener
     - name: https-preview-wildcard
