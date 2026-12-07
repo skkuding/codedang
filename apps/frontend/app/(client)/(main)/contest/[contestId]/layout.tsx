@@ -6,14 +6,9 @@ import Image from 'next/image'
 import { Cover } from '../../_components/Cover'
 import { ContestTabs } from '../_components/ContestTabs'
 
-interface ContestDetailProps {
-  params: Promise<{
-    contestId: string
-  }>
-  tabs: React.ReactNode
-}
-
-export default async function Layout(props: ContestDetailProps) {
+export default async function Layout(
+  props: LayoutProps<'/contest/[contestId]'>
+) {
   const { tabs } = props
   const { contestId } = await props.params
   const session = await auth()

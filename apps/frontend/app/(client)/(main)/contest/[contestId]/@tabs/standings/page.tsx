@@ -355,9 +355,9 @@ const myRecord: Standings | undefined = dummyData.find(
   (data) => data.userId === myUserId
 )
 
-export default async function ContestStandings(props: {
-  searchParams: Promise<{ page: string | undefined }>
-}) {
+export default async function ContestStandings(
+  props: PageProps<'/contest/[contestId]/standings'>
+) {
   const searchParams = await props.searchParams
   const take = 10
   const currentPage = searchParams.page ? Number(searchParams.page) : 1
