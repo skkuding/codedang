@@ -1150,11 +1150,11 @@ export class GroupService {
 
   /**
    * 한 공지사항 내의 댓글 목록을 가져옵니다.
-   * 댓글의 개수(take)는 대댓글을 포함한 댓글의 수입니다.
+   * 원댓글(Thread) 단위로 최신순 페이지네이션하며, 각 원댓글의 대댓글은 오래된 순으로 모두 포함합니다.
    *
    * @param {number} id 댓글을 조회하려는 강의 공지사항의 아이디
-   * @param {number | null} cursor 가져올 댓글의 시작점
-   * @param {number} take 가져올 댓글의 수
+   * @param {number | null} cursor 이전 페이지의 마지막 원댓글 아이디
+   * @param {number} take 가져올 원댓글(Thread)의 수
    * @returns 댓글과 그 댓글에 대한 대댓글을 구분한 리스트를 반환합니다.
    */
   async getCourseNoticeComments({
@@ -1170,34 +1170,6 @@ export class GroupService {
     cursor: number | null
     take: number
   }) {
-    const paginator = this.prisma.getPaginator(cursor)
-    const comments = await this.prisma.courseNoticeComment.findMany({
-      where: {
-        courseNoticeId: id
-      },
-      ...paginator,
-      take,
-      select: {
-        id: true,
-        createdById: true,
-        createdBy: {
-          select: {
-            username: true,
-            studentId: true
-          }
-        },
-        isDeleted: true,
-        isSecret: true,
-        replyOnId: true,
-        content: true,
-        createdTime: true,
-        updateTime: true
-      },
-      orderBy: {
-        id: 'asc'
-      }
-    })
-
     const myRoleInCourse = await this.prisma.userGroup.findFirst({
       where: {
         userId,
@@ -1227,59 +1199,84 @@ export class GroupService {
       throw new ForbiddenAccessException('it is not accessable course notice')
     }
 
+    const commentSelect = {
+      id: true,
+      createdById: true,
+      createdBy: {
+        select: {
+          username: true,
+          studentId: true
+        }
+      },
+      isDeleted: true,
+      isSecret: true,
+      replyOnId: true,
+      content: true,
+      createdTime: true,
+      updateTime: true
+    } satisfies Prisma.CourseNoticeCommentSelect
+
+    const paginator = this.prisma.getPaginator(cursor)
+    const parents = await this.prisma.courseNoticeComment.findMany({
+      where: {
+        courseNoticeId: id,
+        replyOnId: null
+      },
+      ...paginator,
+      take,
+      select: {
+        ...commentSelect,
+        CourseNoticeComment: {
+          where: {
+            courseNoticeId: id
+          },
+          select: commentSelect,
+          orderBy: {
+            id: 'asc'
+          }
+        }
+      },
+      orderBy: {
+        id: 'desc'
+      }
+    })
+
     const isVisibleSecretComment =
       userRole != Role.User || myRoleInCourse?.isGroupLeader
 
     const maskStudentId = (studentId: string) =>
       `${studentId.slice(0, 4)}${'#'.repeat(Math.max(studentId.length - 4, 0))}`
 
-    type Comment = (typeof comments)[number]
-    const commentDatas = comments.reduce(
-      (acc, comment) => {
-        if (comment.createdBy?.studentId) {
-          comment = {
-            ...comment,
-            createdBy: {
-              ...comment.createdBy,
-              studentId: maskStudentId(comment.createdBy.studentId)
-            }
+    type Comment = Omit<(typeof parents)[number], 'CourseNoticeComment'>
+    const maskComment = (comment: Comment): Comment => {
+      if (comment.createdBy?.studentId) {
+        comment = {
+          ...comment,
+          createdBy: {
+            ...comment.createdBy,
+            studentId: maskStudentId(comment.createdBy.studentId)
           }
         }
+      }
 
-        if (
-          !isVisibleSecretComment &&
-          userId != comment.createdById &&
-          comment.isSecret
-        ) {
-          // 비밀 댓글이어도 작성자(username, 마스킹된 studentId)는 그대로 노출한다.
-          comment = {
-            ...comment,
-            content: ''
-          }
+      if (
+        !isVisibleSecretComment &&
+        userId != comment.createdById &&
+        comment.isSecret
+      ) {
+        // 비밀 댓글이어도 작성자(username, 마스킹된 studentId)는 그대로 노출한다.
+        comment = {
+          ...comment,
+          content: ''
         }
-        if (!comment.replyOnId) {
-          acc.push({
-            comment,
-            replys: []
-          })
-        } else {
-          const nestedOnId = acc.findIndex(
-            (data) => data.comment.id === comment.replyOnId
-          )
-          if (nestedOnId === -1) {
-            throw new UnprocessableDataException('CourseNoticeComment')
-          }
-          acc[nestedOnId].replys.push(comment)
-        }
-        return acc
-      },
-      [] as {
-        comment: Comment
-        replys: Comment[]
-      }[]
-    )
+      }
+      return comment
+    }
 
-    return commentDatas.reverse()
+    return parents.map(({ CourseNoticeComment: replys, ...comment }) => ({
+      comment: maskComment(comment),
+      replys: replys.map(maskComment)
+    }))
   }
 
   /**
@@ -1313,7 +1310,8 @@ export class GroupService {
     if (createCourseNoticeCommentDto.replyOnId) {
       const originalComment = await this.prisma.courseNoticeComment.findUnique({
         where: {
-          id: createCourseNoticeCommentDto.replyOnId
+          id: createCourseNoticeCommentDto.replyOnId,
+          courseNoticeId: id
         },
         select: {
           replyOnId: true
@@ -1435,6 +1433,7 @@ export class GroupService {
         replyOn: {
           select: {
             id: true,
+            courseNoticeId: true,
             isDeleted: true,
             // eslint-disable-next-line @typescript-eslint/naming-convention
             _count: {
@@ -1490,6 +1489,8 @@ export class GroupService {
 
     if (comment.replyOn != null) {
       if (
+        // Guard against existing cross-notice comment references.
+        comment.replyOn.courseNoticeId === id &&
         comment.replyOn._count.CourseNoticeComment == 1 &&
         comment.replyOn.isDeleted
       ) {
