@@ -9,7 +9,7 @@ import { UPDATE_CONTEST_PROBLEMS_ORDER } from '@/graphql/problem/mutations'
 import { useMutation } from '@apollo/client'
 import type { CreateContestInput } from '@generated/graphql'
 import { useRouter } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { FormProvider } from 'react-hook-form'
 import type { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -44,7 +44,12 @@ export function CreateContestForm({
   const { setShouldSkipWarning } = useConfirmNavigationContext()
   const router = useRouter()
 
-  const [createContest, { error }] = useMutation(CREATE_CONTEST)
+  // NOTE: createContest 이후 단계(problem import / order)에서 실패하면 버튼이
+  // 복구되어 재시도가 가능하다. 이때 createContest를 다시 호출하면 대회가 중복
+  // 생성되므로, 생성된 id를 기억해 남은 단계만 재시도한다.
+  const createdContestIdRef = useRef<number | null>(null)
+
+  const [createContest] = useMutation(CREATE_CONTEST)
   const [importProblemsToContest] = useMutation(IMPORT_PROBLEMS_TO_CONTEST)
   const [updateContestProblemsOrder] = useMutation(
     UPDATE_CONTEST_PROBLEMS_ORDER
@@ -73,47 +78,64 @@ export function CreateContestForm({
     const input = methods.getValues()
     setIsCreating(true)
 
-    const { data } = await createContest({
-      variables: {
-        input
-      }
-    })
-
-    const contestId = Number(data?.createContest.id)
-
-    if (error) {
-      toast.error('Failed to create contest')
-      setIsCreating(false)
-      return
-    }
-
-    await importProblemsToContest({
-      variables: {
-        contestId,
-        problemIdsWithScore: problems.map((problem) => {
-          return {
-            problemId: problem.id,
-            score: problem.score ?? 1
+    try {
+      if (createdContestIdRef.current === null) {
+        const { data } = await createContest({
+          variables: {
+            input
           }
         })
+
+        if (!data?.createContest.id) {
+          throw new Error('Failed to create contest')
+        }
+
+        createdContestIdRef.current = Number(data.createContest.id)
       }
-    })
 
-    const orderArray = problems
-      .sort((a, b) => a.order - b.order)
-      .map((problem) => problem.id)
+      const contestId = createdContestIdRef.current
 
-    await updateContestProblemsOrder({
-      variables: {
-        contestId,
-        orders: orderArray
-      }
-    })
+      await importProblemsToContest({
+        variables: {
+          contestId,
+          problemIdsWithScore: problems.map((problem) => {
+            return {
+              problemId: problem.id,
+              score: problem.score ?? 1
+            }
+          })
+        }
+      })
 
-    setShouldSkipWarning(true)
-    toast.success('Contest created successfully')
-    router.push('/admin/contest')
-    router.refresh()
+      const orderArray = problems
+        .sort((a, b) => a.order - b.order)
+        .map((problem) => problem.id)
+
+      await updateContestProblemsOrder({
+        variables: {
+          contestId,
+          orders: orderArray
+        }
+      })
+
+      setShouldSkipWarning(true)
+      toast.success('Contest created successfully')
+      router.push('/admin/contest')
+      router.refresh()
+    } catch (error) {
+      // NOTE: Apollo throws on GraphQL errors, so the server-side validation
+      // message(e.g. 'RegisterDueTime must be earlier than StartTime') is
+      // surfaced here instead of being swallowed as an unhandled rejection.
+      const message =
+        error instanceof Error ? error.message : 'Failed to create contest'
+
+      toast.error(
+        createdContestIdRef.current === null
+          ? message
+          : `Contest created, but problem setup failed: ${message}. Press Create again to retry.`
+      )
+      setIsCreating(false)
+    }
   }
 
   return (
