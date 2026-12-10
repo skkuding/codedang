@@ -1,6 +1,7 @@
 ---
 # 이 노드를 정비하면 피할 수 없는 서비스 중단이 있을 때 사람에게 확인받는다. (assume_yes=true면 건너뜀)
 #   - 이 노드에 묶인 PV(local-path 등): 그 PV를 쓰는 Pod는 노드가 돌아올 때까지 다른 곳에서 뜨지 못한다.
+#   - 실행 중인 Pod가 모두 이 노드에 있는 Deployment/StatefulSet(복제본 1개 등): drain하는 동안 멈춘다.
 #   - endpoint 노드: controlPlaneEndpoint가 아직 이 노드 IP를 가리켜서, 재부팅하는 동안
 #     다른 노드의 kubelet/kube-proxy도 API에 접속하지 못한다. (VIP/로컬 프록시로 바꾸기 전까지)
 - name: Describe the expected disruption
@@ -8,6 +9,9 @@
     disruption_notes: >-
       {{ (['이 노드에 묶인 PV를 쓰는 서비스는 노드가 돌아올 때까지 멈춘다: ' ~ (rollout_info.local_pvs | join(', '))]
           if rollout_info.local_pvs | length > 0 else [])
+         + (['실행 중인 Pod가 모두 이 노드에 있어 drain하는 동안 멈추는 워크로드: '
+             ~ (rollout_info.single_node_workloads | join(', '))]
+            if rollout_info.single_node_workloads | default([]) | length > 0 else [])
          + (['controlPlaneEndpoint(' ~ k8s_control_plane_endpoint ~ ')가 이 노드를 가리킨다.'
              ~ ' 재부팅하는 동안 다른 노드의 kubelet/kube-proxy도 API에 접속하지 못한다.']
             if rollout_info.endpoint else []) }}

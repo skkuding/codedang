@@ -73,6 +73,16 @@
         - '{{ backup_snapshot }}'
         - '{{ backup_pki }}'
 
+    - name: Restrict the local backup files
+      ansible.builtin.file:
+        path: '{{ backup_local_dir }}/{{ item | basename }}'
+        mode: '0600'
+      loop:
+        - '{{ backup_snapshot }}'
+        - '{{ backup_pki }}'
+      delegate_to: localhost
+      become: false
+
   always:
     - name: Remove the backups from the node
       ansible.builtin.file:

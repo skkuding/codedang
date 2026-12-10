@@ -170,6 +170,7 @@
           {%- for n in cluster_state.nodes if target_node_list | length == 0 or n.name in target_node_list -%}
           {%- set host = host_by_node[n.name] -%}
           {%- set local_pvs = cluster_state.local_pvs[n.name] | default([]) -%}
+          {%- set single = cluster_state.single_node_workloads[n.name] | default([]) -%}
           {%- set endpoint = hostvars[host].node_ip == cluster_state.endpoint_ip -%}
           {%- if maintenance_kind_effective == 'k8s' -%}
           {%- set prio = (0 if endpoint else 1) if n.control_plane else (10 + (2 if local_pvs else 0)) -%}
@@ -179,7 +180,8 @@
           {%- set _ = plan.append({'host': host, 'node': n.name, 'control_plane': n.control_plane,
                                    'kubelet': n.kubelet, 'unschedulable': n.unschedulable,
                                    'maintenance_cordoned': n.maintenance_cordoned,
-                                   'local_pvs': local_pvs, 'endpoint': endpoint, 'prio': prio}) -%}
+                                   'local_pvs': local_pvs, 'single_node_workloads': single,
+                                   'endpoint': endpoint, 'prio': prio}) -%}
           {%- endfor -%}
           {{ plan | sort(attribute='prio') | to_json }}
 
@@ -243,6 +245,11 @@
           - "detached (inventory only): {{ groups['detached'] | default([]) | map('extract', hostvars, 'node_name') | join(', ') or '(none)' }}"
           - "endpoint {{ hostvars[api_source].k8s_control_plane_endpoint }} -> {{ cluster_state.endpoint_ip or '(unresolved)' }}"
           - 'node-bound PVs: {{ cluster_state.local_pvs | dict2items | map(attribute="key") | join(", ") or "(none)" }}'
+          - >-
+            workloads that stop while their node drains (all running Pods on one node):
+            {{ cluster_state.single_node_workloads | dict2items
+               | map(attribute='key') | zip(cluster_state.single_node_workloads | dict2items | map(attribute='value') | map('length'))
+               | map('join', '=') | join(', ') or '(none)' }}
           - 'already unhealthy Pods: {{ maintenance_baseline | dict2items | map(attribute="key") | join(", ") or "(none)" }}'
           - "rollout ({{ maintenance_kind_effective }}): {{ rollout_plan | map(attribute='node') | join(' -> ') or '(none)' }}"
 

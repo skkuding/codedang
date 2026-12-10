@@ -84,12 +84,25 @@ fi
 
 # 비정상 Pod: Pending/Unknown이거나, Running인데 Ready가 아님.
 # Pod 이름은 재생성되면 바뀌므로 소유자(ReplicaSet/StatefulSet 등) 기준으로 개수를 센다.
-unhealthy_pods=$(k get pods -A -o json | jq -c '[.items[]
+pods_json=$(k get pods -A -o json)
+unhealthy_pods=$(jq -c '[.items[]
   | select(.status.phase == "Pending" or .status.phase == "Unknown"
       or (.status.phase == "Running"
           and ([.status.conditions[]? | select(.type == "Ready" and .status == "True")] | length == 0)))
   | "\(.metadata.namespace)/\(.metadata.ownerReferences[0].kind // "Pod")/\(.metadata.ownerReferences[0].name // .metadata.name)"]
-  | group_by(.) | map({key: .[0], value: length}) | from_entries')
+  | group_by(.) | map({key: .[0], value: length}) | from_entries' <<<"$pods_json")
+
+# 실행 중인 Pod가 모두 한 노드에 있는 Deployment/StatefulSet: 그 노드를 drain하면 잠시 멈춘다. (복제본 1개 등)
+single_node_workloads=$(jq -c '[.items[]
+  | select(.status.phase == "Running" and .spec.nodeName != null)
+  | (.metadata.ownerReferences[0] // {}) as $o
+  | select($o.kind == "ReplicaSet" or $o.kind == "StatefulSet")
+  | {node: .spec.nodeName,
+     workload: (if $o.kind == "ReplicaSet"
+                then "\(.metadata.namespace)/Deployment/\($o.name | sub("-[a-z0-9]+$"; ""))"
+                else "\(.metadata.namespace)/StatefulSet/\($o.name)" end)}]
+  | group_by(.workload) | map(select(map(.node) | unique | length == 1) | {node: .[0].node, workload: .[0].workload})
+  | group_by(.node) | map({key: .[0].node, value: map(.workload)}) | from_entries' <<<"$pods_json")
 
 # 특정 노드 하나에 묶인 PV(local-path 등): 그 노드가 꺼지면 사용하는 Pod는 다른 노드에서 뜰 수 없다.
 local_pvs=$(k get pv -o json | jq -c '[.items[]
@@ -130,7 +143,8 @@ out=$(jq -n -c \
   --argjson etcd_alarms "$etcd_alarms" \
   --argjson longhorn_unhealthy "$longhorn_unhealthy" \
   --argjson unhealthy_pods "$unhealthy_pods" --argjson baseline "$baseline" \
-  --argjson local_pvs "$local_pvs" --argjson deprecated_apis "$deprecated_apis" '
+  --argjson local_pvs "$local_pvs" --argjson deprecated_apis "$deprecated_apis" \
+  --argjson single_node_workloads "$single_node_workloads" '
   ($etcd_members | length) as $m
   | ([$etcd_health[] | select(.health)] | length) as $h
   | ([$unhealthy_pods | to_entries[] | select(.value > ($baseline[.key] // 0))
@@ -147,6 +161,7 @@ out=$(jq -n -c \
       unhealthy_pods: $unhealthy_pods,
       new_unhealthy_pods: $new_pods,
       local_pvs: $local_pvs,
+      single_node_workloads: $single_node_workloads,
       deprecated_apis: $deprecated_apis,
       problems: (if $mode != "check" then [] else
         [ ($nodes[] | select(.ready | not) | "node \(.name) is not Ready"),

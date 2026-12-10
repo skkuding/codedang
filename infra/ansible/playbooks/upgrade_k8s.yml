@@ -12,10 +12,11 @@
 # 다시 실행하면 kubeadm 절차 없이 kubelet이 바뀔 수 있다. inventory는 업그레이드가 끝난 뒤 실제 버전에 맞춘다.
 #
 # kubeadm 공식 절차를 따른다. https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/
-#   control-plane을 한 대씩 모두 끝낸 뒤 worker를 한 대씩 한다.
-#   첫 control-plane : (controlPlaneEndpoint가 가리키는 노드) etcd 스냅샷·PKI 백업(관리 PC로) → kubeadm 설치 → kubeadm upgrade apply
-#   나머지 노드      : kubeadm 설치 → kubeadm upgrade node
-#   모든 노드        : drain → kubelet/kubectl(+containerd.io) 설치 → kubelet 재시작 → Ready → uncordon → 클러스터 확인
+#   control-plane을 한 대씩 모두 끝낸 뒤 worker를 한 대씩 한다. 노드마다:
+#   drain → (첫 control-plane만) etcd 스냅샷·PKI 백업 → kubeadm 설치 → kubeadm upgrade apply / node
+#   → kubelet/kubectl(+containerd.io) 설치 → kubelet 재시작 → 새 버전 확인 → uncordon → 클러스터 확인
+# drain을 kubeadm보다 먼저 한다. kubeadm이 이 노드의 etcd·API 서버를 재시작하는 동안 kubelet(로컬 API 서버를 씀)이
+# NotReady가 되어 이 노드의 Pod가 서비스에서 빠지므로, 먼저 옮겨 두어 노드당 중단을 한 번으로 줄인다. (stage 실측)
 # 이미 목표 버전인 노드는 건너뛴다. 중간에 멈췄으면 원인을 해결하고 같은 명령으로 다시 실행한다. (-e break_lock=true)
 # 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, 패키지 버전 없음, 백업 실패) lock을 풀고 끝난다.
 # kubeadm upgrade는 control-plane 인증서도 갱신한다. Flannel 등 add-on은 따로 올린다.
@@ -254,18 +255,31 @@
           ansible.builtin.include_tasks: tasks/k8s_backup.yml
           when: is_apply_host | bool
 
-      # 여기까지는 노드를 바꾸지 않았으므로 lock을 풀고 멈춘다. (apt 저장소 주소만 목표 minor로 바뀌어 있을 수 있다)
+        - name: Drain the node
+          ansible.builtin.include_tasks: tasks/node_drain.yml
+
+      # 여기까지는 패키지를 바꾸지 않았다. (apt 저장소 주소만 목표 minor로 바뀌어 있을 수 있다)
+      # 노드가 원래 상태(cordon 안 됨, 또는 drain을 되돌림)면 lock을 풀고 멈춘다.
       rescue:
+        - name: Decide whether the node is back to its original state
+          ansible.builtin.set_fact:
+            node_untouched: >-
+              {{ not rollout_info.maintenance_cordoned
+                 and (not (drain_started | default(false)) or (drain_rolled_back | default(false))) }}
+
         - name: Release the maintenance lock
           ansible.builtin.include_tasks: tasks/maintenance_lock.yml
           vars:
             lock_action: release
             lock_api_host: '{{ api_host }}'
-          when: not (plan_only | bool) and not rollout_info.maintenance_cordoned
+          when: not (plan_only | bool) and node_untouched | bool
 
-        - name: Stop before changing the node
+        - name: Stop before changing packages
           ansible.builtin.fail:
-            msg: "{{ node_name }}: {{ ansible_failed_result.msg | default('failed') }} (노드는 바꾸지 않았고 lock을 풀었다)"
+            msg: >-
+              {{ node_name }}: {{ ansible_failed_result.msg | default('failed') }}
+              {{ '(패키지는 바꾸지 않았고 lock을 풀었다)' if node_untouched | bool
+                 else '(노드가 cordon 상태라 lock을 남긴다. 확인 후 -e break_lock=true)' }}
 
     # ---------- kubeadm ----------
     - name: Install kubeadm {{ k8s_target_version }}
@@ -313,9 +327,6 @@
       when: rollout_info.control_plane
 
     # ---------- kubelet ----------
-    - name: Drain the node
-      ansible.builtin.include_tasks: tasks/node_drain.yml
-
     - name: Install kubelet and kubectl {{ k8s_target_version }}
       ansible.builtin.include_tasks: tasks/held_package.yml
       vars:
@@ -342,6 +353,31 @@
 
     - name: Return the node to the cluster
       ansible.builtin.include_tasks: tasks/node_return.yml
+
+    # kubeadm은 /etc/kubernetes/tmp에 etcd 데이터와 manifest 백업을 남기고 지우지 않는다. (Secret 포함, 업그레이드마다 수백 MB)
+    # 이번 백업은 롤백용으로 남기고, kubeadm_backup_retention_days보다 오래된 것만 지운다.
+    - name: Remove old kubeadm backups
+      ansible.builtin.command:
+        argv:
+          - find
+          - /etc/kubernetes/tmp
+          - -mindepth
+          - '1'
+          - -maxdepth
+          - '1'
+          - -name
+          - kubeadm-backup-*
+          - -mtime
+          - '+{{ kubeadm_backup_retention_days }}'
+          - -print
+          - -exec
+          - rm
+          - -rf
+          - '{}'
+          - +
+      register: kubeadm_backup_cleanup
+      changed_when: kubeadm_backup_cleanup.stdout | length > 0
+      failed_when: false
 
 - name: Finish
   hosts: localhost

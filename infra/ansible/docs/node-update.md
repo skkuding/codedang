@@ -54,6 +54,7 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 - 일부 노드만 정비하려면 `--limit` 대신 `-e target_nodes=skkuding-2,skkuding-3`을 씁니다.
   (`--limit`을 쓰면 클러스터를 확인할 control-plane까지 빠지므로 막아 두었습니다)
 - 설정은 `playbooks/vars/maintenance.yml`에 있고 모두 `-e`로 바꿀 수 있습니다.
+- 정비 후 확인은 조건이 맞을 때까지 다시 시도하며(`FAILED - RETRYING`), 기본 출력에는 이유가 보이지 않습니다. 무엇을 기다리는지 보려면 `-v`를 붙입니다.
 
 ## 정비 순서와 확인 질문
 
@@ -69,6 +70,7 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 | 노드 | 이유 |
 | --- | --- |
 | 특정 노드에 묶인 PV(local-path 등)가 있는 노드 | 그 PV를 쓰는 Pod(Redis, RabbitMQ, MinIO, Prometheus 등)는 노드가 돌아올 때까지 다른 노드에서 뜨지 못함 |
+| 실행 중인 Pod가 모두 그 노드에 있는 Deployment/StatefulSet이 있는 노드 (복제본 1개 등) | drain하는 동안 그 워크로드가 멈춤. `discover_cluster.yml` 출력에서 노드별 개수를 볼 수 있음 |
 | `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, 재부팅하는 동안 다른 노드의 kubelet/kube-proxy도 API에 접속하지 못함 |
 
 endpoint 문제는 VIP(kube-vip)나 노드별 로컬 프록시로 바꾸면 사라집니다. 그 전까지는 이 노드를 사람이 지켜보는 시간에 정비합니다.
@@ -116,7 +118,27 @@ inventory에는 있지만 클러스터에 붙어 있지 않은 서버는 기본�
 목표 버전을 inventory의 `k8s_version`에서 읽지 않는 이유: `k8s_version`을 먼저 올린 상태에서 노드 구성 플레이북을 다시 실행하면
 kubeadm 절차 없이 kubelet이 바뀔 수 있습니다. inventory는 업그레이드가 끝난 뒤 실제 버전에 맞춥니다.
 
+노드마다 drain을 kubeadm보다 먼저 합니다. kubeadm이 그 노드의 etcd·API 서버를 재시작하는 동안 그 노드의 kubelet(로컬 API 서버를 씀)이
+1분 넘게 NotReady가 되고, 그 노드의 Pod가 서비스에서 빠집니다. 먼저 옮겨 두면 노드당 중단이 한 번으로 줄어듭니다.
+
+kubeadm은 `/etc/kubernetes/tmp`에 etcd 데이터와 manifest 백업을 남기고 지우지 않습니다. 플레이북은 이번 백업은 롤백용으로 두고
+`kubeadm_backup_retention_days`(기본 7일)보다 오래된 것만 지웁니다.
+
 이미 목표 버전인 노드는 건너뛰므로, 중간에 멈추면 원인을 해결하고 같은 명령으로 다시 실행합니다.
+
+### stage 실측 (2026-12-10, 1.34.13 → 1.35.12)
+
+control-plane 3대 전체가 약 25분 걸렸습니다. (노드당 6~9분, 대부분 정비 후 Pod·Longhorn 복구를 기다리는 시간)
+당시 순서는 kubeadm → drain이었고, 이 결과를 보고 drain을 먼저 하도록 바꿨습니다.
+
+| 구간 | 영향 |
+| --- | --- |
+| `skkuding-1`(endpoint, local PV) `kubeadm upgrade apply` | endpoint 주소의 API 서버 약 2.5분 응답 없음, 노드 NotReady 약 80초. 이 노드 Pod 전체가 서비스에서 빠짐 |
+| `skkuding-1` drain → kubelet 교체 | local PV 서비스(MinIO, RabbitMQ, Grafana 등) 약 1.5~2.5분 중단 |
+| 합계 (`skkuding-1`) | RabbitMQ 약 3.7분, MinIO 약 3분, Grafana 약 2.2분, frontend 약 3.8분 (두 번에 나뉨) |
+| `skkuding-2`, `skkuding-3` drain | 복제본 1개인 frontend·admin-api가 있던 노드에서 약 50초 중단 |
+
+끝난 뒤 Pod가 먼저 돌아온 노드에 몰립니다. (stage: 80 / 35 / 14개) Kubernetes는 스스로 다시 나누지 않으므로 필요하면 따로 재배치합니다.
 
 ## 접속 경로
 
