@@ -1,0 +1,131 @@
+# 노드 업데이트
+
+`playbooks/upgrade_os.yml`(Debian 패키지)과 `playbooks/upgrade_k8s.yml`(kubeadm/kubelet/kubectl)은
+이미 운영 중인 kubeadm 클러스터의 노드를 **한 대씩** 정비합니다. `playbooks/discover_cluster.yml`은 두 플레이북이 처음에 실행하는
+클러스터 확인 단계이고, 단독으로 실행하면 상태만 보여 줍니다.
+한 노드라도 실패하면 그 자리에서 멈추고 다음 노드로 넘어가지 않습니다.
+
+## 원칙
+
+- **클러스터 구성은 클러스터에서 읽습니다.** inventory의 `k8s_cluster`는 SSH로 접속할 수 있는 서버 목록이고,
+  실제로 어떤 노드가 붙어 있는지는 `kubectl get nodes`로 판단합니다(`node_name`으로 짝지음).
+  노드를 붙이거나 떼어도 플레이북을 고칠 필요가 없고, inventory에 서버만 있으면 됩니다.
+  클러스터에는 있는데 inventory에 없는 노드가 있으면 시작하지 않습니다.
+- **kubectl은 서버에서 실행합니다.** 정비 중이 아닌 control-plane에서 `admin.conf`로 실행하므로 관리 PC에 kubeconfig가 필요 없고,
+  정비 중인 노드가 꺼져 있어도 클러스터를 확인할 수 있습니다. 필요한 것은 SSH 접속과 sudo 비밀번호뿐입니다.
+- **확인하고 나서 진행합니다.** 노드마다 정비 전후로 다음을 확인합니다.
+  - 모든 노드 `Ready`
+  - etcd 모든 멤버 healthy, 알람 없음, control-plane을 빼도 quorum 유지
+  - Longhorn이 있으면 attached 볼륨이 모두 `healthy` (정비 후에는 복제본 재구성이 끝날 때까지 대기)
+  - 시작할 때보다 비정상 Pod가 늘어난 Deployment/StatefulSet 등이 없음 (원래 고장 나 있던 것은 정비 탓으로 보지 않음)
+- **동시에 한 명만** 정비합니다. 검증과 확인 질문이 끝나면 `kube-system/codedang-node-maintenance` Lease를 만들고, 끝나면 지웁니다.
+  - 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, drain 실패 등) lock을 풀고 끝납니다.
+  - 노드를 바꾼 뒤에 멈추면 lock이 남습니다. 노드 상태를 확인한 뒤 `-e break_lock=true`로 다시 실행합니다.
+
+## 준비
+
+관리 PC에 다음이 있어야 합니다.
+
+- Ansible (ansible-core 2.16 이상)
+- collection: `ansible-galaxy collection install -r requirements.yml` (`community.general` 사용)
+- Python `dnspython` 모듈: 노드 IP를 DNS에서 읽는 데 씁니다. (`playbooks/group_vars/k8s_cluster.yml`)
+- 노드 SSH 접속(공개키 등록은 `playbooks/setup_ssh_keys.yml`)과 노드의 sudo 비밀번호
+
+kubeconfig는 필요 없습니다.
+
+## 사용법
+
+```bash
+cd infra/ansible
+
+# 클러스터 구성, 상태, 정비 순서만 보기
+ansible-playbook -i inventory/stage playbooks/discover_cluster.yml --ask-become-pass
+
+# OS: 계획(노드별 설치될 패키지)만 보기 → 실행
+ansible-playbook -i inventory/stage playbooks/upgrade_os.yml --ask-become-pass -e plan_only=true
+ansible-playbook -i inventory/stage playbooks/upgrade_os.yml --ask-become-pass
+
+# Kubernetes: 목표 버전을 지정해 계획 → 실행
+ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass -e k8s_target_version=1.35.2 -e plan_only=true
+ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass -e k8s_target_version=1.35.2
+```
+
+- 항상 stage에서 먼저 실행하고, 문제가 없으면 production에 실행합니다.
+- 일부 노드만 정비하려면 `--limit` 대신 `-e target_nodes=skkuding-2,skkuding-3`을 씁니다.
+  (`--limit`을 쓰면 클러스터를 확인할 control-plane까지 빠지므로 막아 두었습니다)
+- 설정은 `playbooks/vars/maintenance.yml`에 있고 모두 `-e`로 바꿀 수 있습니다.
+
+## 정비 순서와 확인 질문
+
+정비 순서는 플레이북이 정합니다. `discover_cluster.yml` 출력의 `rollout`에서 확인할 수 있습니다.
+
+- OS: 위험이 적은 노드부터 합니다. 일반 worker → 일반 control-plane → local PV가 있는 노드 → endpoint 노드
+- Kubernetes: control-plane을 모두 끝낸 뒤 worker(kubeadm 절차). endpoint가 가리키는 control-plane에서 먼저 `kubeadm upgrade apply`를 실행합니다.
+  kubelet과 kube-proxy가 endpoint로 API에 접속하므로, 새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄이기 위해서입니다.
+  worker만 골라 실행할 때 아직 올리지 않은 control-plane이 있으면 시작하지 않습니다.
+
+다음 노드는 정비하면 서비스 중단을 피할 수 없으므로, 진행 전에 `yes` 입력을 받습니다. 운영진에게 미리 공지합니다.
+
+| 노드 | 이유 |
+| --- | --- |
+| 특정 노드에 묶인 PV(local-path 등)가 있는 노드 | 그 PV를 쓰는 Pod(Redis, RabbitMQ, MinIO, Prometheus 등)는 노드가 돌아올 때까지 다른 노드에서 뜨지 못함 |
+| `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, 재부팅하는 동안 다른 노드의 kubelet/kube-proxy도 API에 접속하지 못함 |
+
+endpoint 문제는 VIP(kube-vip)나 노드별 로컬 프록시로 바꾸면 사라집니다. 그 전까지는 이 노드를 사람이 지켜보는 시간에 정비합니다.
+
+## OS 업데이트 (`upgrade_os.yml`)
+
+노드마다 다음 순서로 진행합니다. 설치할 패키지도 없고 재부팅도 필요 없는 노드는 drain하지 않고 건너뜁니다.
+
+1. `apt-get update` 후 `apt-get --simulate --with-new-pkgs upgrade`로 설치 예정 목록 확인. 지워지는 패키지가 있으면 멈춤
+2. 클러스터 확인 → (필요하면) 확인 질문 → drain
+3. `kubelet`, `kubeadm`, `kubectl`, `containerd.io`를 hold한 채 `apt-get upgrade` (수정된 설정 파일은 유지: `--force-confold`)
+4. 네트워크 설정(`/etc/network`, `/etc/netplan`, `/etc/systemd/network`)이 바뀌었거나 `*.dpkg-*` 파일이 생겼으면 **재부팅하지 않고 멈춤**
+5. 커널·마이크로코드·systemd·libc 등이 바뀌었으면 재부팅
+6. 재부팅 후 메모리가 1GB 넘게 줄었으면 **uncordon하지 않고 멈춤** (노후 메모리 모듈)
+7. Ready → uncordon → 클러스터가 원래대로 돌아올 때까지 대기
+
+4와 6은 2026년 8월 서버 패키지 업그레이드(TAS-2859)에서 실제로 겪은 문제(netplan 설정 이동, 메모리 8GB 감소)를 막기 위한 것입니다.
+
+멈춘 노드는 cordon된 채로 남습니다. 원인을 해결한 뒤 `-e target_nodes=<노드> -e break_lock=true`로 다시 실행합니다.
+
+- 플레이북이 cordon한 노드에는 `codedang.dev/maintenance-cordoned` annotation이 있어서, 다시 실행하면 이어서 진행하고 uncordon합니다.
+  정비 전부터 사람이 cordon해 둔 노드는 끝나도 uncordon하지 않습니다.
+- 재부팅이 필요한 패키지를 설치한 뒤 멈췄다면 `/run/codedang-reboot-pending`이 남아 있어서, 다시 실행하면 재부팅합니다.
+- 노드가 cordon된 동안 Pending이 된 Pod는 다시 실행할 때 "시작 시점에 이미 비정상"으로 잡혀 자동 확인에서 빠집니다. 끝난 뒤 직접 확인합니다.
+
+`-e plan_only=true`는 hold를 바꾸지 않습니다. 아직 hold되지 않은 패키지가 있으면 계획에 표시하고, 실제 실행에서 hold합니다.
+
+inventory에는 있지만 클러스터에 붙어 있지 않은 서버는 기본으로 건너뜁니다. `-e include_detached=true`를 주면 drain 없이 업데이트합니다.
+
+## Kubernetes 업그레이드 (`upgrade_k8s.yml`)
+
+1. 목표 버전을 `-e k8s_target_version=<x.y.z>`로 지정합니다. minor는 한 번에 하나씩만 올릴 수 있습니다. (1.34 → 1.35 → 1.36)
+2. minor 업그레이드라면 먼저 확인합니다. 플레이북도 시작할 때 체크리스트를 보여 주고 `yes`를 받습니다.
+   - Kubernetes CHANGELOG의 Urgent Upgrade Notes와 제거되는 API
+   - Longhorn, Flannel, Argo CD, ingress controller 등의 지원 버전 (필요하면 먼저 올림)
+   - `containerd.io` 지원 버전 (`-e containerd_package_version=<버전>`으로 함께 올릴 수 있음)
+3. `-e plan_only=true`로 계획을 확인하고 실행합니다.
+   - minor 업그레이드면 API 서버 메트릭(`apiserver_requested_deprecated_apis`)에서 목표 버전에 제거되는 API 호출이 있는지 보고, 있으면 멈춥니다.
+   - 패키지 리비전(`1.35.1-1.1`의 `-1.1`)은 저장소에서 찾습니다. 목표 버전이 저장소에 없으면 아무것도 설치하기 전에 멈춥니다.
+   - `kubeadm upgrade apply` 직전에 etcd 스냅샷과 `/etc/kubernetes/pki`를 관리 PC의 `~/codedang-backups/<클러스터>/<시각>/`에 받습니다.
+     **클러스터 Secret과 CA 개인키가 들어 있으므로** 저장소나 공유 폴더에 두지 않습니다.
+4. 끝나면 인증서 만료일을 보여 줍니다. 관리 PC에 오래된 `admin.conf` 복사본이 있다면 새로 받고, Flannel 등 add-on을 따로 올립니다.
+5. `inventory/<env>/hosts`의 `k8s_version`을 새 버전으로 바꾸는 PR을 올립니다. 새 노드를 붙일 때 이 버전을 씁니다.
+
+목표 버전을 inventory의 `k8s_version`에서 읽지 않는 이유: `k8s_version`을 먼저 올린 상태에서 노드 구성 플레이북을 다시 실행하면
+kubeadm 절차 없이 kubelet이 바뀔 수 있습니다. inventory는 업그레이드가 끝난 뒤 실제 버전에 맞춥니다.
+
+이미 목표 버전인 노드는 건너뛰므로, 중간에 멈추면 원인을 해결하고 같은 명령으로 다시 실행합니다.
+
+## 접속 경로
+
+플레이북과 inventory에는 각자 환경에만 있는 접속 정보(점프 호스트 등)를 넣지 않습니다. 필요하면 각자 설정합니다.
+
+```text
+# ~/.ssh/config (권장: Ansible은 OpenSSH 설정을 그대로 씀)
+Host *.skkuding.dev
+  ProxyJump <내 점프 호스트>
+```
+
+한 번만 쓰려면 `-e '{"ansible_ssh_common_args": "-J <점프 호스트>"}'`를 붙입니다. (`key=value` 형식은 값의 공백에서 잘립니다)
