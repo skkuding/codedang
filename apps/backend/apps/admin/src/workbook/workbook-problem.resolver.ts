@@ -11,6 +11,7 @@ import {
 import { WorkbookProblem } from '@generated'
 import { UseGroupLeaderGuard } from '@libs/auth'
 import { GroupIDPipe } from '@libs/pipe'
+import { ProblemLoader } from '@admin/problem/loaders/problem.loader'
 import { ProblemWithIsVisible } from '@admin/problem/model/problem.output'
 import { ProblemService } from '@admin/problem/services'
 import { WorkbookProblemService } from './workbook-problem.service'
@@ -20,7 +21,7 @@ import { WorkbookProblemService } from './workbook-problem.service'
 export class WorkbookProblemResolver {
   constructor(
     private readonly workbookProblemService: WorkbookProblemService,
-    private readonly problemService: ProblemService
+    private readonly problemLoader: ProblemLoader
   ) {}
 
   @Query(() => [WorkbookProblem], { name: 'getWorkbookProblems' })
@@ -52,6 +53,6 @@ export class WorkbookProblemResolver {
 
   @ResolveField('problem', () => ProblemWithIsVisible)
   async getProblem(@Parent() workbookProblem: WorkbookProblem) {
-    return await this.problemService.getProblemById(workbookProblem.problemId)
+    return await this.problemLoader.load(workbookProblem.problemId)
   }
 }
