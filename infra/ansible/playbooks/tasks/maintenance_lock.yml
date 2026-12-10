@@ -1,0 +1,82 @@
+---
+# kube-system에 Lease를 만들어 정비 lock을 잡거나(acquire) 푼다(release).
+# 여러 사람이 각자 PC에서 실행하므로 같은 클러스터를 동시에 정비하지 않게 한다.
+# 실패로 끝난 실행은 lock을 남긴다. (정비가 중간에 멈췄다는 표시) 상태를 확인한 뒤 -e break_lock=true 로 다시 실행한다.
+#
+# 필요한 변수: lock_action (acquire | release), lock_api_host (kubectl을 실행할 control-plane)
+- name: Build the kubectl command for the lock
+  ansible.builtin.set_fact:
+    lock_kubectl:
+      - kubectl
+      - --kubeconfig
+      - '{{ admin_kubeconfig }}'
+      - --server
+      - 'https://{{ hostvars[lock_api_host].node_ip }}:6443'
+      - --namespace
+      - kube-system
+
+- name: Remove a leftover lock (break_lock=true)
+  ansible.builtin.command:
+    argv: "{{ lock_kubectl + ['delete', 'lease', maintenance_lock_name, '--ignore-not-found'] }}"
+  delegate_to: '{{ lock_api_host }}'
+  become: true
+  changed_when: true
+  when: lock_action == 'acquire' and break_lock | bool
+
+- name: Acquire the lock
+  when: lock_action == 'acquire'
+  block:
+    # create는 이미 있으면 실패하므로 두 실행이 동시에 lock을 잡을 수 없다.
+    - name: Create the lock Lease
+      ansible.builtin.command:
+        argv: "{{ lock_kubectl + ['create', '-f', '-'] }}"
+        stdin: '{{ lock_lease | to_json }}'
+      vars:
+        lock_lease:
+          apiVersion: coordination.k8s.io/v1
+          kind: Lease
+          metadata:
+            name: '{{ maintenance_lock_name }}'
+            labels:
+              app.kubernetes.io/managed-by: ansible
+            annotations:
+              codedang.dev/maintenance: >-
+                {{ maintenance_kind | default('none') }}: {{ groups['rollout'] | default([])
+                   | map('extract', hostvars, 'node_name') | join(', ') }}
+          spec:
+            holderIdentity: "{{ lookup('ansible.builtin.env', 'USER') | default('unknown', true) }}@{{ lookup('ansible.builtin.pipe', 'hostname') }}"
+            acquireTime: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%S.%fZ') }}"
+            leaseDurationSeconds: 86400
+      delegate_to: '{{ lock_api_host }}'
+      become: true
+      register: lock_create
+      changed_when: lock_create.rc == 0
+      failed_when: false
+
+    - name: Read the current lock holder
+      ansible.builtin.command:
+        argv: >-
+          {{ lock_kubectl + ['get', 'lease', maintenance_lock_name, '-o',
+             'jsonpath={.spec.holderIdentity} since {.spec.acquireTime} ({.metadata.annotations.codedang\.dev/maintenance})'] }}
+      delegate_to: '{{ lock_api_host }}'
+      become: true
+      register: lock_holder
+      changed_when: false
+      failed_when: false
+      when: lock_create.rc != 0
+
+    - name: Stop when someone else holds the lock
+      ansible.builtin.fail:
+        msg: >-
+          정비 lock을 잡지 못했다. 현재 lock: {{ lock_holder.stdout | default('') or lock_create.stderr }}.
+          다른 사람이 정비 중인지 확인한다. 이전 실행이 실패해 남은 lock이면 노드 상태(cordon 등)를
+          확인한 뒤 -e break_lock=true 로 다시 실행한다.
+      when: lock_create.rc != 0
+
+- name: Release the lock
+  ansible.builtin.command:
+    argv: "{{ lock_kubectl + ['delete', 'lease', maintenance_lock_name, '--ignore-not-found'] }}"
+  delegate_to: '{{ lock_api_host }}'
+  become: true
+  changed_when: true
+  when: lock_action == 'release'

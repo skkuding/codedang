@@ -1,0 +1,48 @@
+---
+# upgrade_os.yml, upgrade_k8s.yml 공통 설정. 모두 -e 로 덮어쓸 수 있다.
+
+# 정비할 노드 이름(node_name). 쉼표로 여러 개. 비우면 클러스터에 붙어 있는 모든 노드.
+# --limit 대신 이것을 쓴다. (--limit을 쓰면 클러스터 상태를 읽을 control-plane까지 빠진다)
+target_nodes: ''
+# 실제로 바꾸지 않고 대상 노드, 순서, 설치될 패키지/버전만 보여준다.
+plan_only: false
+# 확인 질문(local PV 노드, endpoint 노드, minor 업그레이드)을 모두 yes로 처리한다. 무인 실행용.
+assume_yes: false
+
+admin_kubeconfig: /etc/kubernetes/admin.conf
+# 동시에 두 사람이 정비하지 않도록 kube-system에 만드는 Lease 이름
+maintenance_lock_name: codedang-node-maintenance
+# 이전 실행이 실패해 남은 lock을 지우고 진행한다. 남은 이유를 확인한 뒤에만 쓴다.
+break_lock: false
+
+drain_timeout: 900s
+drain_delete_emptydir_data: true
+# 정비 전 확인: 문제가 있으면 retries x delay(초) 동안 다시 본다.
+pre_check_retries: 6
+pre_check_delay: 10
+# 정비 후 확인: 노드 Ready, etcd, Longhorn 복제본, Pod가 시작 시점 상태로 돌아올 때까지 기다린다.
+post_check_retries: 90
+post_check_delay: 20
+node_ready_timeout: 900s
+
+# OS 업데이트로 바뀌지 않게 hold하는 패키지. upgrade_k8s.yml만 이 패키지들을 올린다.
+held_packages: [kubelet, kubeadm, kubectl, containerd.io]
+# 패키지 업데이트 전후로 비교하는 네트워크 설정. 바뀌면 재부팅하지 않고 멈춘다. (TAS-2859 netplan 사고)
+network_config_paths: [/etc/network, /etc/netplan, /etc/systemd/network]
+# 커널 외에 이 패키지가 업데이트되면 재부팅한다.
+reboot_package_pattern: '^(linux-image-.*|intel-microcode|amd64-microcode|systemd|libc6|dbus)$'
+# 업데이트할 것이 없어도 재부팅한다.
+force_reboot: false
+reboot_timeout: 1200
+# 재부팅 후 인식된 메모리가 이만큼(MB) 넘게 줄면 uncordon하지 않고 멈춘다. (TAS-2859 메모리 감소)
+memory_drop_tolerance_mb: 1024
+# inventory에는 있지만 클러스터에 붙어 있지 않은 서버도 OS를 업데이트한다. (drain 없이 바로 재부팅)
+include_detached: false
+
+# etcd 스냅샷과 /etc/kubernetes/pki 백업을 받아 둘 관리 PC 경로 (upgrade_k8s.yml)
+# 둘 다 클러스터 Secret과 CA 개인키가 들어 있으므로 저장소나 공유 폴더에 두지 않는다.
+backup_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/codedang-backups"
+# containerd.io를 이 버전으로 올린다. (예: 2.4.3-1~debian.13~trixie) 비우면 그대로 둔다.
+containerd_package_version: ''
+# 대상 버전에서 제거되는 API 호출이 남아 있어도 진행한다.
+ignore_deprecated_apis: false
