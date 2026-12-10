@@ -125,9 +125,12 @@
                  | selectattr('removed_release', 'truthy')
                  | selectattr('removed_release', 'version', k8s_target_minor, '<=') | list }}
             # 가장 최근에 시작한 API 서버의 가동 시간(초)
+            # 시작 시각을 읽지 못한 API 서버가 있으면 0(알 수 없음)으로 두어 경고가 나오게 한다.
             deprecated_min_uptime: >-
-              {{ ((now().timestamp() | int)
-                  - (deprecated_results | map(attribute='apiserver_started') | select('number') | max | default(0) | int)) }}
+              {{ 0 if (deprecated_results | length == 0
+                       or deprecated_results | map(attribute='apiserver_started') | reject('number') | list | length > 0)
+                 else ((now().timestamp() | int)
+                       - (deprecated_results | map(attribute='apiserver_started') | max | int)) }}
 
         - name: Show what the removed-API check covers
           ansible.builtin.debug:
@@ -329,6 +332,13 @@
           loop_control:
             label: '{{ item.item }}'
           when: node_untouched | bool
+          register: k8s_repo_restored
+
+        - name: Refresh apt package lists after restoring  # noqa: no-handler (rescue 안에서 바로 실행해야 함)
+          ansible.builtin.apt:
+            update_cache: true
+          when: k8s_repo_restored is changed
+          failed_when: false
 
         - name: Release the maintenance lock
           ansible.builtin.include_tasks: tasks/maintenance_lock.yml

@@ -9,8 +9,8 @@
 - name: Decide which packages to unhold
   ansible.builtin.set_fact:
     held_package_names: >-
-      {{ (held_package_specs | map('regex_replace', '=.*$', '') | list)
-         + (k8s_dependency_packages | select('in', ansible_facts.packages) | list) | unique }}
+      {{ ((held_package_specs | map('regex_replace', '=.*$', '') | list)
+          + (k8s_dependency_packages | select('in', ansible_facts.packages) | list)) | unique }}
 
 - name: Install held packages
   block:

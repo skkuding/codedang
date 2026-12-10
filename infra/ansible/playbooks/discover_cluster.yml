@@ -171,8 +171,9 @@
     #        실패했을 때 영향이 큰 endpoint 노드와 local PV 노드를 첫 노드로 고르지 않는다.
     #        (kubeadm 1.28부터 kube-proxy·CoreDNS는 마지막 control-plane이 끝난 뒤에 올라가므로
     #         endpoint 노드를 먼저 올려도 kube-proxy 버전 차이를 줄이지 못한다)
-    #   공통: 이전 실행이 정비하다 멈춘 노드(maintenance-cordoned)를 맨 앞에 둔다. 그 노드가 돌아오기 전에는
+    #   공통: 이전 실행이 정비하다 멈춘 노드(maintenance-cordoned)를 앞에 둔다. 그 노드가 돌아오기 전에는
     #         다른 노드의 정비 전 확인이 통과하지 못하므로(노드 NotReady, etcd 멤버 부족) 먼저 마무리한다.
+    #         단 k8s에서는 control-plane이 모두 worker보다 앞선다.
     # endpoint 노드: 노드들이 /etc/hosts로 controlPlaneEndpoint를 이 노드 IP로 보고 있어서,
     #   재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.
     #   (control-plane 노드의 kubelet은 kubeadm이 자기 API 서버로 연결해 두어 영향이 없다)
@@ -188,11 +189,12 @@
           {%- set single = cluster_state.single_node_workloads[n.name] | default([]) -%}
           {%- set endpoint = hostvars[host].node_ip == cluster_state.endpoint_ip -%}
           {%- if maintenance_kind_effective == 'k8s' -%}
-          {%- set prio = (0 if n.control_plane else 10) + (2 if local_pvs else 0) + (4 if endpoint else 0) -%}
+          {%- set prio = (0 if n.control_plane else 100) + (2 if local_pvs else 0) + (4 if endpoint else 0) -%}
           {%- else -%}
           {%- set prio = (1 if n.control_plane else 0) + (2 if local_pvs else 0) + (4 if endpoint else 0) -%}
           {%- endif -%}
-          {%- set prio = prio - (100 if n.maintenance_cordoned else 0) -%}
+          {#- k8s: 이어서 정비하는 worker도 control-plane보다 앞서지 않는다. (kubelet이 API 서버보다 새 버전이 되면 안 됨) -#}
+          {%- set prio = prio - (50 if n.maintenance_cordoned else 0) -%}
           {%- set _ = plan.append({'host': host, 'node': n.name, 'control_plane': n.control_plane,
                                    'kubelet': n.kubelet, 'unschedulable': n.unschedulable,
                                    'maintenance_cordoned': n.maintenance_cordoned,
@@ -219,6 +221,8 @@
     - name: Remember the maintenance kind
       ansible.builtin.set_fact:
         maintenance_kind_recorded: '{{ maintenance_kind_effective }}'
+        # 같은 사람이 같은 PC에서 두 번 실행해도 lock을 구별하도록 실행마다 다른 값
+        maintenance_run_id: "{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}-{{ 1000000 | random }}"
 
     - name: Group attached control-plane nodes
       ansible.builtin.add_host:
@@ -328,8 +332,22 @@
         fail_msg: >-
           접속되지 않는 정비 대상: {{ unreachable_targets | join(', ') }}. 아무것도 바꾸지 않았다.
           SSH 접속을 확인하거나 -e target_nodes 로 제외한다.
+      # discover_cluster.yml만 실행해 상태를 볼 때는 실패하지 않고 아래에서 알려 준다.
+      when: hostvars['localhost'].maintenance_kind_recorded | default('none') != 'none'
       vars:
         unreachable_targets: >-
+          {{ ((groups['rollout'] | default([])) + (groups['detached_targets'] | default([])))
+             | map('extract', hostvars) | rejectattr('maintenance_reachable', 'defined')
+             | map(attribute='inventory_hostname') | unique | list }}
+
+    - name: Report unreachable nodes
+      ansible.builtin.debug:
+        msg: '접속되지 않는 노드: {{ unreachable_nodes | join(", ") }}'
+      when:
+        - hostvars['localhost'].maintenance_kind_recorded | default('none') == 'none'
+        - unreachable_nodes | length > 0
+      vars:
+        unreachable_nodes: >-
           {{ ((groups['rollout'] | default([])) + (groups['detached_targets'] | default([])))
              | map('extract', hostvars) | rejectattr('maintenance_reachable', 'defined')
              | map(attribute='inventory_hostname') | unique | list }}

@@ -32,7 +32,7 @@
   ansible.builtin.set_fact:
     rebalance_leftovers: >-
       {{ (rebalance_nodes_raw.stdout | from_json)['items']
-         | selectattr('metadata.annotations', 'defined')
+         | selectattr('metadata.annotations', 'mapping')
          | selectattr('metadata.annotations', 'contains', 'codedang.dev/rebalance-cordoned')
          | rejectattr('metadata.annotations', 'contains', 'codedang.dev/maintenance-cordoned')
          | map(attribute='metadata.name') | list }}
@@ -93,11 +93,14 @@
           계속하려면 yes를 입력합니다 (다른 입력은 재배치를 건너뜀)
       register: rebalance_answer
 
+- name: Decide whether to rebalance
+  ansible.builtin.set_fact:
+    rebalance_confirmed: >-
+      {{ not (plan_only | bool) and rebalance_plan.restart | length > 0
+         and (assume_yes | bool or (rebalance_answer.user_input | default('') | trim == 'yes')) }}
+
 - name: Rebalance pods
-  when:
-    - not (plan_only | bool)
-    - rebalance_plan.restart | length > 0
-    - assume_yes | bool or (rebalance_answer.user_input | default('') | trim == 'yes')
+  when: rebalance_confirmed | bool
   block:
     - name: Mark crowded nodes before cordoning
       ansible.builtin.command:
@@ -155,9 +158,9 @@
   become: true
   register: rebalance_after_raw
   changed_when: false
-  when: not (plan_only | bool) and rebalance_plan.restart | length > 0
+  when: rebalance_confirmed | bool
 
 - name: Show pods per node after rebalancing
   ansible.builtin.debug:
     msg: "pods per node after rebalancing: {{ (rebalance_after_raw.stdout_lines | last | from_json).node_pods | to_json }}"
-  when: not (plan_only | bool) and rebalance_plan.restart | length > 0
+  when: rebalance_confirmed | bool

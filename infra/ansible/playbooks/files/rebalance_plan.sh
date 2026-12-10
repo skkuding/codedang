@@ -92,7 +92,7 @@ jq -n -c -M \
            elif ($r - $unavail) < 1 then "restart would stop every replica (maxUnavailable \($unavail), maxSurge \($surge))"
            elif ([$ps.volumes[]? | select(.persistentVolumeClaim)] | length > 0) then "uses a PVC"
            elif ([$ps.volumes[]? | select(.hostPath)] | length > 0) then "uses a hostPath volume"
-           elif ([($ps.containers + ($ps.initContainers // []))[]?.ports[]? | select(.hostPort)] | length > 0) then "uses a hostPort"
+           elif ([($ps.containers + ($ps.initContainers // []))[]?.ports[]? | select((.hostPort // 0) > 0)] | length > 0) then "uses a hostPort"
            elif ($ps.nodeSelector // {} | has("kubernetes.io/hostname")) then "pinned by nodeSelector"
            elif ([$ps.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[]?
                    .matchExpressions[]? | select(.key == "kubernetes.io/hostname")] | length > 0) then "pinned by nodeAffinity"

@@ -128,7 +128,7 @@ deprecated_apis='[]'
 apiserver_started=null
 if [ "$deprecated" = true ]; then
   metrics=$(k get --raw /metrics)
-  apiserver_started=$({ grep '^process_start_time_seconds ' <<<"$metrics" || true; } | awk '{printf "%d", $2; exit}')
+  apiserver_started=$({ grep '^process_start_time_seconds ' <<<"$metrics" || true; } | awk '{printf "%.0f", $2; exit}')
   [ -n "$apiserver_started" ] || apiserver_started=null
   deprecated_apis=$({ grep '^apiserver_requested_deprecated_apis{' <<<"$metrics" || true; } | jq -R -s -c '
     def lbl($n): (capture("[{,]" + $n + "=\"(?<v>[^\"]*)\"") | .v) // "";
@@ -163,8 +163,9 @@ out=$(jq -n -c \
   # 이전 실행이 정비하다 멈춘 노드를 이어서 정비하는 중인지
   | ($t.maintenance_cordoned // false) as $resuming
   # 정비할 노드의 etcd 멤버가 지금 healthy인지 (endpoint 주소의 호스트를 노드 IP와 비교)
-  | ([$etcd_health[] | select(.health)
-      | select(.endpoint | sub("^[a-z]+://"; "") | split(":")[0] == ($t.ip // "-"))] | length > 0) as $target_etcd_up
+  # 노드 IP와 맞는 endpoint를 찾지 못하면(이름이나 다른 IP로 광고하는 경우) 살아 있다고 보고 보수적으로 계산한다.
+  | [$etcd_health[] | select(.endpoint | sub("^[a-z]+://"; "") | split(":")[0] == ($t.ip // "-"))] as $target_eps
+  | (($target_eps | length) == 0 or ([$target_eps[] | select(.health)] | length > 0)) as $target_etcd_up
   # 이어서 정비하는 노드는 자기 멤버 하나가 죽어 있는 것을 허용한다.
   | (if $resuming and $target_cp and ($target_etcd_up | not) then 1 else 0 end) as $allowed_down
   # 이 노드를 내리면 남는 healthy 멤버 수

@@ -16,7 +16,9 @@
       - 'https://{{ hostvars[lock_api_host].node_ip }}:6443'
       - --namespace
       - kube-system
-    lock_identity: "{{ lookup('ansible.builtin.env', 'USER') | default('unknown', true) }}@{{ lookup('ansible.builtin.pipe', 'hostname') }}"
+    lock_identity: >-
+      {{ lookup('ansible.builtin.env', 'USER') | default('unknown', true) }}@{{ lookup('ansible.builtin.pipe', 'hostname') }}
+      {{- '/' ~ hostvars['localhost'].maintenance_run_id if hostvars['localhost'].maintenance_run_id is defined else '' }}
     lock_holder_jsonpath: >-
       jsonpath={.spec.holderIdentity} since {.spec.acquireTime} ({.metadata.annotations.codedang\.dev/maintenance})
 
