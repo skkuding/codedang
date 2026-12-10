@@ -1,20 +1,18 @@
 'use client'
 
 import { Button } from '@/components/shadcn/button'
+import { Input } from '@/components/shadcn/input'
 import { cn } from '@/libs/utils'
 import DownloadIcon from '@/public/icons/download.svg'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { downloadBlob } from '../_libs/downloadBlob'
-import {
-  mockGenerateInput,
-  mockUploadGenerator
-} from '../_libs/mockGeneratorApi'
+import { mockUploadGenerator } from '../_libs/mockGeneratorApi'
 import type { MandeuldangRole } from '../_libs/permissions'
 import type { UploadedFile } from '../_libs/types'
 import { useMandeuldangPermission } from '../_libs/useMandeuldangPermission'
-import { useTestcaseGeneration } from '../_libs/useTestcaseGeneration'
+import type { useTestcaseGeneration } from '../_libs/useTestcaseGeneration'
 import { FileInfoCard } from './FileInfoCard'
 import { FileUploadButton } from './FileUploadButton'
 import { GenerationResultCard } from './GenerationResultCard'
@@ -22,7 +20,19 @@ import { GenerationRunCard } from './GenerationRunCard'
 import { MandeuldangRoleSwitchButton } from './MandeuldangRoleSwitchButton'
 import { SectionCard } from './SectionCard'
 
-export function GeneratorPage() {
+interface GeneratorPageProps {
+  generation: ReturnType<typeof useTestcaseGeneration<number>>
+  onGenerate: (testCaseCount: number) => void
+  onReset: () => void
+  isOtherRunning: boolean
+}
+
+export function GeneratorPage({
+  generation,
+  onGenerate,
+  onReset,
+  isOtherRunning
+}: GeneratorPageProps) {
   // TODO: 백엔드에서 role을 받아오면 임시 role state와 전환 버튼 제거
   const [role, setRole] = useState<MandeuldangRole | null>('Owner')
   const { canManageGenerator } = useMandeuldangPermission(role)
@@ -32,16 +42,23 @@ export function GeneratorPage() {
     mutationFn: mockUploadGenerator,
     onSuccess: (file) => setGeneratorFile(file)
   })
-  const generation = useTestcaseGeneration(mockGenerateInput)
   const { generatedTestcase: generatedInput } = generation
+
+  const [testCaseCount, setTestCaseCount] = useState('10')
+  const isTestCaseCountValid =
+    /^\d+$/.test(testCaseCount) &&
+    Number(testCaseCount) >= 1 &&
+    Number(testCaseCount) <= 100
 
   const canModify =
     canManageGenerator && !generation.isGenerating && !upload.isPending
+  // INPUT 생성·삭제는 검증 결과와 OUTPUT까지 초기화하므로 다른 탭 실행 중에는 막음
+  const canChangeInput = canModify && !isOtherRunning
 
   // TODO: Generator 삭제 API 연동
   const handleGeneratorDelete = () => {
     setGeneratorFile(null)
-    generation.reset()
+    onReset()
   }
 
   // TODO: INPUT testcase download API 연동 후 교체
@@ -80,7 +97,7 @@ export function GeneratorPage() {
                 variant="outline"
                 className="border-color-cool-neutral-80 bg-color-cool-neutral-99 h-auto shrink-0 rounded-[8px] px-4 py-3"
                 aria-label="Generator 삭제"
-                disabled={!canModify}
+                disabled={!canChangeInput}
                 onClick={handleGeneratorDelete}
               >
                 <TrashcanIcon className="text-color-cool-neutral-60 size-5" />
@@ -99,11 +116,29 @@ export function GeneratorPage() {
         target="Input"
         sourceName="Generator"
         buttonText="TC 생성"
-        disabled={!canModify || generatorFile === null}
-        onGenerate={generation.generate}
+        disabled={
+          !canChangeInput || generatorFile === null || !isTestCaseCountValid
+        }
+        onGenerate={() => onGenerate(Number(testCaseCount))}
         status={generation.status}
         generatedTestcase={generatedInput}
         errorMessage={generation.errorMessage}
+        extraActions={
+          <div className="w-24">
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              step={1}
+              sizeVariant="lg"
+              aria-label="생성할 TC 개수"
+              value={testCaseCount}
+              isError={!isTestCaseCountValid}
+              disabled={!canModify}
+              onChange={(event) => setTestCaseCount(event.target.value)}
+            />
+          </div>
+        }
       />
 
       {generatedInput && (
@@ -117,13 +152,15 @@ export function GeneratorPage() {
                 variant="lined"
                 size="middle"
                 className="rounded-[10px]"
-                disabled={!canModify}
-                onClick={generation.reset}
+                disabled={!canChangeInput}
+                onClick={onReset}
               >
                 <TrashcanIcon
                   className={cn(
                     'size-5',
-                    canModify ? 'text-primary-strong' : 'text-primary-light'
+                    canChangeInput
+                      ? 'text-primary-strong'
+                      : 'text-primary-light'
                   )}
                 />
                 <span className="translate-y-px">TC 삭제</span>

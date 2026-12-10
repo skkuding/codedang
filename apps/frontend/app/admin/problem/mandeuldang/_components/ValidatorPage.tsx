@@ -4,27 +4,33 @@ import { Button } from '@/components/shadcn/button'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import {
-  mockRunValidation,
-  mockUploadValidator
-} from '../_libs/mockVerificationApi'
+import { mockUploadValidator } from '../_libs/mockVerificationApi'
 import type { MandeuldangRole } from '../_libs/permissions'
 import type { UploadedFile } from '../_libs/types'
 import { useMandeuldangPermission } from '../_libs/useMandeuldangPermission'
-import { useVerification } from '../_libs/useVerification'
+import type { useVerification } from '../_libs/useVerification'
 import { FileInfoCard } from './FileInfoCard'
 import { FileUploadButton } from './FileUploadButton'
 import { MandeuldangRoleSwitchButton } from './MandeuldangRoleSwitchButton'
 import { SectionCard } from './SectionCard'
 import { VerificationRunCard } from './VerificationRunCard'
 
-export function ValidatorPage() {
+interface ValidatorPageProps {
+  validation: ReturnType<typeof useVerification>
+  hasGeneratedInput: boolean
+  isOtherRunning: boolean
+}
+
+export function ValidatorPage({
+  validation,
+  hasGeneratedInput,
+  isOtherRunning
+}: ValidatorPageProps) {
   // TODO: 백엔드에서 role을 받아오면 임시 role state와 전환 버튼 제거
   const [role, setRole] = useState<MandeuldangRole | null>('Owner')
   const { canManageValidator } = useMandeuldangPermission(role)
 
   const [validatorFile, setValidatorFile] = useState<UploadedFile | null>(null)
-  const validation = useVerification(mockRunValidation)
   const upload = useMutation({
     mutationFn: mockUploadValidator,
     onSuccess: (file) => {
@@ -86,7 +92,12 @@ export function ValidatorPage() {
       <VerificationRunCard
         title="Input 검증 실행"
         description="업로드 된 Validator 파일 토대로 Input 테스트케이스 검증을 실행합니다"
-        disabled={!canModify || validatorFile === null}
+        disabled={
+          !canModify ||
+          isOtherRunning ||
+          validatorFile === null ||
+          !hasGeneratedInput
+        }
         onVerify={validation.verify}
         status={validation.status}
         result={validation.result}

@@ -9,17 +9,6 @@ const MOCK_SCENARIO: {
   generationOutcome: 'Success'
 }
 
-const MOCK_PREVIEW = `1 2
-5 10
-13 7
-256 1024
-100000 7
-999999 100
-42 17
-8 64
-77 3
-1000 1000`
-
 const wait = (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -39,7 +28,9 @@ export const mockUploadGenerator = async (
   }
 }
 
+// 각 줄은 `a b` 형식이며, mock OUTPUT은 각 줄의 a + b를 출력
 export const mockGenerateInput = async (
+  testCaseCount: number,
   onRunning: () => void
 ): Promise<GeneratedTestcase> => {
   await wait(800)
@@ -49,10 +40,13 @@ export const mockGenerateInput = async (
   if (MOCK_SCENARIO.generationOutcome === 'Failed') {
     throw new Error('generator exited with non-zero status (exit code 1)')
   }
-  const isEmpty = MOCK_SCENARIO.generationOutcome === 'Empty'
+  const count = MOCK_SCENARIO.generationOutcome === 'Empty' ? 0 : testCaseCount
   return {
-    preview: isEmpty ? '' : MOCK_PREVIEW,
-    testCaseCount: isEmpty ? 0 : 235,
+    preview: Array.from(
+      { length: count },
+      (_, i) => `${(i * 37 + 1) % 1000} ${(i * 91 + 7) % 1000}`
+    ).join('\n'),
+    testCaseCount: count,
     generatedAt: new Date().toISOString()
   }
 }
