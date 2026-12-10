@@ -11,6 +11,13 @@
         drain_started: true
         drain_rolled_back: false
 
+    # 마지막 Pod 재배치(rebalance)는 실제로 drain한 노드가 있을 때만 한다.
+    - name: Record the drained node
+      ansible.builtin.set_fact:
+        maintained_nodes: "{{ hostvars['localhost'].maintained_nodes | default([]) + [node_name] }}"
+      delegate_to: localhost
+      delegate_facts: true
+
     - name: Mark that maintenance cordoned {{ node_name }}
       ansible.builtin.command:
         argv: >-

@@ -48,3 +48,12 @@ containerd_package_version: ''
 ignore_deprecated_apis: false
 # kubeadm이 /etc/kubernetes/tmp에 남기는 etcd·manifest 백업을 며칠 지나면 지울지 (upgrade_k8s.yml)
 kubeadm_backup_retention_days: 7
+
+# 정비가 끝난 뒤 Pod가 몰린 노드에서 Deployment 일부를 다시 배치한다. (tasks/rebalance.yml, rebalance_pods.yml)
+rebalance_after_maintenance: true
+# 평균보다 이 비율 넘게, 그리고 rebalance_min_excess개 이상 많은 노드를 "몰린 노드"로 본다.
+rebalance_tolerance: 0.2
+rebalance_min_excess: 5
+rebalance_exclude_namespaces: [kube-system, kube-flannel, longhorn-system]
+rebalance_batch_size: 5
+rebalance_rollout_timeout: 600s

@@ -140,6 +140,24 @@ control-plane 3대 전체가 약 25분 걸렸습니다. (노드당 6~9분, 대�
 
 끝난 뒤 Pod가 먼저 돌아온 노드에 몰립니다. (stage: 80 / 35 / 14개) Kubernetes는 스스로 다시 나누지 않으므로 필요하면 따로 재배치합니다.
 
+## Pod 재배치 (`rebalance_pods.yml`)
+
+노드를 한 대씩 drain하면 먼저 돌아온 노드에 Pod가 몰리고, Kubernetes는 스스로 다시 나누지 않습니다.
+`upgrade_os.yml`과 `upgrade_k8s.yml`은 실제로 drain한 노드가 있으면 마지막에 한 번 재배치합니다. (`-e rebalance_after_maintenance=false`로 끔)
+따로 실행하거나 계획만 보려면 `rebalance_pods.yml`을 씁니다.
+
+```bash
+ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pass -e plan_only=true
+ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pass
+```
+
+1. DaemonSet을 뺀 Running Pod 수가 평균보다 20% 넘게, 그리고 5개 이상 많은 노드를 "몰린 노드"로 봅니다.
+2. 몰린 노드에 Pod가 있는 Deployment 중 옮길 수 있는 것을, 평균보다 많은 만큼만 고릅니다.
+   PVC를 쓰거나, 특정 노드에 묶였거나, `Recreate`이거나, 지금 Ready가 아닌 Deployment와 StatefulSet, `kube-system` 등은 건드리지 않습니다.
+3. 몰린 노드를 잠시 cordon하고 5개씩 `kubectl rollout restart` 후 끝날 때까지 기다립니다.
+   RollingUpdate라 새 Pod가 뜬 뒤 옛 Pod가 내려가므로 복제본 1개짜리도 멈추지 않습니다.
+4. 성공/실패와 관계없이 cordon을 되돌리고, 재배치 후 노드별 Pod 수를 보여 줍니다.
+
 ## 접속 경로
 
 플레이북과 inventory에는 각자 환경에만 있는 접속 정보(점프 호스트 등)를 넣지 않습니다. 필요하면 각자 설정합니다.

@@ -1,0 +1,42 @@
+---
+# Pod가 몰린 노드에서 Deployment 일부를 다른 노드로 다시 배치한다. (한 번)
+# upgrade_os.yml, upgrade_k8s.yml은 노드를 정비한 경우 마지막에 같은 작업을 한다. (rebalance_after_maintenance)
+# 이 플레이북은 그것을 따로 실행하거나, 계획만 볼 때 쓴다.
+#
+#   ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pass -e plan_only=true
+#   ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pass
+#
+# 방법과 제외 조건은 tasks/rebalance.yml.
+
+- name: Discover the cluster
+  ansible.builtin.import_playbook: discover_cluster.yml
+  vars:
+    maintenance_kind: rebalance
+
+- name: Rebalance pods once
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: Take the maintenance lock
+      ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+      vars:
+        lock_action: acquire
+        lock_api_host: '{{ api_source }}'
+      when: not (plan_only | bool)
+
+    - name: Rebalance pods
+      block:
+        - name: Rebalance pods
+          ansible.builtin.include_tasks: tasks/rebalance.yml
+          vars:
+            rebalance_api_host: '{{ api_source }}'
+
+      # 재배치는 노드를 바꾸지 않고, cordon은 rebalance.yml이 되돌리므로 실패해도 lock을 푼다.
+      always:
+        - name: Release the maintenance lock
+          ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+          vars:
+            lock_action: release
+            lock_api_host: '{{ api_source }}'
+          when: not (plan_only | bool)

@@ -403,6 +403,22 @@
              'upgrade add-ons (Flannel, etc.) if needed, and record the upgrade in Notion.'] }}
       when: not (plan_only | bool)
 
+    - name: Rebalance pods once after maintenance
+      when:
+        - not (plan_only | bool)
+        - rebalance_after_maintenance | bool
+        - maintained_nodes | default([]) | length > 0
+      block:
+        - name: Rebalance pods
+          ansible.builtin.include_tasks: tasks/rebalance.yml
+          vars:
+            rebalance_api_host: '{{ finish_api_host }}'
+      # 정비는 이미 끝났으므로 재배치가 실패해도 lock을 풀고 끝낸다. (cordon은 rebalance.yml이 되돌림)
+      rescue:
+        - name: Warn that rebalancing failed
+          ansible.builtin.debug:
+            msg: "Pod 재배치가 실패했다: {{ ansible_failed_result.msg | default('') }}. 확인 후 playbooks/rebalance_pods.yml로 다시 실행한다."
+
     - name: Release the maintenance lock
       ansible.builtin.include_tasks: tasks/maintenance_lock.yml
       vars:

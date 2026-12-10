@@ -32,8 +32,8 @@
 
     - name: Validate the maintenance kind
       ansible.builtin.assert:
-        that: (maintenance_kind | default('none')) in ['none', 'os', 'k8s']
-        fail_msg: maintenance_kind는 none, os, k8s 중 하나다.
+        that: (maintenance_kind | default('none')) in ['none', 'os', 'k8s', 'rebalance']
+        fail_msg: maintenance_kind는 none, os, k8s, rebalance 중 하나다.
 
     - name: Every inventory host needs node_name
       ansible.builtin.assert:
@@ -195,7 +195,9 @@
           control-plane {{ live_cp_nodes | length }}대 중 API가 응답한 노드는
           {{ groups['api_ready'] | map('extract', hostvars, 'node_name') | intersect(live_cp_nodes) | join(', ') }}뿐이다.
           한 대를 빼면 etcd quorum이나 클러스터 확인을 유지할 수 없다. worker만 target_nodes로 지정하거나 원인을 먼저 해결한다.
-      when: rollout_plan | selectattr('control_plane') | list | length > 0
+      when:
+        - maintenance_kind_effective in ['os', 'k8s']
+        - rollout_plan | selectattr('control_plane') | list | length > 0
 
     - name: Group attached control-plane nodes
       ansible.builtin.add_host:
