@@ -32,7 +32,7 @@ describe('BlueprintShell', () => {
     'prioritizes the %s editing header and scoped detail Back over detail presentation',
     (kind) => {
       const detailHref =
-        `/admin/blueprint/72/${kind}/91?cursor=60&take=2&page=3` as const
+        `/admin/course/blueprint/72/${kind}/91?cursor=60&take=2&page=3` as const
       render(
         <BlueprintShell
           blueprintId={72}
@@ -63,7 +63,7 @@ describe('BlueprintShell', () => {
     'retains the %s creation header and scoped Back without list tabs',
     (kind) => {
       const listHref =
-        `/admin/blueprint/72/${kind}?cursor=60&take=2&page=3` as const
+        `/admin/course/blueprint/72/${kind}?cursor=60&take=2&page=3` as const
       render(
         <BlueprintShell
           blueprintId={72}
@@ -112,11 +112,15 @@ describe('BlueprintShell', () => {
       const assignment = within(nav).getByRole('link', { name: 'Assignment' })
       const exercise = within(nav).getByRole('link', { name: 'Exercise' })
       expect(assignment.getAttribute('href')).toBe(
-        '/admin/blueprint/72/assignment'
+        '/admin/course/blueprint/72/assignment'
       )
-      expect(exercise.getAttribute('href')).toBe('/admin/blueprint/72/exercise')
+      expect(exercise.getAttribute('href')).toBe(
+        '/admin/course/blueprint/72/exercise'
+      )
       const notice = within(nav).getByRole('link', { name: 'Notice' })
-      expect(notice.getAttribute('href')).toBe('/admin/blueprint/72/notice')
+      expect(notice.getAttribute('href')).toBe(
+        '/admin/course/blueprint/72/notice'
+      )
       for (const link of [assignment, exercise, notice]) {
         expect(link.getAttribute('aria-current')).toBe(
           link.textContent?.toLowerCase() === kind ? 'page' : null
@@ -139,7 +143,9 @@ describe('BlueprintShell', () => {
     const notice = screen.getByRole('link', {
       name: 'Notice'
     })
-    expect(notice.getAttribute('href')).toBe('/admin/blueprint/72/notice')
+    expect(notice.getAttribute('href')).toBe(
+      '/admin/course/blueprint/72/notice'
+    )
     expect(screen.queryByText(/^(Home|Member|Q&A)$/)).toBeNull()
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
