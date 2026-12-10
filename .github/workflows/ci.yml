@@ -25,8 +25,6 @@ jobs:
       backend_test: ${{ steps.filter.outputs.backend_test }}
       iris: ${{ steps.filter.outputs.iris }}
       plag: ${{ steps.filter.outputs.plag }}
-      runner_backend: ${{ steps.filter.outputs.runner_backend }}
-      runner_pod_manager: ${{ steps.filter.outputs.runner_pod_manager }}
       go_lint: ${{ steps.filter.outputs.go_lint }}
       frontend: ${{ steps.filter.outputs.frontend }}
       infra_ansible: ${{ steps.filter.outputs.infra_ansible }}
@@ -88,18 +86,10 @@ jobs:
               - *ci_workflow_path
               - 'codecov.yml'
               - 'apps/plag/**'
-            runner_backend:
-              - *ci_workflow_path
-              - 'apps/runner/backend/**'
-            runner_pod_manager:
-              - *ci_workflow_path
-              - 'apps/runner/pod-manager/**'
             go_lint:
               - *ci_workflow_path
               - 'apps/iris/**'
               - 'apps/plag/**'
-              - 'apps/runner/backend/**'
-              - 'apps/runner/pod-manager/**'
             frontend:
               - *ci_workflow_path
               - 'apps/frontend/**'
@@ -212,7 +202,7 @@ jobs:
 
       - name: Check Style (Go)
         run: |
-          if [ -n "$(gofmt -l apps/iris apps/plag apps/runner/backend apps/runner/pod-manager)" ]; then
+          if [ -n "$(gofmt -l apps/iris apps/plag)" ]; then
             echo "Go files must be formatted with gofmt. Please run:"
             echo "  go fmt ./..."
             exit 1
@@ -420,52 +410,6 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
           use_oidc: true
-
-  test-runner-backend:
-    name: Test Runner Backend
-    needs: detect-changes
-    if: needs['detect-changes'].outputs.runner_backend == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/runner/backend/go.mod
-          cache-dependency-path: apps/runner/backend/go.sum
-
-      - name: Vet (Go)
-        run: go vet ./...
-        working-directory: ./apps/runner/backend
-
-      - name: Test (Go)
-        run: go test ./...
-        working-directory: ./apps/runner/backend
-
-  test-runner-pod-manager:
-    name: Test Runner Pod Manager
-    needs: detect-changes
-    if: needs['detect-changes'].outputs.runner_pod_manager == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/runner/pod-manager/go.mod
-          cache-dependency-path: apps/runner/pod-manager/go.sum
-
-      - name: Vet (Go)
-        run: go vet ./...
-        working-directory: ./apps/runner/pod-manager
-
-      - name: Test (Go)
-        run: go test ./...
-        working-directory: ./apps/runner/pod-manager
 
   # TODO: write smoke test for backend
   # e.g) start backend server and check if it responds to requests
@@ -733,8 +677,6 @@ jobs:
       - test-backend
       - test-iris
       - test-plag
-      - test-runner-backend
-      - test-runner-pod-manager
       - build-frontend
       - ansible-lint
       - check-ssh-public-keys
@@ -758,8 +700,6 @@ jobs:
             "test-backend:${{ needs['test-backend'].result }}"
             "test-iris:${{ needs['test-iris'].result }}"
             "test-plag:${{ needs['test-plag'].result }}"
-            "test-runner-backend:${{ needs['test-runner-backend'].result }}"
-            "test-runner-pod-manager:${{ needs['test-runner-pod-manager'].result }}"
             "build-frontend:${{ needs['build-frontend'].result }}"
             "ansible-lint:${{ needs['ansible-lint'].result }}"
             "check-ssh-public-keys:${{ needs['check-ssh-public-keys'].result }}"

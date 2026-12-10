@@ -11,6 +11,10 @@ import {
 import type { Terminal } from '@xterm/xterm'
 import { useState, useEffect } from 'react'
 
+// The WebSocket runner backend has been removed. Keep the terminal UI so the
+// upcoming WASM runner can reuse it, but show a notice instead of connecting.
+const isRunnerAvailable = false
+
 const compileMessageGenerator = (
   source: string,
   language: Language
@@ -433,10 +437,6 @@ export const useRunner = () => {
       fitTerminal()
       terminal.focus()
 
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      const { ws: newWs } = useWebsocket(terminal, code, language)
-      setWs(newWs)
-
       const observer = new ResizeObserver(() => {
         fitTerminal()
       })
@@ -445,6 +445,22 @@ export const useRunner = () => {
       setResizeObserver(observer)
 
       window.addEventListener('resize', fitTerminal)
+      setFitTerminalFn(() => fitTerminal)
+
+      if (!isRunnerAvailable) {
+        terminal.writeln(
+          '[SYS] Run is temporarily unavailable while we prepare a new code runner.'
+        )
+        terminal.writeln(
+          '[SYS] Please use the Test button to check your code against testcases.'
+        )
+        setTerminalInstance(terminal)
+        return
+      }
+
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      const { ws: newWs } = useWebsocket(terminal, code, language)
+      setWs(newWs)
 
       let timeLeft = runnerConnectionTimeLimit
       const timerId = setInterval(() => {
