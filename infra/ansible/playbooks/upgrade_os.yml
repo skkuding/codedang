@@ -24,7 +24,6 @@
 
 - name: Take the maintenance lock
   hosts: localhost
-  connection: local
   gather_facts: false
   vars_files: [vars/maintenance.yml]
   tasks:
@@ -124,7 +123,6 @@
 
 - name: Finish
   hosts: localhost
-  connection: local
   gather_facts: false
   vars_files: [vars/maintenance.yml]
   tasks:

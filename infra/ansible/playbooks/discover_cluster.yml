@@ -20,7 +20,6 @@
 
 - name: Check how the maintenance playbook was invoked
   hosts: localhost
-  connection: local
   gather_facts: false
   vars_files: [vars/maintenance.yml]
   tasks:
@@ -86,7 +85,6 @@
 
 - name: Read the cluster and plan the rollout
   hosts: localhost
-  connection: local
   gather_facts: false
   vars_files: [vars/maintenance.yml]
   vars:
