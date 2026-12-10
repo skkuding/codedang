@@ -62,7 +62,7 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 
 - OS: 위험이 적은 노드부터 합니다. 일반 worker → 일반 control-plane → local PV가 있는 노드 → endpoint 노드
 - Kubernetes: control-plane을 모두 끝낸 뒤 worker(kubeadm 절차). endpoint가 가리키는 control-plane에서 먼저 `kubeadm upgrade apply`를 실행합니다.
-  kubelet과 kube-proxy가 endpoint로 API에 접속하므로, 새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄이기 위해서입니다.
+  kube-proxy(와 worker 노드의 kubelet)가 endpoint로 API에 접속하므로, 새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄이기 위해서입니다.
   worker만 골라 실행할 때 아직 올리지 않은 control-plane이 있으면 시작하지 않습니다.
 
 다음 노드는 정비하면 서비스 중단을 피할 수 없으므로, 진행 전에 `yes` 입력을 받습니다. 운영진에게 미리 공지합니다.
@@ -71,7 +71,7 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 | --- | --- |
 | 특정 노드에 묶인 PV(local-path 등)가 있는 노드 | 그 PV를 쓰는 Pod(Redis, RabbitMQ, MinIO, Prometheus 등)는 노드가 돌아올 때까지 다른 노드에서 뜨지 못함 |
 | 실행 중인 Pod가 모두 그 노드에 있는 Deployment/StatefulSet이 있는 노드 (복제본 1개 등) | drain하는 동안 그 워크로드가 멈춤. `discover_cluster.yml` 출력에서 노드별 개수를 볼 수 있음 |
-| `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, 재부팅하는 동안 다른 노드의 kubelet/kube-proxy도 API에 접속하지 못함 |
+| `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, 재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못함. worker가 NotReady가 되면 그 worker의 Pod가 서비스에서 빠질 수 있음. control-plane 노드의 kubelet은 자기 API 서버를 써서 영향 없음 (stage 실측) |
 
 endpoint 문제는 VIP(kube-vip)나 노드별 로컬 프록시로 바꾸면 사라집니다. 그 전까지는 이 노드를 사람이 지켜보는 시간에 정비합니다.
 

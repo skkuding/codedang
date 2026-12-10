@@ -157,10 +157,11 @@
     # 정비 순서 (같은 값이면 클러스터 노드 순서)
     #   os : 위험이 적은 노드부터. 일반 worker → 일반 control-plane → local PV 노드 → endpoint 노드
     #   k8s: control-plane이 모두 끝난 뒤 worker (kubeadm 절차).
-    #        endpoint control-plane을 먼저 올린다. kubelet/kube-proxy가 endpoint로 접속하므로,
+    #        endpoint control-plane을 먼저 올린다. kube-proxy(와 worker의 kubelet)가 endpoint로 접속하므로,
     #        새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄인다. worker는 local PV 노드를 뒤로.
     # endpoint 노드: 노드들이 /etc/hosts로 controlPlaneEndpoint를 이 노드 IP로 보고 있어서,
-    #   재부팅하는 동안 다른 노드의 kubelet/kube-proxy도 API에 접속하지 못한다.
+    #   재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.
+    #   (control-plane 노드의 kubelet은 kubeadm이 자기 API 서버로 연결해 두어 영향이 없다)
     - name: Decide the rollout order
       ansible.builtin.set_fact:
         rollout_plan: '{{ rollout_plan_json | from_json }}'
