@@ -1,0 +1,24 @@
+---
+# hold된 패키지를 정해진 버전으로 설치하고 다시 hold한다. 설치가 실패해도 hold는 되돌린다.
+# 필요한 변수: held_package_specs (예: ['kubeadm=1.35.2-1.1'])
+- name: Install held packages
+  block:
+    - name: Unhold {{ held_package_specs | join(', ') }}
+      ansible.builtin.dpkg_selections:
+        name: "{{ item.split('=')[0] }}"
+        selection: install
+      loop: '{{ held_package_specs }}'
+
+    - name: Install {{ held_package_specs | join(', ') }}
+      ansible.builtin.apt:
+        name: '{{ held_package_specs }}'
+        lock_timeout: 300
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+  always:
+    - name: Hold {{ held_package_specs | join(', ') }}
+      ansible.builtin.dpkg_selections:
+        name: "{{ item.split('=')[0] }}"
+        selection: hold
+      loop: '{{ held_package_specs }}'
