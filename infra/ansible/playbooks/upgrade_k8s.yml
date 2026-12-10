@@ -1,0 +1,511 @@
+---
+# Kubernetes(kubeadm, kubelet, kubectl, 선택적으로 containerd.io)를 -e k8s_target_version으로 올린다.
+# minor는 한 번에 하나씩만 올릴 수 있다. (1.34 → 1.35 → 1.36)
+#
+#   # 1) 계획만 보기
+#   ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass -e k8s_target_version=1.35.2 -e plan_only=true
+#   # 2) 실행 (stage → 충분히 확인 → production)
+#   ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass -e k8s_target_version=1.35.2
+#   # 3) 끝나면 inventory/<env>/hosts의 k8s_version을 같은 값으로 바꾸는 PR을 올린다. (새 노드를 붙일 때 쓰는 버전)
+#
+# 목표 버전을 inventory의 k8s_version에서 읽지 않는 이유: k8s_version을 먼저 올린 상태에서 부트스트랩 플레이북을
+# 다시 실행하면 kubeadm 절차 없이 kubelet이 바뀔 수 있다. inventory는 업그레이드가 끝난 뒤 실제 버전에 맞춘다.
+#
+# kubeadm 공식 절차를 따른다. https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/
+#   control-plane을 한 대씩 모두 끝낸 뒤 worker를 한 대씩 한다. 노드마다:
+#   drain → (첫 control-plane만) etcd 스냅샷·PKI 백업 → kubeadm 설치 → kubeadm upgrade apply / node
+#   → kubelet/kubectl(+containerd.io) 설치 → kubelet 재시작 → 새 버전 확인 → uncordon → 클러스터 확인
+# drain을 kubeadm보다 먼저 한다. kubeadm이 이 노드의 etcd·API 서버를 재시작하는 동안 kubelet(로컬 API 서버를 씀)이
+# NotReady가 되어 이 노드의 Pod가 서비스에서 빠지므로, 먼저 옮겨 두어 노드당 중단을 한 번으로 줄인다. (stage 실측)
+# 이미 목표 버전인 노드는 건너뛴다. 중간에 멈췄으면 원인을 해결하고 같은 명령으로 다시 실행한다. (-e break_lock=true)
+# 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, 패키지 버전 없음, 백업 실패) lock을 풀고 끝난다.
+# kubeadm upgrade는 control-plane 인증서도 갱신한다. Flannel 등 add-on은 따로 올린다.
+#
+# -e include_os_updates=true: 같은 drain 안에서 OS 패키지 업데이트(upgrade_os.yml과 같은 단계, 필요하면 재부팅)도 한다.
+# 노드마다 drain·재부팅이 한 번으로 끝난다. Kubernetes가 이미 목표 버전인 노드는 OS 업데이트만 한다.
+
+- name: Discover the cluster
+  ansible.builtin.import_playbook: discover_cluster.yml
+  vars:
+    maintenance_kind: k8s
+
+- name: Check the Kubernetes upgrade path
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: The target version is required
+      ansible.builtin.assert:
+        that: k8s_target_version is defined and (k8s_target_version | string) is match('^\\d+\\.\\d+\\.\\d+$')
+        fail_msg: -e k8s_target_version=<x.y.z> 로 목표 버전을 지정한다. (예 1.35.2)
+
+    - name: Read versions
+      ansible.builtin.set_fact:
+        k8s_current_version: "{{ cluster_state.cluster_version | regex_replace('^v', '') }}"
+        k8s_inventory_version: "{{ hostvars[groups['attached_cp'][0]].k8s_version | default('') | string }}"
+
+    - name: Compare versions
+      ansible.builtin.set_fact:
+        k8s_target_minor: "{{ k8s_target_version.split('.')[:2] | join('.') }}"
+        k8s_minor_upgrade: "{{ k8s_target_version.split('.')[:2] != k8s_current_version.split('.')[:2] }}"
+        k8s_needs_apply: '{{ k8s_target_version != k8s_current_version }}'
+        k8s_nodes_behind: >-
+          {{ rollout_plan | rejectattr('kubelet', 'equalto', 'v' ~ k8s_target_version)
+             | map(attribute='node') | list }}
+
+    - name: Check the upgrade path
+      ansible.builtin.assert:
+        that:
+          - k8s_target_version is match('^\d+\.\d+\.\d+$')
+          - k8s_target_version is version(k8s_current_version, '>=')
+          - k8s_target_version.split('.')[0] == k8s_current_version.split('.')[0]
+          - (k8s_target_version.split('.')[1] | int) - (k8s_current_version.split('.')[1] | int) <= 1
+        fail_msg: >-
+          {{ k8s_current_version }} → {{ k8s_target_version }}는 지원하지 않는다.
+          낮출 수 없고, minor는 한 번에 하나씩만 올린다.
+
+    - name: The first node must be a control-plane while the cluster is behind
+      ansible.builtin.assert:
+        that: rollout_plan | length == 0 or rollout_plan[0].control_plane
+        fail_msg: >-
+          클러스터({{ k8s_current_version }})가 아직 {{ k8s_target_version }}가 아니므로
+          control-plane부터 올려야 한다. target_nodes에 control-plane을 포함한다.
+      when: k8s_needs_apply | bool
+
+    # kubelet은 API 서버보다 새 버전이면 안 된다. worker만 골라 실행할 때 control-plane이 남아 있으면 멈춘다.
+    - name: Workers go only after every control-plane is upgraded
+      ansible.builtin.assert:
+        that: >-
+          cluster_state.nodes | selectattr('control_plane')
+          | rejectattr('kubelet', 'equalto', 'v' ~ k8s_target_version)
+          | map(attribute='name') | difference(rollout_plan | map(attribute='node')) | length == 0
+        fail_msg: >-
+          아직 {{ k8s_target_version }}가 아닌 control-plane이 이번 대상에 없다. control-plane을 먼저 올린다.
+      when: rollout_plan | rejectattr('control_plane') | list | length > 0
+
+    - name: Show the Kubernetes plan
+      ansible.builtin.debug:
+        msg:
+          - 'cluster {{ k8s_current_version }} -> {{ k8s_target_version }}{{ " (minor upgrade)" if k8s_minor_upgrade else "" }}'
+          - "kubeadm upgrade apply on: {{ rollout_plan[0].node if k8s_needs_apply and rollout_plan | length > 0 else '(already applied)' }}"
+          - "nodes whose kubelet is below the target, in order: {{ k8s_nodes_behind | join(' -> ') or '(none)' }}"
+          - >-
+            containerd.io: {{ (containerd_package_version ~ ' (each node is checked and upgraded if different)')
+                              if containerd_package_version else '(unchanged)' }}
+          - >-
+            OS updates: {{ 'included in the same drain (per-node package lists follow)' if include_os_updates | bool
+                           else 'not included (-e include_os_updates=true to include)' }}
+
+    # 대상 버전에서 제거되는 API를 아직 누가 호출하는지 API 서버 메트릭으로 확인한다.
+    # 클러스터 안의 클라이언트는 API 서버 여러 대에 나뉘어 붙으므로, 응답한 API 서버를 모두 본다.
+    # 메트릭은 각 API 서버가 시작한 뒤의 호출만 센다. 아무것도 안 나와도 "그 기간에 호출이 없었다"는 뜻일 뿐이다.
+    - name: Check removed APIs that are still being called
+      when: k8s_minor_upgrade | bool
+      block:
+        - name: Read deprecated API usage on every API server
+          ansible.builtin.script:
+            cmd: >-
+              {{ playbook_dir }}/files/k8s_state.sh --kubeconfig {{ admin_kubeconfig | quote }} --mode state --deprecated
+              --server https://{{ hostvars[item].node_ip }}:6443
+              --etcd-pod etcd-{{ hostvars[item].node_name }}
+            executable: /bin/bash
+          loop: "{{ groups['api_ready'] | intersect(groups['attached_cp']) }}"
+          delegate_to: '{{ item }}'
+          become: true
+          register: deprecated_raw
+          changed_when: false
+
+        - name: Combine deprecated API usage
+          ansible.builtin.set_fact:
+            deprecated_results: >-
+              {{ deprecated_raw.results | map(attribute='stdout_lines') | map('last') | map('from_json') | list }}
+
+        - name: Find APIs removed by the target version
+          ansible.builtin.set_fact:
+            removed_apis: >-
+              {{ deprecated_results | map(attribute='deprecated_apis') | flatten | unique
+                 | selectattr('removed_release', 'truthy')
+                 | selectattr('removed_release', 'version', k8s_target_minor, '<=') | list }}
+            # 가장 최근에 시작한 API 서버의 가동 시간(초)
+            # 시작 시각을 읽지 못한 API 서버가 있으면 0(알 수 없음)으로 두어 경고가 나오게 한다.
+            deprecated_min_uptime: >-
+              {{ 0 if (deprecated_results | length == 0
+                       or deprecated_results | map(attribute='apiserver_started') | reject('number') | list | length > 0)
+                 else ((now().timestamp() | int)
+                       - (deprecated_results | map(attribute='apiserver_started') | max | int)) }}
+
+        - name: Show what the removed-API check covers
+          ansible.builtin.debug:
+            msg: >-
+              제거될 API 호출 확인: API 서버 {{ deprecated_results | length }}대, 가장 짧게 켜져 있던 서버 기준
+              {{ (deprecated_min_uptime | int / 3600) | round(1) }}시간 동안의 호출을 봤다.
+              {{ '(짧다: 최근 재시작한 API 서버가 있어 호출을 놓쳤을 수 있다. 하루 이상 지난 뒤 다시 확인하거나 manifest를 pluto 등으로 확인한다)'
+                 if (deprecated_min_uptime | int) < (deprecated_api_min_uptime | int) else '' }}
+              아무것도 나오지 않아도 그 기간에 호출이 없었다는 뜻일 뿐, 쓰지 않는다는 증명은 아니다.
+
+        - name: Stop when removed APIs are still in use
+          ansible.builtin.assert:
+            that: removed_apis | length == 0 or ignore_deprecated_apis | bool
+            fail_msg: >-
+              {{ k8s_target_minor }}에서 제거되는 API를 아직 호출하고 있다: {{ removed_apis | to_json }}.
+              manifest/Helm 차트/컨트롤러를 먼저 고친다. 확인했다면 -e ignore_deprecated_apis=true
+
+    - name: Confirm the minor upgrade checklist
+      when: k8s_minor_upgrade | bool and not (plan_only | bool) and not (assume_yes | bool)
+      block:
+        - name: Ask before the minor upgrade
+          ansible.builtin.pause:
+            prompt: |-
+
+              {{ k8s_current_version }} → {{ k8s_target_version }} minor 업그레이드입니다. 다음을 확인했나요?
+                - Kubernetes {{ k8s_target_minor }} CHANGELOG의 Urgent Upgrade Notes, 제거된 API
+                - Longhorn, Flannel, Argo CD, ingress controller 등의 {{ k8s_target_minor }} 지원 여부 (필요하면 먼저 올리기)
+                - containerd.io 버전이 {{ k8s_target_minor }}에서 지원되는지
+                - stage에서 같은 업그레이드를 먼저 끝내고 확인했는지 (production 실행이라면)
+              계속하려면 yes를 입력합니다
+          register: minor_answer
+
+        - name: Stop unless confirmed
+          ansible.builtin.assert:
+            that: minor_answer.user_input | default('') | trim == 'yes'
+            fail_msg: 업그레이드를 취소했다. (아무것도 바꾸지 않았다)
+
+    - name: Mark the node that runs kubeadm upgrade apply
+      ansible.builtin.add_host:
+        name: '{{ rollout_plan[0].host }}'
+        groups: [k8s_apply_host]
+      when: k8s_needs_apply | bool and rollout_plan | length > 0 and not (plan_only | bool)
+      changed_when: false
+
+- name: Take the maintenance lock
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: Take the maintenance lock
+      ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+      vars:
+        lock_action: acquire
+        lock_api_host: '{{ api_source }}'
+      when: not (plan_only | bool)
+
+- name: Upgrade Kubernetes one node at a time
+  hosts: rollout
+  serial: 1
+  any_errors_fatal: true
+  max_fail_percentage: 0
+  become: true
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  vars:
+    api_host: "{{ groups['api_ready'] | intersect(groups['attached_cp']) | difference([inventory_hostname]) | first }}"
+    kubectl_on_api:
+      - kubectl
+      - --kubeconfig
+      - '{{ admin_kubeconfig }}'
+      - --server
+      - 'https://{{ hostvars[api_host].node_ip }}:6443'
+    k8s_target_minor: "{{ hostvars['localhost'].k8s_target_minor }}"
+    is_apply_host: "{{ inventory_hostname in groups['k8s_apply_host'] | default([]) }}"
+  tasks:
+    - name: Prepare the node
+      block:
+        - name: Read the installed containerd.io version
+          ansible.builtin.command: dpkg-query --show --showformat=${Version} containerd.io
+          register: containerd_installed
+          changed_when: false
+          failed_when: false
+
+        - name: Decide whether Kubernetes packages change on this node
+          ansible.builtin.set_fact:
+            k8s_node_needs_upgrade: >-
+              {{ rollout_info.kubelet != 'v' ~ k8s_target_version
+                 or is_apply_host | bool
+                 or (containerd_package_version | length > 0
+                     and containerd_installed.stdout != containerd_package_version) }}
+
+        # include_os_updates=true: 같은 drain 안에서 OS 패키지도 업데이트한다. (노드당 drain·재부팅 한 번)
+        - name: Plan OS package updates
+          ansible.builtin.include_tasks: tasks/os_plan.yml
+          when: include_os_updates | bool
+
+        - name: Skip nodes that need nothing
+          ansible.builtin.meta: end_host
+          when:
+            - not (k8s_node_needs_upgrade | bool)
+            - not (include_os_updates | bool) or not (os_needs_work | bool)
+            # 이전 실행이 정비하다 멈춘 노드는 이어서 진행해 uncordon까지 한다.
+            - not rollout_info.maintenance_cordoned
+
+        - name: Skip in plan-only mode
+          ansible.builtin.meta: end_host
+          when: plan_only | bool
+
+        - name: Check the cluster before touching the node
+          ansible.builtin.include_tasks: tasks/cluster_check.yml
+          vars:
+            check_phase: pre
+
+        - name: Confirm expected service disruption
+          ansible.builtin.include_tasks: tasks/confirm_disruption.yml
+
+        - name: Prepare Kubernetes packages
+          when: k8s_node_needs_upgrade | bool
+          block:
+            # 노드를 바꾸기 전에 멈추면 저장소 설정을 원래대로 돌려놓기 위해 기억한다. (아래 rescue)
+            - name: Remember the current Kubernetes apt repository
+              ansible.builtin.slurp:
+                src: '{{ item }}'
+              loop:
+                - /etc/apt/sources.list.d/kubernetes.list
+                - /etc/apt/keyrings/kubernetes-apt-keyring.asc
+              register: k8s_repo_backup
+
+            - name: Point the Kubernetes apt repository at v{{ k8s_target_minor }}
+              ansible.builtin.copy:
+                dest: /etc/apt/sources.list.d/kubernetes.list
+                content: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/ /\n"
+                mode: '0644'
+
+            - name: Refresh the Kubernetes apt key
+              ansible.builtin.get_url:
+                url: 'https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/Release.key'
+                dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+                mode: '0644'
+                force: true
+
+            - name: Refresh apt package lists
+              ansible.builtin.apt:
+                update_cache: true
+
+            # 패키지 리비전(-1.1 등)은 저장소에서 찾는다. 목표 버전이 없으면 아무것도 설치하기 전에 멈춘다.
+            - name: Find package versions for {{ k8s_target_version }}
+              ansible.builtin.shell: |
+                set -o pipefail
+                apt-cache madison {{ item }} | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
+                  | grep -E '^{{ k8s_target_version | regex_escape }}-' | sort -V | tail -n 1
+              args:
+                executable: /bin/bash
+              loop: [kubeadm, kubelet, kubectl]
+              register: k8s_package_lookup
+              changed_when: false
+              failed_when: k8s_package_lookup.stdout | length == 0
+
+            - name: Check the requested containerd.io version exists
+              ansible.builtin.shell: |
+                set -o pipefail
+                apt-cache madison containerd.io | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
+                  | grep -Fx {{ containerd_package_version | quote }}
+              args:
+                executable: /bin/bash
+              register: containerd_lookup
+              changed_when: false
+              when: containerd_package_version | length > 0
+
+            - name: Remember package versions
+              ansible.builtin.set_fact:
+                k8s_package_versions: >-
+                  {{ dict(k8s_package_lookup.results | map(attribute='item')
+                          | zip(k8s_package_lookup.results | map(attribute='stdout'))) }}
+
+        - name: Back up etcd and PKI
+          ansible.builtin.include_tasks: tasks/k8s_backup.yml
+          when: is_apply_host | bool
+
+        - name: Drain the node
+          ansible.builtin.include_tasks: tasks/node_drain.yml
+
+      # 여기까지는 패키지를 바꾸지 않았다.
+      # 노드가 원래 상태(cordon 안 됨, 또는 drain을 되돌림)면 apt 저장소 설정을 되돌리고 lock을 풀고 멈춘다.
+      rescue:
+        - name: Decide whether the node is back to its original state
+          ansible.builtin.set_fact:
+            node_untouched: >-
+              {{ not rollout_info.maintenance_cordoned
+                 and (not (drain_started | default(false)) or (drain_rolled_back | default(false))) }}
+
+        # 저장소가 목표 minor를 가리킨 채로 두면, 나중의 OS 업데이트가 hold되지 않은 Kubernetes 저장소 패키지를 올릴 수 있다.
+        - name: Restore the Kubernetes apt repository
+          ansible.builtin.copy:
+            dest: '{{ item.item }}'
+            content: '{{ item.content | b64decode }}'
+            mode: '0644'
+          loop: '{{ k8s_repo_backup.results | default([]) | selectattr("content", "defined") | list }}'
+          loop_control:
+            label: '{{ item.item }}'
+          when: node_untouched | bool
+          register: k8s_repo_restored
+
+        - name: Refresh apt package lists after restoring  # noqa: no-handler (rescue 안에서 바로 실행해야 함)
+          ansible.builtin.apt:
+            update_cache: true
+          when: k8s_repo_restored is changed
+          failed_when: false
+
+        - name: Release the maintenance lock
+          ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+          vars:
+            lock_action: release
+            lock_api_host: '{{ api_host }}'
+          when: not (plan_only | bool) and node_untouched | bool
+
+        - name: Stop before changing packages
+          ansible.builtin.fail:
+            msg: >-
+              {{ node_name }}: {{ ansible_failed_result.msg | default('failed') }}
+              {{ '(패키지는 바꾸지 않았고 lock을 풀었다)' if node_untouched | bool
+                 else '(노드가 cordon 상태라 lock을 남긴다. 확인 후 -e break_lock=true)' }}
+
+    - name: Upgrade Kubernetes packages on the node
+      when: k8s_node_needs_upgrade | bool
+      block:
+        # ---------- kubeadm ----------
+        - name: Install kubeadm {{ k8s_target_version }}
+          ansible.builtin.include_tasks: tasks/held_package.yml
+          vars:
+            held_package_specs: ["kubeadm={{ k8s_package_versions.kubeadm }}"]
+
+        - name: Show kubeadm upgrade plan
+          ansible.builtin.command: kubeadm upgrade plan v{{ k8s_target_version }}
+          register: kubeadm_plan
+          changed_when: false
+          when: is_apply_host | bool
+
+        - name: Print kubeadm upgrade plan
+          ansible.builtin.debug:
+            var: kubeadm_plan.stdout_lines
+          when: is_apply_host | bool
+
+        - name: Run kubeadm upgrade apply
+          ansible.builtin.command: kubeadm upgrade apply v{{ k8s_target_version }} --yes
+          changed_when: true
+          when: is_apply_host | bool
+
+        - name: Run kubeadm upgrade node
+          ansible.builtin.command: kubeadm upgrade node
+          changed_when: true
+          when: not (is_apply_host | bool)
+
+        - name: Wait for the local API server
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - '{{ admin_kubeconfig }}'
+              - --server
+              - 'https://{{ node_ip }}:6443'
+              - get
+              - --raw
+              - /readyz
+          register: local_readyz
+          until: local_readyz.rc == 0
+          retries: 30
+          delay: 10
+          changed_when: false
+          when: rollout_info.control_plane
+
+        # ---------- kubelet ----------
+        - name: Install kubelet and kubectl {{ k8s_target_version }}
+          ansible.builtin.include_tasks: tasks/held_package.yml
+          vars:
+            held_package_specs: >-
+              {{ ['kubelet=' ~ k8s_package_versions.kubelet, 'kubectl=' ~ k8s_package_versions.kubectl]
+                 + (['containerd.io=' ~ containerd_package_version] if containerd_package_version else []) }}
+
+        - name: Restart kubelet
+          ansible.builtin.systemd_service:
+            name: kubelet
+            state: restarted
+            daemon_reload: true
+
+        # 재시작 직후 Node는 잠시 이전 상태(Ready)로 보이므로, 새 kubelet이 보고한 버전을 확인한 뒤 uncordon한다.
+        - name: Wait for the new kubelet version
+          ansible.builtin.command:
+            argv: "{{ kubectl_on_api + ['get', 'node', node_name, '-o', 'jsonpath={.status.nodeInfo.kubeletVersion}'] }}"
+          delegate_to: '{{ api_host }}'
+          register: reported_kubelet
+          until: reported_kubelet.stdout == 'v' ~ k8s_target_version
+          retries: 30
+          delay: 10
+          changed_when: false
+
+    # OS 업데이트할 것이 없으면 apt upgrade를 하지 않는다. 이어서 정비하는 노드는 os_apply.yml이
+    # 저장해 둔 기준과 다시 비교하고 남은 재부팅을 마무리해야 하므로 실행한다.
+    - name: Update OS packages and reboot
+      ansible.builtin.include_tasks: tasks/os_apply.yml
+      when: include_os_updates | bool and (os_needs_work | bool or rollout_info.maintenance_cordoned)
+
+    - name: Return the node to the cluster
+      ansible.builtin.include_tasks: tasks/node_return.yml
+
+    # kubeadm은 /etc/kubernetes/tmp에 etcd 데이터와 manifest 백업을 남기고 지우지 않는다. (Secret 포함, 업그레이드마다 수백 MB)
+    # 이번 백업은 롤백용으로 남기고, kubeadm_backup_retention_days보다 오래된 것만 지운다.
+    - name: Remove old kubeadm backups
+      ansible.builtin.command:
+        argv:
+          - find
+          - /etc/kubernetes/tmp
+          - -mindepth
+          - '1'
+          - -maxdepth
+          - '1'
+          - -name
+          - kubeadm-backup-*
+          - -mtime
+          - '+{{ kubeadm_backup_retention_days }}'
+          - -print
+          - -exec
+          - rm
+          - -rf
+          - '{}'
+          - +
+      register: kubeadm_backup_cleanup
+      changed_when: kubeadm_backup_cleanup.stdout | length > 0
+      failed_when: false
+
+- name: Finish
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  vars:
+    finish_api_host: "{{ groups['api_ready'] | intersect(groups['attached_cp']) | first }}"
+  tasks:
+    - name: Show certificate expiration
+      ansible.builtin.command: kubeadm certs check-expiration
+      delegate_to: '{{ finish_api_host }}'
+      become: true
+      register: cert_expiration
+      changed_when: false
+      when: not (plan_only | bool)
+
+    - name: Print certificate expiration and follow-ups
+      ansible.builtin.debug:
+        msg: >-
+          {{ cert_expiration.stdout_lines + ['',
+             'Follow-ups: set k8s_version=' ~ hostvars['localhost'].k8s_target_version ~ ' in the inventory (PR),',
+             'refresh copies of admin.conf on management PCs if they are old,',
+             'upgrade add-ons (Flannel, etc.) if needed, and record the upgrade in Notion.'] }}
+      when: not (plan_only | bool)
+
+    - name: Rebalance pods once after maintenance
+      when:
+        - not (plan_only | bool)
+        - rebalance_after_maintenance | bool
+        - maintained_nodes | default([]) | length > 0
+      block:
+        - name: Rebalance pods
+          ansible.builtin.include_tasks: tasks/rebalance.yml
+          vars:
+            rebalance_api_host: '{{ finish_api_host }}'
+      # 정비는 이미 끝났으므로 재배치가 실패해도 lock을 풀고 끝낸다. (cordon은 rebalance.yml이 되돌림)
+      rescue:
+        - name: Warn that rebalancing failed
+          ansible.builtin.debug:
+            msg: "Pod 재배치가 실패했다: {{ ansible_failed_result.msg | default('') }}. 확인 후 playbooks/rebalance_pods.yml로 다시 실행한다."
+
+    - name: Release the maintenance lock
+      ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+      vars:
+        lock_action: release
+        lock_api_host: '{{ finish_api_host }}'
+      when: not (plan_only | bool)

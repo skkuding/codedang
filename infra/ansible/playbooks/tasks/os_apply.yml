@@ -1,0 +1,190 @@
+---
+# 패키지를 업데이트하고 필요하면 재부팅한다. (os_plan.yml 다음에 실행)
+# 다음 경우 재부팅하거나 uncordon하기 전에 멈춘다. 노드는 cordon된 채로 남는다.
+#   - 네트워크 설정 파일이 바뀌었거나, dpkg가 설정 파일을 *.dpkg-* 로 옮기거나 새로 남겼다 (재부팅하면 IP를 잃을 수 있다)
+#   - 인식된 메모리가 memory_drop_tolerance_mb보다 많이 줄었다 (노후 메모리 모듈)
+#
+# 비교 기준(업데이트 전 상태)은 노드의 os_update_baseline_file에 저장하고, 정비가 끝나면 지운다.
+# 중간에 멈춘 뒤 다시 실행해도 처음 실행 전 상태와 비교하므로, 멈춘 원인이 남아 있으면 다시 멈춘다.
+# 변경을 확인하고 받아들였다면 -e accept_os_update_changes=true 로 실행하면 지금 상태를 새 기준으로 삼는다.
+- name: Read the saved baseline
+  ansible.builtin.slurp:
+    src: '{{ os_update_baseline_file }}'
+  register: os_baseline_saved
+  failed_when: false
+
+- name: Read memory now
+  ansible.builtin.setup:
+    filter: ansible_memtotal_mb
+
+# 파일 내용과 심볼릭 링크 대상(예: -> /dev/null)을 함께 기록한다.
+- name: Fingerprint network configuration
+  ansible.builtin.shell: &network_fingerprint |
+    set -o pipefail
+    { find {{ network_config_paths | map('quote') | join(' ') }} -xdev \( -type f -o -type l \) 2>/dev/null || true; } \
+      | LC_ALL=C sort | while IFS= read -r p; do
+          if [ -L "$p" ]; then printf 'L %s -> %s\n' "$p" "$(readlink "$p")"; else sha256sum "$p"; fi
+        done
+  args:
+    executable: /bin/bash
+  register: os_network_now
+  changed_when: false
+
+# dpkg는 *.dpkg-dist, *.dpkg-old 파일의 수정 시각을 원래 값으로 두므로 시각이 아니라 전후 목록을 비교한다.
+- name: List configuration files dpkg set aside
+  ansible.builtin.shell: &dpkg_leftovers |
+    set -o pipefail
+    { find /etc -xdev \( -name '*.dpkg-*' -o -name '*.ucf-*' \) 2>/dev/null || true; } | LC_ALL=C sort
+  args:
+    executable: /bin/bash
+  register: os_dpkg_now
+  changed_when: false
+
+- name: Decide the baseline
+  ansible.builtin.set_fact:
+    os_baseline: >-
+      {{ (os_baseline_saved.content | b64decode | from_json)
+         if (os_baseline_saved.content is defined and not (accept_os_update_changes | bool))
+         else {'network': os_network_now.stdout, 'dpkg': os_dpkg_now.stdout_lines,
+               'memtotal_mb': ansible_facts.memtotal_mb | int,
+               'created': now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')} }}
+
+- name: Show that an earlier baseline is used
+  ansible.builtin.debug:
+    msg: >-
+      {{ node_name }}: {{ os_baseline.created }}에 저장한 업데이트 전 상태와 비교한다. (이전 정비가 끝나지 않음)
+      변경을 확인하고 받아들였다면 -e accept_os_update_changes=true 로 다시 실행한다.
+  when: os_baseline_saved.content is defined and not (accept_os_update_changes | bool)
+
+- name: Create the directory for the baseline
+  ansible.builtin.file:
+    path: "{{ os_update_baseline_file | dirname }}"
+    state: directory
+    mode: '0700'
+
+- name: Save the baseline on the node
+  ansible.builtin.copy:
+    dest: '{{ os_update_baseline_file }}'
+    content: '{{ os_baseline | to_json }}'
+    mode: '0600'
+
+# 이전 실행이 남긴 변경을 업데이트 전에 먼저 잡는다. (업데이트 뒤에도 한 번 더 비교한다)
+- name: Stop when the node already differs from the baseline
+  ansible.builtin.fail:
+    msg:
+      - '{{ node_name }}: 업데이트 전 상태({{ os_baseline.created }})와 지금이 다르다. 업데이트하지 않고 멈춘다. (노드는 cordon 상태)'
+      - 'network config changed: {{ os_network_now.stdout != os_baseline.network }}'
+      - 'new dpkg files: {{ os_dpkg_now.stdout_lines | difference(os_baseline.dpkg) | join(", ") or "(none)" }}'
+      - 'memory: {{ os_baseline.memtotal_mb }}MB -> {{ ansible_facts.memtotal_mb }}MB'
+      - '원인을 정리한 뒤 다시 실행하거나, 확인하고 받아들였다면 -e accept_os_update_changes=true 를 붙인다.'
+  when: >-
+    os_network_now.stdout != os_baseline.network
+    or os_dpkg_now.stdout_lines | difference(os_baseline.dpkg) | length > 0
+    or (ansible_facts.memtotal_mb | int) < (os_baseline.memtotal_mb | int) - (memory_drop_tolerance_mb | int)
+
+# confold: 수정된 설정 파일은 그대로 두고, 새 기본값은 *.dpkg-dist로 남긴다.
+- name: Upgrade packages  # noqa: command-instead-of-module (os_plan.yml의 시뮬레이션과 같은 명령)
+  ansible.builtin.command:
+    argv:
+      - apt-get
+      - --yes
+      - --with-new-pkgs
+      - -o
+      - DPkg::Lock::Timeout=300
+      - -o
+      - Dpkg::Options::=--force-confdef
+      - -o
+      - Dpkg::Options::=--force-confold
+      - upgrade
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+    NEEDRESTART_MODE: l
+    LC_ALL: C
+  register: os_upgrade
+  changed_when: "'0 upgraded, 0 newly installed' not in os_upgrade.stdout"
+
+# 아래에서 멈췄다가 다시 실행해도 재부팅을 빠뜨리지 않게 표시한다. (files/reboot_pending.sh, /run은 재부팅하면 비워짐)
+- name: Remember that a reboot is needed
+  ansible.builtin.file:
+    path: /run/codedang-reboot-pending
+    state: touch
+    mode: '0644'
+  when: os_reboot_expected | bool
+
+- name: Fingerprint network configuration again
+  ansible.builtin.shell: *network_fingerprint
+  args:
+    executable: /bin/bash
+  register: os_network_after
+  changed_when: false
+
+- name: List configuration files dpkg set aside after the update
+  ansible.builtin.shell: *dpkg_leftovers
+  args:
+    executable: /bin/bash
+  register: os_dpkg_after
+  changed_when: false
+
+- name: Stop before reboot when configuration changed
+  ansible.builtin.fail:
+    msg:
+      - '{{ node_name }}: 패키지 업데이트가 설정 파일을 바꿨다. 재부팅하지 않고 멈춘다. (노드는 cordon 상태)'
+      - 'network config changed: {{ os_network_after.stdout != os_baseline.network }}'
+      - 'new dpkg files: {{ os_dpkg_after.stdout_lines | difference(os_baseline.dpkg) | join(", ") or "(none)" }}'
+      - '파일을 비교/정리한 뒤 다시 실행한다. (-e target_nodes={{ node_name }} -e break_lock=true)'
+      - '바뀐 내용을 확인하고 그대로 두려면 -e accept_os_update_changes=true 도 붙인다.'
+  when: >-
+    os_network_after.stdout != os_baseline.network
+    or os_dpkg_after.stdout_lines | difference(os_baseline.dpkg) | length > 0
+
+- name: Find services still using replaced libraries
+  ansible.builtin.script:
+    cmd: '{{ playbook_dir }}/files/stale_libs.sh'
+    executable: /bin/bash
+  register: os_stale_libs
+  changed_when: false
+
+# script 모듈 출력에는 빈 줄(터미널 줄바꿈)이 섞이므로 빈 줄을 빼고 센다.
+- name: List services still using replaced libraries
+  ansible.builtin.set_fact:
+    os_stale_processes: "{{ os_stale_libs.stdout_lines | map('trim') | select | list }}"
+
+- name: Show services still using replaced libraries
+  ansible.builtin.debug:
+    msg: >-
+      {{ node_name }}: 지워진 옛 라이브러리를 아직 쓰는 프로세스: {{ os_stale_processes | join(', ') }}.
+      {{ '재부팅한다.' if reboot_on_stale_libraries | bool else '재시작하려면 -e force_reboot=true 로 다시 실행한다.' }}
+  when: os_stale_processes | length > 0
+
+- name: Check for a pending reboot after the update
+  ansible.builtin.script:
+    cmd: '{{ playbook_dir }}/files/reboot_pending.sh'
+    executable: /bin/bash
+  register: os_reboot_after
+  changed_when: false
+
+- name: Reboot {{ node_name }}
+  ansible.builtin.reboot:
+    reboot_timeout: '{{ reboot_timeout }}'
+    msg: Reboot for OS package updates (ansible)
+  when: >-
+    os_reboot_expected | bool or os_reboot_after.stdout | trim == 'yes'
+    or (reboot_on_stale_libraries | bool and os_stale_processes | length > 0)
+  register: os_reboot
+
+# 재부팅하지 않았어도 비교한다. (메모리 감소로 멈춘 뒤 다시 실행한 경우 등)
+- name: Read memory after the update
+  ansible.builtin.setup:
+    filter: ansible_memtotal_mb
+
+- name: Stop when memory shrank
+  ansible.builtin.assert:
+    that: (ansible_facts.memtotal_mb | int) >= (os_baseline.memtotal_mb | int) - (memory_drop_tolerance_mb | int)
+    fail_msg: >-
+      {{ node_name }}: 메모리가 {{ os_baseline.memtotal_mb }}MB에서 {{ ansible_facts.memtotal_mb }}MB로 줄었다.
+      메모리 모듈 문제일 수 있다. 노드를 cordon 상태로 두고 멈춘다. (TAS-2859 참고)
+
+- name: Remove the baseline after a clean update
+  ansible.builtin.file:
+    path: '{{ os_update_baseline_file }}'
+    state: absent

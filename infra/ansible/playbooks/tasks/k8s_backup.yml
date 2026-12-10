@@ -1,0 +1,126 @@
+---
+# kubeadm upgrade apply 직전에 etcd 스냅샷과 /etc/kubernetes/pki를 관리 PC의 backup_dir로 받는다.
+# 둘 다 클러스터 Secret과 CA 개인키를 담고 있으므로, 노드에 만든 임시 파일은 성공/실패와 관계없이 지운다.
+- name: Name the backup files
+  ansible.builtin.set_fact:
+    backup_stamp: "{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"
+    backup_remote_dir: /var/lib/etcd/codedang-pre-upgrade
+
+- name: Name the backup paths
+  ansible.builtin.set_fact:
+    backup_local_dir: '{{ backup_dir }}/{{ k8s_cluster_name }}/{{ backup_stamp }}'
+    backup_snapshot: '{{ backup_remote_dir }}/etcd-{{ backup_stamp }}.db'
+    backup_pki: '{{ backup_remote_dir }}/pki-{{ backup_stamp }}.tar.gz'
+
+- name: Create the local backup directory
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0700'
+  loop:
+    - '{{ backup_dir }}'
+    - '{{ backup_dir }}/{{ k8s_cluster_name }}'
+    - '{{ backup_local_dir }}'
+  delegate_to: localhost
+  become: false
+
+- name: Back up etcd and PKI
+  block:
+    - name: Create the remote backup directory
+      ansible.builtin.file:
+        path: '{{ backup_remote_dir }}'
+        state: directory
+        mode: '0700'
+
+    # etcd Pod가 /var/lib/etcd를 hostPath로 마운트하므로 Pod 안에서 저장한 파일이 노드에 남는다.
+    - name: Save an etcd snapshot
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - '{{ admin_kubeconfig }}'
+          - --server
+          - 'https://{{ node_ip }}:6443'
+          - --namespace
+          - kube-system
+          - exec
+          - 'etcd-{{ node_name }}'
+          - --
+          - etcdctl
+          - --endpoints=https://127.0.0.1:2379
+          - --cacert=/etc/kubernetes/pki/etcd/ca.crt
+          - --cert=/etc/kubernetes/pki/etcd/server.crt
+          - --key=/etc/kubernetes/pki/etcd/server.key
+          - snapshot
+          - save
+          - '{{ backup_snapshot }}'
+      changed_when: true
+
+    # 스냅샷 파일이 깨지지 않았고 데이터가 들어 있는지 확인한다. (etcd 이미지에 etcdutl이 있음)
+    - name: Verify the etcd snapshot
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - '{{ admin_kubeconfig }}'
+          - --server
+          - 'https://{{ node_ip }}:6443'
+          - --namespace
+          - kube-system
+          - exec
+          - 'etcd-{{ node_name }}'
+          - --
+          - etcdutl
+          - snapshot
+          - status
+          - '{{ backup_snapshot }}'
+          - --write-out=json
+      register: snapshot_status
+      changed_when: false
+      failed_when: >-
+        snapshot_status.rc != 0
+        or (snapshot_status.stdout | from_json).totalKey | default(0) | int == 0
+
+    - name: Show the snapshot summary
+      ansible.builtin.debug:
+        msg: >-
+          etcd snapshot OK: revision {{ (snapshot_status.stdout | from_json).revision }},
+          {{ (snapshot_status.stdout | from_json).totalKey }} keys,
+          {{ ((snapshot_status.stdout | from_json).totalSize | int / 1048576) | round(1) }} MiB
+
+    - name: Archive /etc/kubernetes/pki
+      community.general.archive:
+        path: /etc/kubernetes/pki
+        dest: '{{ backup_pki }}'
+        format: gz
+        mode: '0600'
+
+    - name: Copy the backups to the management machine
+      ansible.builtin.fetch:
+        src: '{{ item }}'
+        dest: '{{ backup_local_dir }}/'
+        flat: true
+        fail_on_missing: true
+      loop:
+        - '{{ backup_snapshot }}'
+        - '{{ backup_pki }}'
+
+    - name: Restrict the local backup files
+      ansible.builtin.file:
+        path: '{{ backup_local_dir }}/{{ item | basename }}'
+        mode: '0600'
+      loop:
+        - '{{ backup_snapshot }}'
+        - '{{ backup_pki }}'
+      delegate_to: localhost
+      become: false
+
+  always:
+    - name: Remove the backups from the node
+      ansible.builtin.file:
+        path: '{{ backup_remote_dir }}'
+        state: absent
+
+- name: Show where the backups are
+  ansible.builtin.debug:
+    msg: 'etcd snapshot and PKI saved to {{ backup_local_dir }} (contains secrets and CA keys; keep it private)'

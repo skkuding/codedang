@@ -1,0 +1,70 @@
+---
+# 정비한 노드를 클러스터에 돌려놓고, 클러스터가 원래 상태로 돌아올 때까지 기다린다.
+# 정비 전부터 사람이 cordon해 둔 노드는 uncordon하지 않는다.
+#
+# 필요한 변수: api_host, kubectl_on_api
+# 재시작 직후에는 Node가 아직 이전 상태(Ready)로 보일 수 있으므로, 노드에서 직접 kubelet과 API 서버를 먼저 확인한다.
+- name: Wait until kubelet is running on {{ node_name }}  # noqa: command-instead-of-module (상태 확인만, 시작하지 않음)
+  ansible.builtin.command: systemctl is-active kubelet
+  register: kubelet_active
+  until: kubelet_active.stdout == 'active'
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Wait until the local API server is ready on {{ node_name }}
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig
+      - '{{ admin_kubeconfig }}'
+      - --server
+      - 'https://{{ node_ip }}:6443'
+      - get
+      - --raw
+      - /readyz
+  register: local_readyz
+  until: local_readyz.rc == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+  when: rollout_info.control_plane
+
+# OS 업데이트가 재부팅 전에 멈췄던 노드를 재부팅 없이 다시 서비스에 넣지 않는다.
+# (예: upgrade_os.yml이나 include_os_updates=true로 멈춘 뒤, 그 옵션 없이 upgrade_k8s.yml로 이어서 실행한 경우)
+- name: Check for a reboot left pending by an OS update
+  ansible.builtin.stat:
+    path: /run/codedang-reboot-pending
+  register: reboot_pending_marker
+
+- name: Stop when a reboot is still pending
+  ansible.builtin.fail:
+    msg: >-
+      {{ node_name }}: OS 업데이트 뒤 재부팅이 아직 안 됐다. 다시 서비스에 넣지 않고 멈춘다. (노드는 cordon 상태)
+      upgrade_os.yml로 이어서 실행하거나, upgrade_k8s.yml이면 -e include_os_updates=true 를 붙여 다시 실행한다.
+  when: reboot_pending_marker.stat.exists
+
+- name: Wait until Ready {{ node_name }}
+  ansible.builtin.command:
+    argv: "{{ kubectl_on_api + ['wait', '--for=condition=Ready', 'node/' ~ node_name, '--timeout=' ~ node_ready_timeout] }}"
+  delegate_to: '{{ api_host }}'
+  changed_when: false
+
+- name: Uncordon {{ node_name }}
+  ansible.builtin.command:
+    argv: "{{ kubectl_on_api + ['uncordon', node_name] }}"
+  delegate_to: '{{ api_host }}'
+  changed_when: true
+  when: not rollout_info.unschedulable or rollout_info.maintenance_cordoned
+
+- name: Remove the maintenance mark from {{ node_name }}
+  ansible.builtin.command:
+    argv: "{{ kubectl_on_api + ['annotate', 'node', node_name, 'codedang.dev/maintenance-cordoned-'] }}"
+  delegate_to: '{{ api_host }}'
+  changed_when: true
+  when: not rollout_info.unschedulable or rollout_info.maintenance_cordoned
+
+- name: Wait until the cluster settles
+  ansible.builtin.include_tasks: cluster_check.yml
+  vars:
+    check_phase: post

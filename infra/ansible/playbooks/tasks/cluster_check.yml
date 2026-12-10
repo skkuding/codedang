@@ -1,0 +1,38 @@
+---
+# 클러스터가 이 노드를 정비해도 되는지(pre), 다음 노드로 넘어가도 되는지(post) 확인한다.
+#   - 모든 노드 Ready
+#   - etcd 모든 멤버 healthy, 알람 없음, 이 노드가 control-plane이면 빠져도 quorum 유지
+#   - Longhorn이 있으면 attached 볼륨이 모두 healthy (post에서는 복제본 재구성이 끝날 때까지 기다림)
+#   - 시작 시점(maintenance_baseline)보다 비정상 Pod가 늘어난 Deployment/StatefulSet 등이 없음
+# 문제가 있으면 retries x delay 동안 다시 보고, 그래도 남아 있으면 멈춘다.
+#
+# 필요한 변수: check_phase (pre | post), api_host
+- name: Check the cluster
+  block:
+    - name: Run the cluster check for {{ check_phase ~ " " ~ node_name }}
+      ansible.builtin.script:
+        cmd: >-
+          {{ playbook_dir }}/files/k8s_state.sh --kubeconfig {{ admin_kubeconfig | quote }} --mode check
+          --server https://{{ hostvars[api_host].node_ip }}:6443
+          --etcd-pod etcd-{{ hostvars[api_host].node_name }}
+          --target {{ node_name | quote }}
+          --baseline-b64 {{ hostvars['localhost'].maintenance_baseline | to_json | b64encode }}
+        executable: /bin/bash
+      delegate_to: '{{ api_host }}'
+      register: cluster_check
+      changed_when: false
+      until: cluster_check.rc == 0
+      retries: "{{ pre_check_retries if check_phase == 'pre' else post_check_retries }}"
+      delay: "{{ pre_check_delay if check_phase == 'pre' else post_check_delay }}"
+
+  rescue:
+    - name: Stop because the cluster is not healthy
+      ansible.builtin.fail:
+        msg: >-
+          {{ check_phase }} check failed for {{ node_name }}
+          ({{ 'nothing was changed on this node yet' if check_phase == 'pre'
+              else 'the node is back and uncordoned, but the cluster did not settle' }}):
+          {{ (cluster_check.stdout_lines | last | from_json).problems
+             if (cluster_check.rc | default(-1)) == 3
+             else [(cluster_check.stderr | default('', true)) or (cluster_check.msg | default('', true))
+                   or (cluster_check.stdout | default('unknown error', true))] }}

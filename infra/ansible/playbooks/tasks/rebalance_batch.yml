@@ -1,0 +1,20 @@
+---
+# rebalance.yml에서 Deployment 몇 개를 rollout restart하고 끝날 때까지 기다린다.
+# 필요한 변수: rebalance_batch (["<namespace>/<deployment>", ...]), rebalance_kubectl, rebalance_api_host
+- name: Restart Deployments
+  ansible.builtin.command:
+    argv: "{{ rebalance_kubectl + ['--namespace', item.split('/')[0], 'rollout', 'restart', 'deployment/' ~ item.split('/')[1]] }}"
+  loop: '{{ rebalance_batch }}'
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  changed_when: true
+
+- name: Wait for the restarted Deployments
+  ansible.builtin.command:
+    argv: >-
+      {{ rebalance_kubectl + ['--namespace', item.split('/')[0], 'rollout', 'status',
+         'deployment/' ~ item.split('/')[1], '--timeout=' ~ rebalance_rollout_timeout] }}
+  loop: '{{ rebalance_batch }}'
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  changed_when: false

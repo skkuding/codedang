@@ -1,0 +1,166 @@
+---
+# Pod가 몰린 노드에서 Deployment 일부를 rollout restart로 다른 노드에 다시 배치한다. (한 번)
+# 노드를 한 대씩 drain하면 먼저 돌아온 노드에 Pod가 몰리고, Kubernetes는 스스로 다시 나누지 않는다.
+#   0. 이전 재배치가 중간에 끊겨(Ctrl-C 등) 남긴 cordon을 푼다. (codedang.dev/rebalance-cordoned 표시가 있는 노드)
+#   1. files/rebalance_plan.sh로 가장 몰린 노드 한 대와 다시 배치할 Deployment를 고른다. (평균보다 많은 만큼만)
+#   2. 계획을 보여 주고 확인을 받는다. (assume_yes=true면 건너뜀)
+#   3. 몰린 노드를 잠시 cordon하고 표시를 단다. 스케줄러는 이미지가 있는 노드를 선호해서 그대로 두면 같은 노드로 돌아오기 쉽다.
+#   4. rebalance_batch_size개씩 rollout restart하고 끝날 때까지 기다린다.
+#   5. 성공/실패와 관계없이 cordon과 표시를 되돌린다.
+# 건드리지 않는 것은 files/rebalance_plan.sh 머리말 참고. (PVC, 노드 고정, Recreate, 모든 복제본이 멈추는 설정 등)
+#
+# 필요한 변수: rebalance_api_host (kubectl을 실행할 control-plane)
+- name: Build the kubectl command for rebalancing
+  ansible.builtin.set_fact:
+    rebalance_kubectl:
+      - kubectl
+      - --kubeconfig
+      - '{{ admin_kubeconfig }}'
+      - --server
+      - 'https://{{ hostvars[rebalance_api_host].node_ip }}:6443'
+
+# 정비 중인 노드(maintenance-cordoned)는 그 정비가 마무리하므로 건드리지 않는다.
+- name: Read node annotations
+  ansible.builtin.command:
+    argv: "{{ rebalance_kubectl + ['get', 'nodes', '-o', 'json'] }}"
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  register: rebalance_nodes_raw
+  changed_when: false
+
+- name: Find cordons left by an interrupted rebalance
+  ansible.builtin.set_fact:
+    rebalance_leftovers: >-
+      {{ (rebalance_nodes_raw.stdout | from_json)['items']
+         | selectattr('metadata.annotations', 'mapping')
+         | selectattr('metadata.annotations', 'contains', 'codedang.dev/rebalance-cordoned')
+         | rejectattr('metadata.annotations', 'contains', 'codedang.dev/maintenance-cordoned')
+         | map(attribute='metadata.name') | list }}
+
+- name: Clear cordons left by an interrupted rebalance
+  ansible.builtin.command:
+    argv: >-
+      {{ rebalance_kubectl + (['uncordon', item.0] if item.1 == 'uncordon'
+                              else ['annotate', 'node', item.0, 'codedang.dev/rebalance-cordoned-']) }}
+  loop: "{{ rebalance_leftovers | product(['uncordon', 'unmark']) | list }}"
+  loop_control:
+    label: '{{ item.1 }} {{ item.0 }}'
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  changed_when: true
+  when: not (plan_only | bool)
+
+- name: Plan pod rebalancing
+  ansible.builtin.script:
+    cmd: >-
+      {{ playbook_dir }}/files/rebalance_plan.sh
+      --kubeconfig {{ admin_kubeconfig | quote }}
+      --server https://{{ hostvars[rebalance_api_host].node_ip }}:6443
+      --tolerance {{ rebalance_tolerance }} --min-excess {{ rebalance_min_excess }}
+      --exclude-namespaces {{ rebalance_exclude_namespaces | join(',') | quote }}
+    executable: /bin/bash
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  register: rebalance_plan_raw
+  changed_when: false
+
+- name: Read the rebalancing plan
+  ansible.builtin.set_fact:
+    rebalance_plan: '{{ rebalance_plan_raw.stdout_lines | last | from_json }}'
+
+- name: Show the rebalancing plan
+  ansible.builtin.debug:
+    msg:
+      - 'pods per node (without DaemonSets): {{ rebalance_plan.node_pods | to_json }}, average {{ rebalance_plan.average }}'
+      - "crowded nodes: {{ rebalance_plan.overloaded | join(', ') or '(none)' }}"
+      - >-
+        restart ({{ rebalance_plan.restart | length }}, moves ~{{ rebalance_plan.moved_estimate }} pods):
+        {{ rebalance_plan.restart | join(', ') or '(none)' }}
+      - >-
+        skipped: {{ rebalance_plan.skipped | map(attribute='id')
+                    | zip(rebalance_plan.skipped | map(attribute='reason'))
+                    | map('join', ': ') | join(', ') or '(none)' }}
+
+- name: Confirm the rebalancing
+  when: not (plan_only | bool) and rebalance_plan.restart | length > 0 and not (assume_yes | bool)
+  block:
+    - name: Ask before restarting Deployments
+      ansible.builtin.pause:
+        prompt: |-
+
+          위 Deployment {{ rebalance_plan.restart | length }}개를 rollout restart해서 {{ rebalance_plan.overloaded | join(', ') }}의
+          Pod 약 {{ rebalance_plan.moved_estimate }}개를 다른 노드로 옮깁니다. 재시작하는 동안 긴 연결(웹소켓 등)은 끊길 수 있습니다.
+          계속하려면 yes를 입력합니다 (다른 입력은 재배치를 건너뜀)
+      register: rebalance_answer
+
+- name: Decide whether to rebalance
+  ansible.builtin.set_fact:
+    rebalance_confirmed: >-
+      {{ not (plan_only | bool) and rebalance_plan.restart | length > 0
+         and (assume_yes | bool or (rebalance_answer.user_input | default('') | trim == 'yes')) }}
+
+- name: Rebalance pods
+  when: rebalance_confirmed | bool
+  block:
+    - name: Mark crowded nodes before cordoning
+      ansible.builtin.command:
+        argv: >-
+          {{ rebalance_kubectl + ['annotate', 'node', item, '--overwrite',
+             'codedang.dev/rebalance-cordoned=' ~ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')] }}
+      loop: '{{ rebalance_plan.overloaded }}'
+      delegate_to: '{{ rebalance_api_host }}'
+      become: true
+      changed_when: true
+
+    - name: Cordon crowded nodes while restarting
+      ansible.builtin.command:
+        argv: "{{ rebalance_kubectl + ['cordon', item] }}"
+      loop: '{{ rebalance_plan.overloaded }}'
+      delegate_to: '{{ rebalance_api_host }}'
+      become: true
+      changed_when: true
+
+    - name: Restart Deployments in batches
+      ansible.builtin.include_tasks: rebalance_batch.yml
+      loop: '{{ rebalance_plan.restart | batch(rebalance_batch_size | int) | list }}'
+      loop_control:
+        loop_var: rebalance_batch
+        label: "{{ rebalance_batch | join(', ') }}"
+
+  # crowded 노드는 계획 단계에서 schedulable이었던 노드만 고르므로 되돌려도 원래 상태다.
+  always:
+    - name: Uncordon crowded nodes
+      ansible.builtin.command:
+        argv: "{{ rebalance_kubectl + ['uncordon', item] }}"
+      loop: '{{ rebalance_plan.overloaded }}'
+      delegate_to: '{{ rebalance_api_host }}'
+      become: true
+      changed_when: true
+
+    - name: Remove the rebalance mark
+      ansible.builtin.command:
+        argv: "{{ rebalance_kubectl + ['annotate', 'node', item, 'codedang.dev/rebalance-cordoned-'] }}"
+      loop: '{{ rebalance_plan.overloaded }}'
+      delegate_to: '{{ rebalance_api_host }}'
+      become: true
+      changed_when: true
+
+- name: Read pods per node after rebalancing
+  ansible.builtin.script:
+    cmd: >-
+      {{ playbook_dir }}/files/rebalance_plan.sh
+      --kubeconfig {{ admin_kubeconfig | quote }}
+      --server https://{{ hostvars[rebalance_api_host].node_ip }}:6443
+      --tolerance {{ rebalance_tolerance }} --min-excess {{ rebalance_min_excess }}
+      --exclude-namespaces {{ rebalance_exclude_namespaces | join(',') | quote }}
+    executable: /bin/bash
+  delegate_to: '{{ rebalance_api_host }}'
+  become: true
+  register: rebalance_after_raw
+  changed_when: false
+  when: rebalance_confirmed | bool
+
+- name: Show pods per node after rebalancing
+  ansible.builtin.debug:
+    msg: "pods per node after rebalancing: {{ (rebalance_after_raw.stdout_lines | last | from_json).node_pods | to_json }}"
+  when: rebalance_confirmed | bool

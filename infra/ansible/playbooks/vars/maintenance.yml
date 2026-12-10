@@ -1,0 +1,75 @@
+---
+# upgrade_os.yml, upgrade_k8s.yml 공통 설정. 모두 -e 로 덮어쓸 수 있다.
+
+# 정비할 노드 이름(node_name). 쉼표로 여러 개. 비우면 클러스터에 붙어 있는 모든 노드.
+# --limit 대신 이것을 쓴다. (--limit을 쓰면 클러스터 상태를 읽을 control-plane까지 빠진다)
+target_nodes: ''
+# 실제로 바꾸지 않고 대상 노드, 순서, 설치될 패키지/버전만 보여준다.
+plan_only: false
+# 확인 질문(서비스 중단 노드, minor 업그레이드, Pod 재배치, break_lock)을 모두 yes로 처리한다. 무인 실행용.
+assume_yes: false
+
+admin_kubeconfig: /etc/kubernetes/admin.conf
+# 동시에 두 사람이 정비하지 않도록 kube-system에 만드는 Lease 이름
+maintenance_lock_name: codedang-node-maintenance
+# 이전 실행이 실패해 남은 lock을 지우고 진행한다. 누가 언제 잡은 lock인지 보여 주고 확인을 받는다.
+break_lock: false
+
+drain_timeout: 900s
+drain_delete_emptydir_data: true
+# 정비 전 확인: 문제가 있으면 retries x delay(초) 동안 다시 본다.
+pre_check_retries: 6
+pre_check_delay: 10
+# 정비 후 확인: 노드 Ready, etcd, Longhorn 복제본, Pod가 시작 시점 상태로 돌아올 때까지 기다린다.
+post_check_retries: 90
+post_check_delay: 20
+node_ready_timeout: 900s
+
+# OS 업데이트로 바뀌지 않게 hold하는 패키지. upgrade_k8s.yml만 이 패키지들을 올린다. (설치된 것만 hold)
+# kubernetes-cni, cri-tools는 Kubernetes 저장소에서 오는 kubelet/kubeadm 의존 패키지다.
+held_packages: [kubelet, kubeadm, kubectl, containerd.io, kubernetes-cni, cri-tools]
+# upgrade_k8s.yml이 kubeadm/kubelet을 설치할 때 함께 hold를 잠시 푸는 의존 패키지
+k8s_dependency_packages: [kubernetes-cni, cri-tools]
+# 패키지 업데이트 전후로 비교하는 네트워크 설정. 바뀌면 재부팅하지 않고 멈춘다. (TAS-2859 netplan 사고)
+network_config_paths: [/etc/network, /etc/netplan, /etc/systemd/network]
+# 커널 외에 이 패키지가 업데이트되면 재부팅한다.
+reboot_package_pattern: '^(linux-image-.*|intel-microcode|amd64-microcode|systemd|libc6|dbus)$'
+# 업데이트 뒤 지워진 옛 라이브러리(.so)를 아직 쓰는 프로세스가 있으면 재부팅한다. (예: OpenSSL 업데이트)
+# 노드가 이미 비워진 상태라 재부팅 비용이 작다. false면 목록만 보여 준다.
+reboot_on_stale_libraries: true
+# 업데이트할 것이 없어도 재부팅한다.
+force_reboot: false
+reboot_timeout: 1200
+# 재부팅 후 인식된 메모리가 이만큼(MB) 넘게 줄면 uncordon하지 않고 멈춘다. (TAS-2859 메모리 감소)
+memory_drop_tolerance_mb: 1024
+# inventory에는 있지만 클러스터에 붙어 있지 않은 서버도 OS를 업데이트한다. (drain 없이 바로 재부팅)
+include_detached: false
+# 설정 파일 변경이나 메모리 감소로 멈춘 노드는 다음 실행에서도 그때의 상태와 다시 비교한다.
+# 변경을 확인하고 받아들였다면 true로 실행한다. (노드의 /var/lib/codedang/os-update-baseline.json을 새로 만든다)
+accept_os_update_changes: false
+os_update_baseline_file: /var/lib/codedang/os-update-baseline.json
+
+# etcd 스냅샷과 /etc/kubernetes/pki 백업을 받아 둘 관리 PC 경로 (upgrade_k8s.yml)
+# 둘 다 클러스터 Secret과 CA 개인키가 들어 있으므로 저장소나 공유 폴더에 두지 않는다.
+backup_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/codedang-backups"
+# containerd.io를 이 버전으로 올린다. (예: 2.4.3-1~debian.13~trixie) 비우면 그대로 둔다.
+containerd_package_version: ''
+# upgrade_k8s.yml에서 같은 drain 안에 OS 패키지 업데이트도 한다. (노드당 drain·재부팅 한 번)
+include_os_updates: false
+# 대상 버전에서 제거되는 API 호출이 남아 있어도 진행한다.
+ignore_deprecated_apis: false
+# 제거될 API 호출 메트릭은 API 서버가 시작한 뒤의 호출만 센다. 이보다 짧게 켜져 있던 API 서버가 있으면 경고한다. (초)
+deprecated_api_min_uptime: 86400
+# kubeadm이 /etc/kubernetes/tmp에 남기는 etcd·manifest 백업을 며칠 지나면 지울지 (upgrade_k8s.yml)
+kubeadm_backup_retention_days: 7
+
+# 정비가 끝난 뒤 Pod가 몰린 노드에서 Deployment 일부를 다시 배치한다. (tasks/rebalance.yml, rebalance_pods.yml)
+# 계획을 보여 주고 yes를 받은 뒤에만 재시작한다. (assume_yes=true면 묻지 않음)
+rebalance_after_maintenance: true
+# 평균보다 이 비율 넘게, 그리고 rebalance_min_excess개 이상 많은 노드를 "몰린 노드"로 본다.
+rebalance_tolerance: 0.2
+rebalance_min_excess: 5
+# 재시작하면 안 되거나(클러스터 기반 구성 요소), 재시작 영향이 큰(Argo CD) namespace
+rebalance_exclude_namespaces: [kube-system, kube-flannel, longhorn-system, argocd]
+rebalance_batch_size: 5
+rebalance_rollout_timeout: 600s

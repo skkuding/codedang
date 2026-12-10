@@ -1,0 +1,74 @@
+---
+# 노드를 cordon하고 Pod를 내보낸다. drain이 실패하면 다시 uncordon하고 멈춘다.
+# PodDisruptionBudget이나 Longhorn node-drain-policy(마지막 복제본 보호)가 막으면 drain_timeout 뒤 실패한다.
+# 이 플레이북이 cordon했다는 표시로 annotation을 단다. 실패로 멈춘 뒤 다시 실행하면 이 표시를 보고 uncordon한다.
+#
+# 필요한 변수: api_host, kubectl_on_api
+- name: Drain the node
+  block:
+    - name: Remember that the drain started
+      ansible.builtin.set_fact:
+        drain_started: true
+        drain_rolled_back: false
+
+    # 마지막 Pod 재배치(rebalance)는 실제로 drain한 노드가 있을 때만 한다.
+    - name: Record the drained node
+      ansible.builtin.set_fact:
+        maintained_nodes: "{{ hostvars['localhost'].maintained_nodes | default([]) + [node_name] }}"
+      delegate_to: localhost
+      delegate_facts: true
+
+    - name: Mark that maintenance cordoned {{ node_name }}
+      ansible.builtin.command:
+        argv: >-
+          {{ kubectl_on_api + ['annotate', 'node', node_name, '--overwrite',
+             'codedang.dev/maintenance-cordoned=' ~ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')] }}
+      delegate_to: '{{ api_host }}'
+      changed_when: true
+      # 정비 전부터 사람이 cordon해 둔 노드는 표시하지 않는다. (끝나도 uncordon하지 않음)
+      when: not rollout_info.unschedulable or rollout_info.maintenance_cordoned
+
+    - name: Drain {{ node_name }}
+      ansible.builtin.command:
+        argv: >-
+          {{ kubectl_on_api + ['drain', node_name, '--ignore-daemonsets', '--timeout=' ~ drain_timeout]
+             + (['--delete-emptydir-data'] if drain_delete_emptydir_data | bool else []) }}
+      delegate_to: '{{ api_host }}'
+      changed_when: true
+
+  # 이번 실행이 처음 cordon한 노드만 되돌린다. 이전 실행이 정비하다 멈춘 노드(maintenance-cordoned)는
+  # 아직 정비가 끝나지 않았으므로 cordon과 표시를 그대로 둔다.
+  rescue:
+    - name: Roll back the cordon after the failed drain
+      when: not rollout_info.unschedulable
+      block:
+        - name: Uncordon after the failed drain of {{ node_name }}
+          ansible.builtin.command:
+            argv: "{{ kubectl_on_api + ['uncordon', node_name] }}"
+          delegate_to: '{{ api_host }}'
+          changed_when: true
+
+        - name: Remove the maintenance mark after the failed drain
+          ansible.builtin.command:
+            argv: "{{ kubectl_on_api + ['annotate', 'node', node_name, 'codedang.dev/maintenance-cordoned-'] }}"
+          delegate_to: '{{ api_host }}'
+          changed_when: true
+
+        - name: Remember that the drain was rolled back
+          ansible.builtin.set_fact:
+            drain_rolled_back: true
+
+    # 정비 전부터 사람이 cordon해 둔 노드는 이 실행이 cordon하지 않았으므로 되돌릴 것이 없다. (원래 상태 그대로)
+    - name: Treat a node cordoned by a person as unchanged
+      ansible.builtin.set_fact:
+        drain_rolled_back: true
+      when: rollout_info.unschedulable and not rollout_info.maintenance_cordoned
+
+    - name: Stop because the drain failed
+      ansible.builtin.fail:
+        msg: >-
+          {{ node_name }} drain 실패.
+          {{ '이전 정비가 멈춘 노드라 cordon 상태로 둔다.' if rollout_info.maintenance_cordoned
+             else '정비 전부터 cordon되어 있던 노드라 그대로 둔다.' if rollout_info.unschedulable
+             else '노드를 다시 uncordon했다.' }}
+          PodDisruptionBudget, Longhorn 마지막 복제본, 남은 Pod를 확인한다.
