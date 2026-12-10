@@ -76,7 +76,9 @@ server:
     hostnames:
       - argocd.codedang.com
     parentRefs:
-      - name: main-gateway
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+        name: main-gateway
         namespace: kube-system
         sectionName: https-wildcard
 
