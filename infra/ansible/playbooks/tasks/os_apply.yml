@@ -1,0 +1,117 @@
+---
+# 패키지를 업데이트하고 필요하면 재부팅한다. (os_plan.yml 다음에 실행)
+# 다음 경우 재부팅하거나 uncordon하기 전에 멈춘다. 노드는 cordon된 채로 남는다.
+#   - 네트워크 설정 파일이 바뀌었거나, dpkg가 설정 파일을 *.dpkg-* 로 옮기거나 새로 남겼다 (재부팅하면 IP를 잃을 수 있다)
+#   - 재부팅 후 인식된 메모리가 memory_drop_tolerance_mb보다 많이 줄었다 (노후 메모리 모듈)
+- name: Read memory before the update
+  ansible.builtin.setup:
+    filter: ansible_memtotal_mb
+
+- name: Remember memory before the update
+  ansible.builtin.set_fact:
+    os_memtotal_before: '{{ ansible_facts.memtotal_mb }}'
+
+# 파일 내용과 심볼릭 링크 대상(예: -> /dev/null)을 함께 기록한다.
+- name: Fingerprint network configuration
+  ansible.builtin.shell: &network_fingerprint |
+    set -o pipefail
+    { find {{ network_config_paths | map('quote') | join(' ') }} -xdev \( -type f -o -type l \) 2>/dev/null || true; } \
+      | LC_ALL=C sort | while IFS= read -r p; do
+          if [ -L "$p" ]; then printf 'L %s -> %s\n' "$p" "$(readlink "$p")"; else sha256sum "$p"; fi
+        done
+  args:
+    executable: /bin/bash
+  register: os_network_before
+  changed_when: false
+
+# dpkg는 *.dpkg-dist, *.dpkg-old 파일의 수정 시각을 원래 값으로 두므로 시각이 아니라 전후 목록을 비교한다.
+- name: List configuration files dpkg set aside before the update
+  ansible.builtin.shell: &dpkg_leftovers |
+    set -o pipefail
+    find /etc -xdev \( -name '*.dpkg-*' -o -name '*.ucf-*' \) 2>/dev/null | LC_ALL=C sort
+  args:
+    executable: /bin/bash
+  register: os_dpkg_before
+  changed_when: false
+
+# confold: 수정된 설정 파일은 그대로 두고, 새 기본값은 *.dpkg-dist로 남긴다.
+- name: Upgrade packages  # noqa: command-instead-of-module (os_plan.yml의 시뮬레이션과 같은 명령)
+  ansible.builtin.command:
+    argv:
+      - apt-get
+      - --yes
+      - --with-new-pkgs
+      - -o
+      - DPkg::Lock::Timeout=300
+      - -o
+      - Dpkg::Options::=--force-confdef
+      - -o
+      - Dpkg::Options::=--force-confold
+      - upgrade
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+    NEEDRESTART_MODE: l
+    LC_ALL: C
+  register: os_upgrade
+  changed_when: "'0 upgraded, 0 newly installed' not in os_upgrade.stdout"
+
+# 아래에서 멈췄다가 다시 실행해도 재부팅을 빠뜨리지 않게 표시한다. (files/reboot_pending.sh, /run은 재부팅하면 비워짐)
+- name: Remember that a reboot is needed
+  ansible.builtin.file:
+    path: /run/codedang-reboot-pending
+    state: touch
+    mode: '0644'
+  when: os_reboot_expected | bool
+
+- name: Fingerprint network configuration again
+  ansible.builtin.shell: *network_fingerprint
+  args:
+    executable: /bin/bash
+  register: os_network_after
+  changed_when: false
+
+- name: List configuration files dpkg set aside after the update
+  ansible.builtin.shell: *dpkg_leftovers
+  args:
+    executable: /bin/bash
+  register: os_dpkg_after
+  changed_when: false
+
+- name: Stop before reboot when configuration changed
+  ansible.builtin.fail:
+    msg:
+      - '{{ node_name }}: 패키지 업데이트가 설정 파일을 바꿨다. 재부팅하지 않고 멈춘다. (노드는 cordon 상태)'
+      - 'network config changed: {{ os_network_before.stdout != os_network_after.stdout }}'
+      - 'new dpkg files: {{ os_dpkg_after.stdout_lines | difference(os_dpkg_before.stdout_lines) | join(", ") or "(none)" }}'
+      - '파일을 비교/정리한 뒤 다시 실행한다. (-e target_nodes={{ node_name }} -e break_lock=true)'
+  when: >-
+    os_network_before.stdout != os_network_after.stdout
+    or os_dpkg_after.stdout_lines | difference(os_dpkg_before.stdout_lines) | length > 0
+
+- name: Check for a pending reboot after the update
+  ansible.builtin.script:
+    cmd: '{{ playbook_dir }}/files/reboot_pending.sh'
+    executable: /bin/bash
+  register: os_reboot_after
+  changed_when: false
+
+- name: Reboot {{ node_name }}
+  ansible.builtin.reboot:
+    reboot_timeout: '{{ reboot_timeout }}'
+    msg: Reboot for OS package updates (ansible upgrade_os.yml)
+  when: os_reboot_expected | bool or os_reboot_after.stdout | trim == 'yes'
+  register: os_reboot
+
+- name: Check memory after the reboot
+  when: os_reboot.rebooted | default(false)
+  block:
+    - name: Read memory after the reboot
+      ansible.builtin.setup:
+        filter: ansible_memtotal_mb
+
+    - name: Stop when memory shrank
+      ansible.builtin.assert:
+        that: (ansible_facts.memtotal_mb | int) >= (os_memtotal_before | int) - (memory_drop_tolerance_mb | int)
+        fail_msg: >-
+          {{ node_name }}: 재부팅 후 메모리가 {{ os_memtotal_before }}MB에서 {{ ansible_facts.memtotal_mb }}MB로 줄었다.
+          메모리 모듈 문제일 수 있다. 노드를 cordon 상태로 두고 멈춘다. (TAS-2859 참고)

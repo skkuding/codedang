@@ -1,0 +1,136 @@
+---
+# 클러스터 노드의 OS(Debian) 패키지를 한 대씩 업데이트하고, 필요하면 재부팅한다.
+#
+#   # 1) 계획만 보기: 대상 노드, 순서, 노드별 설치될 패키지 (패키지는 바꾸지 않음)
+#   ansible-playbook -i inventory/stage playbooks/upgrade_os.yml --ask-become-pass -e plan_only=true
+#   # 2) 실행
+#   ansible-playbook -i inventory/stage playbooks/upgrade_os.yml --ask-become-pass
+#   # 일부 노드만
+#   ansible-playbook -i inventory/stage playbooks/upgrade_os.yml --ask-become-pass -e target_nodes=skkuding-2
+#
+# 노드마다 (한 번에 한 대, 실패하면 전체 중단)
+#   설치 예정 목록 확인 → 바꿀 것이 없으면 건너뜀 → 클러스터 확인 → (서비스 중단 노드면 확인 질문)
+#   → drain → apt upgrade → 설정 파일 비교 → 필요하면 재부팅 → 메모리 비교 → Ready → uncordon
+#   → 클러스터가 시작 시점 상태로 돌아올 때까지 대기 → 다음 노드
+# kubelet/kubeadm/kubectl/containerd.io는 hold해서 바꾸지 않는다. (upgrade_k8s.yml)
+# 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, drain 실패) lock을 풀고 끝난다.
+# 노드를 바꾼 뒤에 멈추면 lock을 남긴다. 상태를 확인하고 -e break_lock=true 로 다시 실행한다.
+# 설정 변수는 vars/maintenance.yml, 자세한 설명은 docs/node-update.md.
+
+- name: Discover the cluster
+  ansible.builtin.import_playbook: discover_cluster.yml
+  vars:
+    maintenance_kind: os
+
+- name: Take the maintenance lock
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: Take the maintenance lock
+      ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+      vars:
+        lock_action: acquire
+        lock_api_host: '{{ api_source }}'
+      when: not (plan_only | bool)
+
+- name: Update OS packages one node at a time
+  hosts: rollout
+  serial: 1
+  any_errors_fatal: true
+  max_fail_percentage: 0
+  become: true
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  vars:
+    # 정비 대상이 아닌, API 서버가 응답한 control-plane에서 kubectl을 실행한다.
+    api_host: "{{ groups['api_ready'] | intersect(groups['attached_cp']) | difference([inventory_hostname]) | first }}"
+    kubectl_on_api:
+      - kubectl
+      - --kubeconfig
+      - '{{ admin_kubeconfig }}'
+      - --server
+      - 'https://{{ hostvars[api_host].node_ip }}:6443'
+  tasks:
+    - name: Prepare the node
+      block:
+        - name: Plan the update
+          ansible.builtin.include_tasks: tasks/os_plan.yml
+
+        # 이전 실행이 정비하다 멈춘 노드는 바꿀 것이 없어도 이어서 진행해 uncordon까지 한다.
+        - name: Skip this node (plan only, or nothing to update)
+          ansible.builtin.meta: end_host
+          when: plan_only | bool or (not os_needs_work and not rollout_info.maintenance_cordoned)
+
+        - name: Check the cluster before touching the node
+          ansible.builtin.include_tasks: tasks/cluster_check.yml
+          vars:
+            check_phase: pre
+
+        - name: Confirm expected service disruption
+          ansible.builtin.include_tasks: tasks/confirm_disruption.yml
+
+        - name: Drain the node
+          ansible.builtin.include_tasks: tasks/node_drain.yml
+
+      # 여기까지는 패키지를 바꾸지 않았다. 노드가 원래 상태(cordon 안 됨, 또는 drain을 되돌림)면 lock을 풀고 멈춘다.
+      rescue:
+        - name: Decide whether the node is back to its original state
+          ansible.builtin.set_fact:
+            node_untouched: >-
+              {{ not rollout_info.maintenance_cordoned
+                 and (not (drain_started | default(false)) or (drain_rolled_back | default(false))) }}
+
+        - name: Release the maintenance lock
+          ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+          vars:
+            lock_action: release
+            lock_api_host: '{{ api_host }}'
+          when: not (plan_only | bool) and node_untouched | bool
+
+        - name: Stop before changing packages
+          ansible.builtin.fail:
+            msg: >-
+              {{ node_name }}: {{ ansible_failed_result.msg | default('failed') }}
+              {{ '(패키지는 바꾸지 않았고 lock을 풀었다)' if node_untouched | bool
+                 else '(노드가 cordon 상태라 lock을 남긴다. 확인 후 -e break_lock=true)' }}
+
+    - name: Update packages and reboot
+      ansible.builtin.include_tasks: tasks/os_apply.yml
+
+    - name: Return the node to the cluster
+      ansible.builtin.include_tasks: tasks/node_return.yml
+
+# include_detached=true일 때만 대상이 있다. 클러스터 밖이므로 drain/클러스터 확인 없이 업데이트한다.
+- name: Update detached servers
+  hosts: detached_targets
+  serial: 1
+  any_errors_fatal: true
+  max_fail_percentage: 0
+  become: true
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: Plan the update
+      ansible.builtin.include_tasks: tasks/os_plan.yml
+
+    - name: Skip this server (plan only, or nothing to update)
+      ansible.builtin.meta: end_host
+      when: plan_only | bool or not os_needs_work
+
+    - name: Update packages and reboot
+      ansible.builtin.include_tasks: tasks/os_apply.yml
+
+- name: Finish
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars/maintenance.yml]
+  tasks:
+    - name: Release the maintenance lock
+      ansible.builtin.include_tasks: tasks/maintenance_lock.yml
+      vars:
+        lock_action: release
+        lock_api_host: "{{ groups['api_ready'] | intersect(groups['attached_cp']) | first }}"
+      when: not (plan_only | bool)

@@ -1,0 +1,70 @@
+---
+# 설치될 패키지와 재부팅 필요 여부를 확인한다. 패키지는 바꾸지 않는다.
+# (실행 모드에서는 held_packages를 먼저 hold한다. plan_only에서는 hold하지 않고 시뮬레이션 결과에서 뺀다)
+# 결과: os_installs, os_removals, os_reboot_expected, os_needs_work
+- name: Gather installed packages
+  ansible.builtin.package_facts:
+
+- name: Find packages that should be held but are not
+  ansible.builtin.command: apt-mark showhold
+  register: os_showhold
+  changed_when: false
+
+- name: Hold Kubernetes and container runtime packages
+  ansible.builtin.dpkg_selections:
+    name: '{{ item }}'
+    selection: hold
+  loop: "{{ held_packages | select('in', ansible_facts.packages) | difference(os_showhold.stdout_lines) }}"
+  when: not (plan_only | bool)
+
+- name: Refresh apt package lists
+  ansible.builtin.apt:
+    update_cache: true
+
+# 실제 업데이트(os_apply.yml)와 같은 옵션으로 시뮬레이션한다.
+- name: Simulate the upgrade
+  ansible.builtin.command:
+    argv: [apt-get, --simulate, --with-new-pkgs, upgrade]
+  environment:
+    LC_ALL: C
+  register: os_simulation
+  changed_when: false
+
+- name: Check for a pending reboot
+  ansible.builtin.script:
+    cmd: '{{ playbook_dir }}/files/reboot_pending.sh'
+    executable: /bin/bash
+  register: os_reboot_check
+  changed_when: false
+
+- name: Summarize the plan
+  ansible.builtin.set_fact:
+    os_installs: >-
+      {{ os_simulation.stdout_lines | select('match', '^Inst ')
+         | map('regex_replace', '^Inst (\S+).*$', '\1') | reject('in', held_packages) | list }}
+    os_removals: >-
+      {{ os_simulation.stdout_lines | select('match', '^Remv ')
+         | map('regex_replace', '^Remv (\S+).*$', '\1') | list }}
+    os_reboot_pending: "{{ os_reboot_check.stdout | trim == 'yes' }}"
+    os_unheld: "{{ held_packages | select('in', ansible_facts.packages) | difference(os_showhold.stdout_lines) }}"
+
+- name: Decide whether this server needs work
+  ansible.builtin.set_fact:
+    os_reboot_expected: >-
+      {{ os_reboot_pending or force_reboot | bool
+         or os_installs | select('match', reboot_package_pattern) | list | length > 0 }}
+    os_needs_work: >-
+      {{ os_installs | length > 0 or os_reboot_pending or force_reboot | bool }}
+
+- name: Show the plan for {{ node_name }}
+  ansible.builtin.debug:
+    msg:
+      - 'packages to upgrade/install ({{ os_installs | length }}): {{ os_installs | join(" ") or "(none)" }}'
+      - 'packages to remove: {{ os_removals | join(" ") or "(none)" }}'
+      - 'reboot: {{ "yes" if os_reboot_expected else "no" }}{{ " (already pending)" if os_reboot_pending else "" }}'
+      - "{{ ('not held yet (will be held on a real run): ' ~ os_unheld | join(' ')) if plan_only | bool and os_unheld else '' }}"
+
+- name: Stop when the upgrade would remove packages
+  ansible.builtin.assert:
+    that: os_removals | length == 0
+    fail_msg: '{{ node_name }}: 업데이트가 패키지를 지우려 한다. 직접 확인한다: {{ os_removals | join(" ") }}'
