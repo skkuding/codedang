@@ -2,19 +2,42 @@
 # 이 노드를 정비하면 피할 수 없는 서비스 중단이 있을 때 사람에게 확인받는다. (assume_yes=true면 건너뜀)
 #   - 이 노드에 묶인 PV(local-path 등): 그 PV를 쓰는 Pod는 노드가 돌아올 때까지 다른 곳에서 뜨지 못한다.
 #   - 실행 중인 Pod가 모두 이 노드에 있는 Deployment/StatefulSet(복제본 1개 등): drain하는 동안 멈춘다.
-#   - endpoint 노드: controlPlaneEndpoint가 아직 이 노드 IP를 가리켜서, 재부팅하는 동안
-#     모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다. (VIP/로컬 프록시로 바꾸기 전까지)
-#     control-plane 노드의 kubelet은 자기 API 서버를 쓰므로 영향이 없다. (stage 실측)
+#   - endpoint 노드: controlPlaneEndpoint가 아직 이 노드 IP를 가리켜서, kubeadm 업그레이드나 재부팅으로
+#     이 노드의 API 서버가 멈추는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.
+#     (VIP/로컬 프록시로 바꾸기 전까지) control-plane 노드의 kubelet은 자기 API 서버를 쓰므로 영향이 없다. (stage 실측)
+#     worker는 약 40초 뒤 NotReady가 되고, 5분(기본 toleration)을 넘기면 Pod가 쫓겨난다.
+# 워크로드 위치는 앞 노드를 정비하면서 바뀌므로, 시작할 때(discover)가 아니라
+# 바로 앞의 정비 전 확인(tasks/cluster_check.yml의 cluster_check)에서 읽은 상태를 쓴다.
+- name: Read the current workload placement
+  ansible.builtin.set_fact:
+    disruption_state: >-
+      {{ (cluster_check.stdout_lines | last | from_json)
+         if cluster_check is defined and (cluster_check.stdout_lines | default([]) | length > 0)
+         else {} }}
+
 - name: Describe the expected disruption
   ansible.builtin.set_fact:
+    disruption_local_pvs: >-
+      {{ disruption_state.local_pvs[node_name]
+         | default([] if disruption_state else rollout_info.local_pvs) }}
+    disruption_single: >-
+      {{ disruption_state.single_node_workloads[node_name]
+         | default([] if disruption_state else rollout_info.single_node_workloads | default([])) }}
+
+- name: Build the disruption notes
+  ansible.builtin.set_fact:
     disruption_notes: >-
-      {{ (['이 노드에 묶인 PV를 쓰는 서비스는 노드가 돌아올 때까지 멈춘다: ' ~ (rollout_info.local_pvs | join(', '))]
-          if rollout_info.local_pvs | length > 0 else [])
+      {{ (['이 노드에 묶인 PV를 쓰는 서비스는 노드가 돌아올 때까지 멈춘다: ' ~ (disruption_local_pvs | join(', '))]
+          if disruption_local_pvs | length > 0 else [])
          + (['실행 중인 Pod가 모두 이 노드에 있어 drain하는 동안 멈추는 워크로드: '
-             ~ (rollout_info.single_node_workloads | join(', '))]
-            if rollout_info.single_node_workloads | default([]) | length > 0 else [])
+             ~ (disruption_single | join(', '))]
+            if disruption_single | length > 0 else [])
          + (['controlPlaneEndpoint(' ~ k8s_control_plane_endpoint ~ ')가 이 노드를 가리킨다.'
-             ~ ' 재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.']
+             ~ ' 이 노드의 API 서버가 멈추는 동안(kubeadm 업그레이드 약 2~3분, 재부팅 약 2~3분)'
+             ~ ' 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.'
+             ~ (' worker(' ~ (groups['attached_workers'] | map('extract', hostvars, 'node_name') | join(', ')) ~ ')는'
+                ~ ' 약 40초 뒤 NotReady가 되어 그 Pod가 서비스에서 빠지고, 5분을 넘기면 Pod가 다른 노드로 쫓겨난다.'
+                if groups['attached_workers'] | default([]) | length > 0 else '')]
             if rollout_info.endpoint else []) }}
 
 - name: Confirm the disruption

@@ -19,8 +19,12 @@
   - Longhorn이 있으면 attached 볼륨이 모두 `healthy` (정비 후에는 복제본 재구성이 끝날 때까지 대기)
   - 시작할 때보다 비정상 Pod가 늘어난 Deployment/StatefulSet 등이 없음 (원래 고장 나 있던 것은 정비 탓으로 보지 않음)
 - **동시에 한 명만** 정비합니다. 검증과 확인 질문이 끝나면 `kube-system/codedang-node-maintenance` Lease를 만들고, 끝나면 지웁니다.
+  - lock을 잡기 전에 정비할 서버에 모두 접속되는지 확인합니다. 접속이 안 되면 아무것도 바꾸지 않고 멈춥니다.
   - 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, drain 실패 등) lock을 풀고 끝납니다.
   - 노드를 바꾼 뒤에 멈추면 lock이 남습니다. 노드 상태를 확인한 뒤 `-e break_lock=true`로 다시 실행합니다.
+    `break_lock`은 누가 언제 잡은 lock인지 보여 주고 `yes`를 받은 뒤에 지웁니다.
+  - Ctrl-C로 끊으면 정리 단계가 실행되지 않아 lock과 cordon이 그대로 남습니다. `discover_cluster.yml`로 상태를 확인하고 다시 실행합니다.
+    (정비가 cordon한 노드와 재배치가 cordon한 노드는 annotation으로 표시되어 다음 실행이 이어서 처리합니다)
 
 ## 준비
 
@@ -61,9 +65,15 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 정비 순서는 플레이북이 정합니다. `discover_cluster.yml` 출력의 `rollout`에서 확인할 수 있습니다.
 
 - OS: 위험이 적은 노드부터 합니다. 일반 worker → 일반 control-plane → local PV가 있는 노드 → endpoint 노드
-- Kubernetes: control-plane을 모두 끝낸 뒤 worker(kubeadm 절차). endpoint가 가리키는 control-plane에서 먼저 `kubeadm upgrade apply`를 실행합니다.
-  kube-proxy(와 worker 노드의 kubelet)가 endpoint로 API에 접속하므로, 새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄이기 위해서입니다.
+- Kubernetes: control-plane을 모두 끝낸 뒤 worker(kubeadm 절차). control-plane 안에서도 위험이 적은 노드부터 하고,
+  endpoint 노드는 마지막입니다. 첫 노드가 `kubeadm upgrade apply`를 하므로, 실패했을 때 영향이 큰 endpoint·local PV 노드에서 시작하지 않습니다.
+  (kubeadm 1.28부터 kube-proxy·CoreDNS는 마지막 control-plane이 끝난 뒤에 올라가므로, endpoint 노드를 먼저 올릴 이유가 없습니다)
   worker만 골라 실행할 때 아직 올리지 않은 control-plane이 있으면 시작하지 않습니다.
+- 이전 실행이 정비하다 멈춘 노드(`codedang.dev/maintenance-cordoned`)는 맨 앞에 둡니다. 그 노드가 돌아오기 전에는
+  다른 노드의 정비 전 확인이 통과하지 못하기 때문입니다.
+
+서비스 중단 예상은 시작할 때가 아니라 노드마다 정비 직전의 클러스터 상태로 다시 계산합니다.
+(앞 노드를 비우면서 복제본 1개짜리 Pod가 다음 노드로 옮겨 가기 때문입니다)
 
 다음 노드는 정비하면 서비스 중단을 피할 수 없으므로, 진행 전에 `yes` 입력을 받습니다. 운영진에게 미리 공지합니다.
 
@@ -71,7 +81,7 @@ ansible-playbook -i inventory/stage playbooks/upgrade_k8s.yml --ask-become-pass 
 | --- | --- |
 | 특정 노드에 묶인 PV(local-path 등)가 있는 노드 | 그 PV를 쓰는 Pod(Redis, RabbitMQ, MinIO, Prometheus 등)는 노드가 돌아올 때까지 다른 노드에서 뜨지 못함 |
 | 실행 중인 Pod가 모두 그 노드에 있는 Deployment/StatefulSet이 있는 노드 (복제본 1개 등) | drain하는 동안 그 워크로드가 멈춤. `discover_cluster.yml` 출력에서 노드별 개수를 볼 수 있음 |
-| `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, 재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못함. worker가 NotReady가 되면 그 worker의 Pod가 서비스에서 빠질 수 있음. control-plane 노드의 kubelet은 자기 API 서버를 써서 영향 없음 (stage 실측) |
+| `controlPlaneEndpoint`가 가리키는 노드 | 각 노드의 `/etc/hosts`가 endpoint를 첫 control-plane IP로 보고 있어서, kubeadm 업그레이드나 재부팅으로 이 노드의 API 서버가 멈추는 동안(각각 2~3분) 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못함. worker는 약 40초 뒤 NotReady가 되어 그 Pod가 서비스에서 빠지고, 5분(기본 toleration)을 넘기면 Pod가 쫓겨남. control-plane 노드의 kubelet은 자기 API 서버를 써서 영향 없음 (stage 실측) |
 
 endpoint 문제는 VIP(kube-vip)나 노드별 로컬 프록시로 바꾸면 사라집니다. 그 전까지는 이 노드를 사람이 지켜보는 시간에 정비합니다.
 
@@ -81,19 +91,26 @@ endpoint 문제는 VIP(kube-vip)나 노드별 로컬 프록시로 바꾸면 사�
 
 1. `apt-get update` 후 `apt-get --simulate --with-new-pkgs upgrade`로 설치 예정 목록 확인. 지워지는 패키지가 있으면 멈춤
 2. 클러스터 확인 → (필요하면) 확인 질문 → drain
-3. `kubelet`, `kubeadm`, `kubectl`, `containerd.io`를 hold한 채 `apt-get upgrade` (수정된 설정 파일은 유지: `--force-confold`)
-4. 네트워크 설정(`/etc/network`, `/etc/netplan`, `/etc/systemd/network`)이 바뀌었거나 `*.dpkg-*` 파일이 생겼으면 **재부팅하지 않고 멈춤**
-5. 커널·마이크로코드·systemd·libc 등이 바뀌었으면 재부팅
-6. 재부팅 후 메모리가 1GB 넘게 줄었으면 **uncordon하지 않고 멈춤** (노후 메모리 모듈)
-7. Ready → uncordon → 클러스터가 원래대로 돌아올 때까지 대기
+3. 업데이트 전 상태(네트워크 설정, `*.dpkg-*` 파일 목록, 메모리)를 노드의 `/var/lib/codedang/os-update-baseline.json`에 저장
+4. `kubelet`, `kubeadm`, `kubectl`, `containerd.io`, `kubernetes-cni`, `cri-tools`를 hold한 채 `apt-get upgrade` (수정된 설정 파일은 유지: `--force-confold`)
+5. 네트워크 설정(`/etc/network`, `/etc/netplan`, `/etc/systemd/network`)이 바뀌었거나 `*.dpkg-*` 파일이 생겼으면 **재부팅하지 않고 멈춤**
+6. 커널·마이크로코드·systemd·libc 등이 바뀌었거나, 교체된 옛 라이브러리를 아직 쓰는 프로세스가 있으면 재부팅
+   (`reboot_on_stale_libraries`, 기본 켜짐. 부팅 때 initramfs에서 시작한 프로세스는 제외)
+7. 메모리가 1GB 넘게 줄었으면 **uncordon하지 않고 멈춤** (노후 메모리 모듈)
+8. 저장한 업데이트 전 상태를 지우고 Ready → uncordon → 클러스터가 원래대로 돌아올 때까지 대기
 
-4와 6은 2026년 8월 서버 패키지 업그레이드(TAS-2859)에서 실제로 겪은 문제(netplan 설정 이동, 메모리 8GB 감소)를 막기 위한 것입니다.
+5와 7은 2026년 8월 서버 패키지 업그레이드(TAS-2859)에서 실제로 겪은 문제(netplan 설정 이동, 메모리 8GB 감소)를 막기 위한 것입니다.
+3에서 저장한 상태는 정비가 끝나야 지워지므로, 멈춘 뒤 다시 실행해도 **처음 실행 전 상태와 다시 비교**합니다. 원인이 남아 있으면 다시 멈춥니다.
+바뀐 설정이나 줄어든 메모리를 확인하고 받아들였다면 `-e accept_os_update_changes=true`를 붙여 지금 상태를 새 기준으로 삼습니다.
 
 멈춘 노드는 cordon된 채로 남습니다. 원인을 해결한 뒤 `-e target_nodes=<노드> -e break_lock=true`로 다시 실행합니다.
 
 - 플레이북이 cordon한 노드에는 `codedang.dev/maintenance-cordoned` annotation이 있어서, 다시 실행하면 이어서 진행하고 uncordon합니다.
+  이 노드는 이어서 정비하는 동안 자기 자신이 NotReady이거나 자기 etcd 멤버가 죽어 있어도 정비 전 확인을 통과합니다.
+  (다른 노드와 나머지 etcd 멤버는 정상이어야 하고, 이 노드를 빼도 quorum이 유지되어야 합니다)
   정비 전부터 사람이 cordon해 둔 노드는 끝나도 uncordon하지 않습니다.
 - 재부팅이 필요한 패키지를 설치한 뒤 멈췄다면 `/run/codedang-reboot-pending`이 남아 있어서, 다시 실행하면 재부팅합니다.
+  이 표시가 남은 노드는 재부팅 없이 다시 서비스에 넣지 않습니다. (예: OS 업데이트 옵션 없이 `upgrade_k8s.yml`로 이어서 실행한 경우 멈춤)
 - 노드가 cordon된 동안 Pending이 된 Pod는 다시 실행할 때 "시작 시점에 이미 비정상"으로 잡혀 자동 확인에서 빠집니다. 끝난 뒤 직접 확인합니다.
 
 `-e plan_only=true`는 hold를 바꾸지 않습니다. 아직 hold되지 않은 패키지가 있으면 계획에 표시하고, 실제 실행에서 hold합니다.
@@ -108,10 +125,14 @@ inventory에는 있지만 클러스터에 붙어 있지 않은 서버는 기본�
    - Longhorn, Flannel, Argo CD, ingress controller 등의 지원 버전 (필요하면 먼저 올림)
    - `containerd.io` 지원 버전 (`-e containerd_package_version=<버전>`으로 함께 올릴 수 있음)
 3. `-e plan_only=true`로 계획을 확인하고 실행합니다.
-   - minor 업그레이드면 API 서버 메트릭(`apiserver_requested_deprecated_apis`)에서 목표 버전에 제거되는 API 호출이 있는지 보고, 있으면 멈춥니다.
+   - minor 업그레이드면 응답한 **모든** API 서버의 메트릭(`apiserver_requested_deprecated_apis`)에서 목표 버전에 제거되는 API 호출이 있는지 보고, 있으면 멈춥니다.
+     이 메트릭은 각 API 서버가 시작한 뒤의 호출만 셉니다. 플레이북은 확인한 기간을 보여 주고, 하루보다 짧으면 경고합니다.
+     **아무것도 나오지 않아도 그 기간에 호출이 없었다는 뜻일 뿐**이므로 manifest도 함께 확인합니다. (예: pluto)
    - 패키지 리비전(`1.35.1-1.1`의 `-1.1`)은 저장소에서 찾습니다. 목표 버전이 저장소에 없으면 아무것도 설치하기 전에 멈춥니다.
    - `kubeadm upgrade apply` 직전에 etcd 스냅샷과 `/etc/kubernetes/pki`를 관리 PC의 `~/codedang-backups/<클러스터>/<시각>/`에 받습니다.
-     **클러스터 Secret과 CA 개인키가 들어 있으므로** 저장소나 공유 폴더에 두지 않습니다.
+     스냅샷은 받기 전에 `etcdutl snapshot status`로 확인합니다.
+     **클러스터 Secret과 CA 개인키가 암호화되지 않은 채 들어 있으므로** 저장소나 공유 폴더에 두지 않고, 업그레이드가 안정되면 지우거나 암호화해 보관합니다.
+   - 노드를 바꾸기 전에 멈추면 Kubernetes apt 저장소 설정을 원래 minor로 되돌립니다.
 4. 끝나면 인증서 만료일을 보여 줍니다. 관리 PC에 오래된 `admin.conf` 복사본이 있다면 새로 받고, Flannel 등 add-on을 따로 올립니다.
 5. `inventory/<env>/hosts`의 `k8s_version`을 새 버전으로 바꾸는 PR을 올립니다. 새 노드를 붙일 때 이 버전을 씁니다.
 
@@ -125,24 +146,34 @@ kubeadm은 `/etc/kubernetes/tmp`에 etcd 데이터와 manifest 백업을 남기�
 `kubeadm_backup_retention_days`(기본 7일)보다 오래된 것만 지웁니다.
 
 `-e include_os_updates=true`를 주면 같은 drain 안에서 OS 패키지 업데이트(`upgrade_os.yml`과 같은 단계, 필요하면 재부팅)도 합니다.
-노드마다 drain·재부팅이 한 번으로 끝나므로 서비스 중단도 한 번입니다. Kubernetes가 이미 목표 버전인 노드는 OS 업데이트만 합니다.
+노드마다 drain·재부팅이 한 번으로 끝나므로 서비스 중단도 한 번입니다. Kubernetes가 이미 목표 버전인 노드는 OS 업데이트만 하고,
+OS 업데이트할 것이 없는 노드는 `apt-get upgrade`를 하지 않습니다.
 `upgrade_k8s.yml`만 실행하면 OS 패키지는 바꾸지 않고 재부팅도 하지 않습니다. (kubelet 교체에는 재부팅이 필요 없음)
 
 이미 목표 버전인 노드는 건너뛰므로, 중간에 멈추면 원인을 해결하고 같은 명령으로 다시 실행합니다.
 
-### stage 실측 (2026-12-10, 1.34.13 → 1.35.12)
+### 실제 클러스터에서 검증한 것 (stage, 2026-12-10)
 
-control-plane 3대 전체가 약 25분 걸렸습니다. (노드당 6~9분, 대부분 정비 후 Pod·Longhorn 복구를 기다리는 시간)
-당시 순서는 kubeadm → drain이었고, 이 결과를 보고 drain을 먼저 하도록 바꿨습니다.
+| 실행 | 검증된 것 | 검증되지 않은 것 |
+| --- | --- | --- |
+| `upgrade_k8s.yml` 1.34.13 → 1.35.12 | kubeadm 업그레이드 전체 흐름, 백업, 확인, lock | 당시 순서는 kubeadm → drain. 지금의 drain → kubeadm 순서와 endpoint 마지막 순서, 스냅샷 확인(`etcdutl`) |
+| `rebalance_pods.yml` | 재배치 (66 / 22 / 1 → 29 / 28 / 32) | 지금의 선택 규칙(가장 몰린 노드 한 대, 과하게 옮기지 않기), 확인 질문, 남은 cordon 정리 |
+| `upgrade_k8s.yml` + `include_os_updates=true` | OS 업데이트 + 재부팅 + 끝의 재배치 (Kubernetes는 이미 최신이라 OS 부분만) | Kubernetes 업그레이드와 OS 업데이트를 한 drain에서 하는 경로, 저장한 업데이트 전 상태와 다시 비교, 교체된 라이브러리 확인 후 재부팅 |
+
+worker 노드 경로는 stage에 worker가 없어 검증하지 못했습니다. (production의 `skkuding-4f-5`)
+검증되지 않은 부분은 다음 stage 패치 업그레이드에서 `include_os_updates=true`로 함께 확인합니다.
+
+1.34.13 → 1.35.12 실행 때 측정한 서비스 영향 (kubeadm → drain 순서):
 
 | 구간 | 영향 |
 | --- | --- |
 | `skkuding-1`(endpoint, local PV) `kubeadm upgrade apply` | endpoint 주소의 API 서버 약 2.5분 응답 없음, 노드 NotReady 약 80초. 이 노드 Pod 전체가 서비스에서 빠짐 |
 | `skkuding-1` drain → kubelet 교체 | local PV 서비스(MinIO, RabbitMQ, Grafana 등) 약 1.5~2.5분 중단 |
-| 합계 (`skkuding-1`) | RabbitMQ 약 3.7분, MinIO 약 3분, Grafana 약 2.2분, frontend 약 3.8분 (두 번에 나뉨) |
+| 합계 (`skkuding-1`) | RabbitMQ 약 3.9분, MinIO 약 3.1분, Grafana 약 2.3분, frontend 약 4분 (두 번에 나뉨) |
 | `skkuding-2`, `skkuding-3` drain | 복제본 1개인 frontend·admin-api가 있던 노드에서 약 50초 중단 |
 
-끝난 뒤 Pod가 먼저 돌아온 노드에 몰립니다. (stage: 80 / 35 / 14개) Kubernetes는 스스로 다시 나누지 않으므로 필요하면 따로 재배치합니다.
+OS 업데이트 + 재부팅 실행 때: 노드당 약 4분 20초~5분 40초 (drain 약 1분, 재부팅~Ready 약 2분 40초가 대부분).
+local PV 서비스는 `skkuding-1` 정비 동안 약 6~6.7분 한 번, frontend와 API는 drain마다 40~60초 끊겼습니다.
 
 ## Pod 재배치 (`rebalance_pods.yml`)
 
@@ -155,12 +186,20 @@ ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pa
 ansible-playbook -i inventory/stage playbooks/rebalance_pods.yml --ask-become-pass
 ```
 
-1. DaemonSet을 뺀 Running Pod 수가 평균보다 20% 넘게, 그리고 5개 이상 많은 노드를 "몰린 노드"로 봅니다.
-2. 몰린 노드에 Pod가 있는 Deployment 중 옮길 수 있는 것을, 평균보다 많은 만큼만 고릅니다.
-   PVC를 쓰거나, 특정 노드에 묶였거나, `Recreate`이거나, 지금 Ready가 아닌 Deployment와 StatefulSet, `kube-system` 등은 건드리지 않습니다.
-3. 몰린 노드를 잠시 cordon하고 5개씩 `kubectl rollout restart` 후 끝날 때까지 기다립니다.
-   RollingUpdate라 새 Pod가 뜬 뒤 옛 Pod가 내려가므로 복제본 1개짜리도 멈추지 않습니다.
-4. 성공/실패와 관계없이 cordon을 되돌리고, 재배치 후 노드별 Pod 수를 보여 줍니다.
+0. 이전 재배치가 Ctrl-C 등으로 끊겨 남긴 cordon(`codedang.dev/rebalance-cordoned`)이 있으면 먼저 풉니다.
+1. DaemonSet을 뺀 Running Pod 수가 평균보다 20% 넘게, 그리고 5개 이상 많은 노드 중 **가장 많은 한 대**를 "몰린 노드"로 봅니다.
+   (NoSchedule taint가 있는 노드는 계산에서 뺍니다)
+2. 몰린 노드에 Pod가 있는 Deployment 중 옮길 수 있는 것을 고릅니다. 하나를 더할 때마다 몰린 노드가 평균에 더 가까워지는 경우만 더합니다.
+   다음 Deployment는 건드리지 않습니다.
+   - `kube-system`, `kube-flannel`, `longhorn-system`, `argocd` namespace
+   - `Recreate`, 또는 `maxUnavailable`/`maxSurge` 설정상 재시작하는 동안 모든 복제본이 멈추는 것
+   - PVC, hostPath, hostPort를 쓰는 것
+   - nodeSelector/필수 nodeAffinity로 특정 노드에 묶인 것, 필수 podAntiAffinity나 `DoNotSchedule` topology spread가 있는 것
+   - 지금 Ready가 아닌 것, 그리고 모든 StatefulSet
+3. 계획을 보여 주고 `yes`를 받습니다. (`assume_yes=true`면 묻지 않음)
+4. 몰린 노드를 잠시 cordon하고(annotation으로 표시) 5개씩 `kubectl rollout restart` 후 끝날 때까지 기다립니다.
+   Deployment 전체가 재시작되므로 다른 노드에 있던 복제본도 새로 뜨고, 긴 연결(웹소켓 등)은 끊길 수 있습니다.
+5. 성공/실패와 관계없이 cordon과 표시를 되돌리고, 재배치 후 노드별 Pod 수를 보여 줍니다.
 
 ## 접속 경로
 

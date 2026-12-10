@@ -42,6 +42,16 @@
         quiet: true
       loop: "{{ groups['k8s_cluster'] | default([]) }}"
 
+    # node_ip는 DNS A 레코드에서 읽는다(group_vars/k8s_cluster.yml). 레코드가 없거나 여러 개면 --server 주소가 깨진다.
+    - name: Every inventory host needs one IPv4 node_ip
+      ansible.builtin.assert:
+        that: (hostvars[item].node_ip | default('') | string) is match('^\\d{1,3}(\\.\\d{1,3}){3}$')
+        fail_msg: >-
+          {{ item }}의 node_ip가 IPv4 주소 하나가 아니다: '{{ hostvars[item].node_ip | default('') }}'.
+          DNS A 레코드를 확인하거나 inventory에 node_ip=<IP>를 적는다.
+        quiet: true
+      loop: "{{ groups['k8s_cluster'] | default([]) }}"
+
     - name: The inventory needs control-plane candidates
       ansible.builtin.assert:
         that: groups['k8s_control_plane'] | default([]) | length > 0
@@ -157,8 +167,12 @@
     # 정비 순서 (같은 값이면 클러스터 노드 순서)
     #   os : 위험이 적은 노드부터. 일반 worker → 일반 control-plane → local PV 노드 → endpoint 노드
     #   k8s: control-plane이 모두 끝난 뒤 worker (kubeadm 절차).
-    #        endpoint control-plane을 먼저 올린다. kube-proxy(와 worker의 kubelet)가 endpoint로 접속하므로,
-    #        새 버전 kube-proxy가 옛 버전 API 서버에 붙는 시간을 줄인다. worker는 local PV 노드를 뒤로.
+    #        control-plane 안에서도 위험이 적은 노드부터 한다. 첫 노드가 kubeadm upgrade apply를 하므로,
+    #        실패했을 때 영향이 큰 endpoint 노드와 local PV 노드를 첫 노드로 고르지 않는다.
+    #        (kubeadm 1.28부터 kube-proxy·CoreDNS는 마지막 control-plane이 끝난 뒤에 올라가므로
+    #         endpoint 노드를 먼저 올려도 kube-proxy 버전 차이를 줄이지 못한다)
+    #   공통: 이전 실행이 정비하다 멈춘 노드(maintenance-cordoned)를 맨 앞에 둔다. 그 노드가 돌아오기 전에는
+    #         다른 노드의 정비 전 확인이 통과하지 못하므로(노드 NotReady, etcd 멤버 부족) 먼저 마무리한다.
     # endpoint 노드: 노드들이 /etc/hosts로 controlPlaneEndpoint를 이 노드 IP로 보고 있어서,
     #   재부팅하는 동안 모든 노드의 kube-proxy와 worker 노드의 kubelet이 API에 접속하지 못한다.
     #   (control-plane 노드의 kubelet은 kubeadm이 자기 API 서버로 연결해 두어 영향이 없다)
@@ -174,10 +188,11 @@
           {%- set single = cluster_state.single_node_workloads[n.name] | default([]) -%}
           {%- set endpoint = hostvars[host].node_ip == cluster_state.endpoint_ip -%}
           {%- if maintenance_kind_effective == 'k8s' -%}
-          {%- set prio = (0 if endpoint else 1) if n.control_plane else (10 + (2 if local_pvs else 0)) -%}
+          {%- set prio = (0 if n.control_plane else 10) + (2 if local_pvs else 0) + (4 if endpoint else 0) -%}
           {%- else -%}
           {%- set prio = (1 if n.control_plane else 0) + (2 if local_pvs else 0) + (4 if endpoint else 0) -%}
           {%- endif -%}
+          {%- set prio = prio - (100 if n.maintenance_cordoned else 0) -%}
           {%- set _ = plan.append({'host': host, 'node': n.name, 'control_plane': n.control_plane,
                                    'kubelet': n.kubelet, 'unschedulable': n.unschedulable,
                                    'maintenance_cordoned': n.maintenance_cordoned,
@@ -199,6 +214,11 @@
       when:
         - maintenance_kind_effective in ['os', 'k8s']
         - rollout_plan | selectattr('control_plane') | list | length > 0
+
+    # 정비 lock에 적을 작업 종류 (lock은 discover가 아닌 다른 play에서 잡으므로 fact로 남긴다)
+    - name: Remember the maintenance kind
+      ansible.builtin.set_fact:
+        maintenance_kind_recorded: '{{ maintenance_kind_effective }}'
 
     - name: Group attached control-plane nodes
       ansible.builtin.add_host:
@@ -256,6 +276,25 @@
           - 'already unhealthy Pods: {{ maintenance_baseline | dict2items | map(attribute="key") | join(", ") or "(none)" }}'
           - "rollout ({{ maintenance_kind_effective }}): {{ rollout_plan | map(attribute='node') | join(' -> ') or '(none)' }}"
 
+    # 노드 구성 플레이북은 inventory의 k8s_version으로 패키지를 설치한다. 실제 버전과 다르면 그 플레이북을
+    # 다시 실행할 때 kubeadm 절차 없이 kubelet 버전이 바뀔 수 있다.
+    - name: Warn when the inventory version differs from the cluster
+      ansible.builtin.debug:
+        msg: >-
+          inventory의 k8s_version({{ hostvars[api_source].k8s_version }})이 실제 클러스터({{ cluster_state.cluster_version }})와 다르다.
+          inventory/<env>/hosts의 k8s_version을 실제 버전으로 고치는 PR을 올린다.
+          그 전까지 노드 구성 플레이북을 다시 실행하지 않는다. (kubelet 버전이 바뀔 수 있음)
+      when:
+        - hostvars[api_source].k8s_version is defined
+        - ('v' ~ hostvars[api_source].k8s_version) != cluster_state.cluster_version
+
+    - name: Warn about nodes left cordoned by an interrupted rebalance
+      ansible.builtin.debug:
+        msg: >-
+          Pod 재배치가 중간에 멈춰 cordon이 남은 노드: {{ cluster_state.nodes | selectattr('rebalance_cordoned')
+          | map(attribute='name') | join(', ') }}. 다음 재배치(rebalance_pods.yml 등)가 시작할 때 자동으로 풀린다.
+      when: cluster_state.nodes | selectattr('rebalance_cordoned') | list | length > 0
+
     # 이전 실행이 drain한 뒤 멈춘 노드. 다시 실행하면 uncordon하지만, 그 사이 Pending이 된 Pod는
     # 시작 시점 비정상 Pod로 잡혀 자동 확인에서 빠지므로 끝난 뒤 직접 확인한다.
     - name: Warn about nodes left cordoned by an earlier run
@@ -265,3 +304,32 @@
           | map(attribute='name') | join(', ') }}. 원인을 해결했는지 확인한다.
           정비가 끝나면 Pending Pod를 직접 확인한다. (자동 확인은 시작 시점에 이미 비정상이던 Pod를 제외한다)
       when: cluster_state.nodes | selectattr('maintenance_cordoned') | list | length > 0
+
+# 정비 lock을 잡기 전에 정비할 서버에 모두 접속되는지 확인한다.
+# 정비 중 접속이 끊기면 그 서버 상태를 알 수 없어 lock을 남기므로, 아무것도 바꾸기 전에 걸러 낸다.
+- name: Check that maintenance targets are reachable
+  hosts: rollout:detached_targets
+  gather_facts: false
+  tasks:
+    - name: Connect to the target
+      ansible.builtin.ping:
+
+    - name: Mark the target reachable
+      ansible.builtin.set_fact:
+        maintenance_reachable: true
+
+- name: Stop when a target is unreachable
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Every target must be reachable
+      ansible.builtin.assert:
+        that: unreachable_targets | length == 0
+        fail_msg: >-
+          접속되지 않는 정비 대상: {{ unreachable_targets | join(', ') }}. 아무것도 바꾸지 않았다.
+          SSH 접속을 확인하거나 -e target_nodes 로 제외한다.
+      vars:
+        unreachable_targets: >-
+          {{ ((groups['rollout'] | default([])) + (groups['detached_targets'] | default([])))
+             | map('extract', hostvars) | rejectattr('maintenance_reachable', 'defined')
+             | map(attribute='inventory_hostname') | unique | list }}

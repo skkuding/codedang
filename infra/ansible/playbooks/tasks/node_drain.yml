@@ -58,9 +58,17 @@
           ansible.builtin.set_fact:
             drain_rolled_back: true
 
+    # 정비 전부터 사람이 cordon해 둔 노드는 이 실행이 cordon하지 않았으므로 되돌릴 것이 없다. (원래 상태 그대로)
+    - name: Treat a node cordoned by a person as unchanged
+      ansible.builtin.set_fact:
+        drain_rolled_back: true
+      when: rollout_info.unschedulable and not rollout_info.maintenance_cordoned
+
     - name: Stop because the drain failed
       ansible.builtin.fail:
         msg: >-
           {{ node_name }} drain 실패.
-          {{ '노드를 다시 uncordon했다.' if drain_rolled_back else '이전 정비가 멈춘 노드라 cordon 상태로 둔다.' }}
+          {{ '이전 정비가 멈춘 노드라 cordon 상태로 둔다.' if rollout_info.maintenance_cordoned
+             else '정비 전부터 cordon되어 있던 노드라 그대로 둔다.' if rollout_info.unschedulable
+             else '노드를 다시 uncordon했다.' }}
           PodDisruptionBudget, Longhorn 마지막 복제본, 남은 Pod를 확인한다.

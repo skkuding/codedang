@@ -56,6 +56,38 @@
           - '{{ backup_snapshot }}'
       changed_when: true
 
+    # 스냅샷 파일이 깨지지 않았고 데이터가 들어 있는지 확인한다. (etcd 이미지에 etcdutl이 있음)
+    - name: Verify the etcd snapshot
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - '{{ admin_kubeconfig }}'
+          - --server
+          - 'https://{{ node_ip }}:6443'
+          - --namespace
+          - kube-system
+          - exec
+          - 'etcd-{{ node_name }}'
+          - --
+          - etcdutl
+          - snapshot
+          - status
+          - '{{ backup_snapshot }}'
+          - --write-out=json
+      register: snapshot_status
+      changed_when: false
+      failed_when: >-
+        snapshot_status.rc != 0
+        or (snapshot_status.stdout | from_json).totalKey | default(0) | int == 0
+
+    - name: Show the snapshot summary
+      ansible.builtin.debug:
+        msg: >-
+          etcd snapshot OK: revision {{ (snapshot_status.stdout | from_json).revision }},
+          {{ (snapshot_status.stdout | from_json).totalKey }} keys,
+          {{ ((snapshot_status.stdout | from_json).totalSize | int / 1048576) | round(1) }} MiB
+
     - name: Archive /etc/kubernetes/pki
       community.general.archive:
         path: /etc/kubernetes/pki

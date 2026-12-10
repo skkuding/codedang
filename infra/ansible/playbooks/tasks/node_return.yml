@@ -30,6 +30,20 @@
   changed_when: false
   when: rollout_info.control_plane
 
+# OS 업데이트가 재부팅 전에 멈췄던 노드를 재부팅 없이 다시 서비스에 넣지 않는다.
+# (예: upgrade_os.yml이나 include_os_updates=true로 멈춘 뒤, 그 옵션 없이 upgrade_k8s.yml로 이어서 실행한 경우)
+- name: Check for a reboot left pending by an OS update
+  ansible.builtin.stat:
+    path: /run/codedang-reboot-pending
+  register: reboot_pending_marker
+
+- name: Stop when a reboot is still pending
+  ansible.builtin.fail:
+    msg: >-
+      {{ node_name }}: OS 업데이트 뒤 재부팅이 아직 안 됐다. 다시 서비스에 넣지 않고 멈춘다. (노드는 cordon 상태)
+      upgrade_os.yml로 이어서 실행하거나, upgrade_k8s.yml이면 -e include_os_updates=true 를 붙여 다시 실행한다.
+  when: reboot_pending_marker.stat.exists
+
 - name: Wait until Ready {{ node_name }}
   ansible.builtin.command:
     argv: "{{ kubectl_on_api + ['wait', '--for=condition=Ready', 'node/' ~ node_name, '--timeout=' ~ node_ready_timeout] }}"

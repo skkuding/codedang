@@ -8,10 +8,13 @@
 # --mode state       상태만 출력 (기본)
 # --mode check       상태와 함께 문제 목록(problems)을 출력하고, 문제가 있으면 exit 3
 # --target NODE      정비할 노드. control-plane이면 이 노드가 빠져도 etcd quorum이 유지되는지 본다.
+#                    이 노드에 codedang.dev/maintenance-cordoned가 있으면(이전 실행이 정비하다 멈춘 노드)
+#                    이 노드 자신이 NotReady이거나 이 노드의 etcd 멤버가 죽어 있는 것은 문제로 보지 않는다. (이어서 진행하기 위해)
 # --baseline-b64 B   시작 시점의 비정상 Pod 수({"<ns>/<kind>/<owner>": 개수}, base64 JSON).
 #                    이보다 비정상 Pod가 늘어난 소유자만 문제로 본다.
 # --endpoint NAME    controlPlaneEndpoint 이름. 이 노드에서 가리키는 IP를 endpoint_ip로 출력한다.
-# --deprecated       API 서버의 apiserver_requested_deprecated_apis 메트릭도 출력한다.
+# --deprecated       --server로 지정한 API 서버의 apiserver_requested_deprecated_apis 메트릭과 그 서버의 시작 시각도 출력한다.
+#                    메트릭은 그 API 서버 한 대가 시작한 뒤의 호출만 센다.
 # --kubeconfig PATH  기본 /etc/kubernetes/admin.conf
 #
 # admin.conf의 server는 controlPlaneEndpoint(/etc/hosts에서 첫 control-plane)라서
@@ -52,6 +55,8 @@ nodes=$(k get nodes -o json | jq -c '[.items[] | {
   ready: ([.status.conditions[]? | select(.type == "Ready" and .status == "True")] | length > 0),
   unschedulable: (.spec.unschedulable // false),
   maintenance_cordoned: ((.metadata.annotations // {}) | has("codedang.dev/maintenance-cordoned")),
+  rebalance_cordoned: ((.metadata.annotations // {}) | has("codedang.dev/rebalance-cordoned")),
+  ip: ([.status.addresses[]? | select(.type == "InternalIP") | .address][0] // ""),
   kubelet: .status.nodeInfo.kubeletVersion
 }]')
 
@@ -120,8 +125,11 @@ if [ -n "$endpoint" ]; then
 fi
 
 deprecated_apis='[]'
+apiserver_started=null
 if [ "$deprecated" = true ]; then
   metrics=$(k get --raw /metrics)
+  apiserver_started=$({ grep '^process_start_time_seconds ' <<<"$metrics" || true; } | awk '{printf "%d", $2; exit}')
+  [ -n "$apiserver_started" ] || apiserver_started=null
   deprecated_apis=$({ grep '^apiserver_requested_deprecated_apis{' <<<"$metrics" || true; } | jq -R -s -c '
     def lbl($n): (capture("[{,]" + $n + "=\"(?<v>[^\"]*)\"") | .v) // "";
     split("\n") | map(select(length > 0) | {
@@ -144,12 +152,23 @@ out=$(jq -n -c \
   --argjson longhorn_unhealthy "$longhorn_unhealthy" \
   --argjson unhealthy_pods "$unhealthy_pods" --argjson baseline "$baseline" \
   --argjson local_pvs "$local_pvs" --argjson deprecated_apis "$deprecated_apis" \
-  --argjson single_node_workloads "$single_node_workloads" '
+  --argjson single_node_workloads "$single_node_workloads" --argjson apiserver_started "$apiserver_started" '
   ($etcd_members | length) as $m
   | ([$etcd_health[] | select(.health)] | length) as $h
+  | (($m / 2 | floor) + 1) as $quorum
   | ([$unhealthy_pods | to_entries[] | select(.value > ($baseline[.key] // 0))
       | "\(.key) (\($baseline[.key] // 0) -> \(.value))"]) as $new_pods
-  | ([$nodes[] | select(.name == $target and .control_plane)] | length > 0) as $target_cp
+  | ([$nodes[] | select(.name == $target)][0] // {}) as $t
+  | (($t.control_plane // false) and $target != "") as $target_cp
+  # 이전 실행이 정비하다 멈춘 노드를 이어서 정비하는 중인지
+  | ($t.maintenance_cordoned // false) as $resuming
+  # 정비할 노드의 etcd 멤버가 지금 healthy인지 (endpoint 주소의 호스트를 노드 IP와 비교)
+  | ([$etcd_health[] | select(.health)
+      | select(.endpoint | sub("^[a-z]+://"; "") | split(":")[0] == ($t.ip // "-"))] | length > 0) as $target_etcd_up
+  # 이어서 정비하는 노드는 자기 멤버 하나가 죽어 있는 것을 허용한다.
+  | (if $resuming and $target_cp and ($target_etcd_up | not) then 1 else 0 end) as $allowed_down
+  # 이 노드를 내리면 남는 healthy 멤버 수
+  | ($h - (if $target_etcd_up then 1 else 0 end)) as $remaining
   | {
       cluster_version: $cluster_version,
       cluster_name: $cluster_name,
@@ -163,14 +182,17 @@ out=$(jq -n -c \
       local_pvs: $local_pvs,
       single_node_workloads: $single_node_workloads,
       deprecated_apis: $deprecated_apis,
+      apiserver_started: $apiserver_started,
+      resuming: $resuming,
       problems: (if $mode != "check" then [] else
-        [ ($nodes[] | select(.ready | not) | "node \(.name) is not Ready"),
+        [ ($nodes[] | select(.ready | not) | select(($resuming and .name == $target) | not)
+             | "node \(.name) is not Ready"),
           (if $m == 0 then "cannot read etcd members" else empty end),
-          (if $h != $m then "etcd healthy members \($h)/\($m)" else empty end),
+          (if ($m - $h) > $allowed_down then "etcd healthy members \($h)/\($m)" else empty end),
           ($etcd_members[] | select(.learner) | "etcd member \(.name) is a learner"),
           ($etcd_alarms[] | "etcd alarm: \(.)"),
-          (if $target_cp and ($h - 1) < (($m / 2 | floor) + 1)
-             then "taking \($target) down would break etcd quorum (\($h - 1) of \($m) left)" else empty end),
+          (if $target_cp and $remaining < $quorum
+             then "taking \($target) down would break etcd quorum (\($remaining) of \($m) left)" else empty end),
           (($longhorn_unhealthy // [])[] | "longhorn volume \(.name) is \(.robustness)"),
           ($new_pods[] | "more unhealthy pods than at start: \(.)")
         ] end)
