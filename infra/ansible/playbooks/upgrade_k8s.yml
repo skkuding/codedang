@@ -88,8 +88,10 @@
         msg:
           - 'cluster {{ k8s_current_version }} -> {{ k8s_target_version }}{{ " (minor upgrade)" if k8s_minor_upgrade else "" }}'
           - "kubeadm upgrade apply on: {{ rollout_plan[0].node if k8s_needs_apply and rollout_plan | length > 0 else '(already applied)' }}"
-          - "nodes to upgrade, in order: {{ k8s_nodes_behind | join(' -> ') or '(none)' }}"
-          - "containerd.io: {{ containerd_package_version or '(unchanged)' }}"
+          - "nodes whose kubelet is below the target, in order: {{ k8s_nodes_behind | join(' -> ') or '(none)' }}"
+          - >-
+            containerd.io: {{ (containerd_package_version ~ ' (each node is checked and upgraded if different)')
+                              if containerd_package_version else '(unchanged)' }}
           - >-
             OS updates: {{ 'included in the same drain (per-node package lists follow)' if include_os_updates | bool
                            else 'not included (-e include_os_updates=true to include)' }}

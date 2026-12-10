@@ -144,12 +144,17 @@
   register: os_stale_libs
   changed_when: false
 
+# script 모듈 출력에는 빈 줄(터미널 줄바꿈)이 섞이므로 빈 줄을 빼고 센다.
+- name: List services still using replaced libraries
+  ansible.builtin.set_fact:
+    os_stale_processes: "{{ os_stale_libs.stdout_lines | map('trim') | select | list }}"
+
 - name: Show services still using replaced libraries
   ansible.builtin.debug:
     msg: >-
-      {{ node_name }}: 지워진 옛 라이브러리를 아직 쓰는 프로세스: {{ os_stale_libs.stdout_lines | join(', ') }}.
+      {{ node_name }}: 지워진 옛 라이브러리를 아직 쓰는 프로세스: {{ os_stale_processes | join(', ') }}.
       {{ '재부팅한다.' if reboot_on_stale_libraries | bool else '재시작하려면 -e force_reboot=true 로 다시 실행한다.' }}
-  when: os_stale_libs.stdout_lines | length > 0
+  when: os_stale_processes | length > 0
 
 - name: Check for a pending reboot after the update
   ansible.builtin.script:
@@ -164,7 +169,7 @@
     msg: Reboot for OS package updates (ansible)
   when: >-
     os_reboot_expected | bool or os_reboot_after.stdout | trim == 'yes'
-    or (reboot_on_stale_libraries | bool and os_stale_libs.stdout_lines | length > 0)
+    or (reboot_on_stale_libraries | bool and os_stale_processes | length > 0)
   register: os_reboot
 
 # 재부팅하지 않았어도 비교한다. (메모리 감소로 멈춘 뒤 다시 실행한 경우 등)

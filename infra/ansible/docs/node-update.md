@@ -152,16 +152,20 @@ OS 업데이트할 것이 없는 노드는 `apt-get upgrade`를 하지 않습니
 
 이미 목표 버전인 노드는 건너뛰므로, 중간에 멈추면 원인을 해결하고 같은 명령으로 다시 실행합니다.
 
-### 실제 클러스터에서 검증한 것 (stage, 2026-12-10)
+### 실제 클러스터에서 검증한 것 (stage, 2026-12-10~11)
 
-| 실행 | 검증된 것 | 검증되지 않은 것 |
-| --- | --- | --- |
-| `upgrade_k8s.yml` 1.34.13 → 1.35.12 | kubeadm 업그레이드 전체 흐름, 백업, 확인, lock | 당시 순서는 kubeadm → drain. 지금의 drain → kubeadm 순서와 endpoint 마지막 순서, 스냅샷 확인(`etcdutl`) |
-| `rebalance_pods.yml` | 재배치 (66 / 22 / 1 → 29 / 28 / 32) | 지금의 선택 규칙(가장 몰린 노드 한 대, 과하게 옮기지 않기), 확인 질문, 남은 cordon 정리 |
-| `upgrade_k8s.yml` + `include_os_updates=true` | OS 업데이트 + 재부팅 + 끝의 재배치 (Kubernetes는 이미 최신이라 OS 부분만) | Kubernetes 업그레이드와 OS 업데이트를 한 drain에서 하는 경로, 저장한 업데이트 전 상태와 다시 비교, 교체된 라이브러리 확인 후 재부팅 |
+| 실행 | 검증된 것 |
+| --- | --- |
+| `upgrade_k8s.yml` 1.34.13 → 1.35.12 | kubeadm 업그레이드 전체 흐름(`apply`, `node`), etcd·PKI 백업, 정비 전후 확인, lock. 당시 순서는 kubeadm → drain |
+| `rebalance_pods.yml` | 재배치 (66 / 22 / 1 → 29 / 28 / 32) |
+| `upgrade_k8s.yml` + `include_os_updates=true` (12-10 18:15) | OS 업데이트 + 재부팅 + 끝의 재배치 (Kubernetes는 이미 최신이라 OS 부분만) |
+| `upgrade_k8s.yml` 1.35.12 그대로 + `containerd_package_version=2.4.2-4` + `include_os_updates=true` + `force_reboot=true` (12-11 01:00, 30분) | drain → `kubeadm upgrade node` 순서, endpoint 마지막 순서(`skkuding-2 → 3 → 1`), `containerd.io` 업그레이드와 `kubernetes-cni` 일시 unhold/hold, 업데이트 전 상태 저장·비교·삭제, 교체된 라이브러리 감지(GNOME 프로세스), 재부팅, 메모리 비교, 재배치(13 / 40 / 36 → 24 / 30 / 35), lock 해제 |
 
-worker 노드 경로는 stage에 worker가 없어 검증하지 못했습니다. (production의 `skkuding-4f-5`)
-검증되지 않은 부분은 다음 stage 패치 업그레이드에서 `include_os_updates=true`로 함께 확인합니다.
+아직 실제로 실행하지 않은 것:
+- `kubeadm upgrade apply`를 drain 뒤에 하는 경로와 `etcdutl snapshot status` 확인 (다음 minor 업그레이드. stage Longhorn 1.11.1이 Kubernetes 1.36을 지원하지 않아 1.36은 Longhorn을 먼저 올린 뒤에 함)
+- worker 노드 경로 (stage에 worker가 없음, production의 `skkuding-4f-5`)
+- 중간에 멈춘 뒤 이어서 정비하는 경로 (가짜 클러스터와 분리된 시험으로만 확인)
+- 확인 질문(`yes` 입력)과 `break_lock` 확인 (stage 실행은 `assume_yes=true`)
 
 1.34.13 → 1.35.12 실행 때 측정한 서비스 영향 (kubeadm → drain 순서):
 
@@ -174,6 +178,10 @@ worker 노드 경로는 stage에 worker가 없어 검증하지 못했습니다. 
 
 OS 업데이트 + 재부팅 실행 때: 노드당 약 4분 20초~5분 40초 (drain 약 1분, 재부팅~Ready 약 2분 40초가 대부분).
 local PV 서비스는 `skkuding-1` 정비 동안 약 6~6.7분 한 번, frontend와 API는 drain마다 40~60초 끊겼습니다.
+
+12-11 실행 때는 `skkuding-1` 정비 동안 API도 약 6분 끊겼습니다. drain으로 옮겨 간 client-api Pod가 방금 배포된 이미지를
+받는 데 약 2분 30초가 걸렸고, 그 뒤에는 RabbitMQ(데이터가 `skkuding-1`에만 있음)가 돌아올 때까지 재시작을 반복했습니다.
+client-api는 RabbitMQ에 연결하지 못하면 종료되므로, RabbitMQ가 있는 노드를 정비하는 동안 API도 멈춥니다. (production은 `skkuding-4f-1`)
 
 ## Pod 재배치 (`rebalance_pods.yml`)
 
