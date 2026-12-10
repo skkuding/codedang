@@ -44,6 +44,8 @@ include_detached: false
 backup_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/codedang-backups"
 # containerd.io를 이 버전으로 올린다. (예: 2.4.3-1~debian.13~trixie) 비우면 그대로 둔다.
 containerd_package_version: ''
+# upgrade_k8s.yml에서 같은 drain 안에 OS 패키지 업데이트도 한다. (노드당 drain·재부팅 한 번)
+include_os_updates: false
 # 대상 버전에서 제거되는 API 호출이 남아 있어도 진행한다.
 ignore_deprecated_apis: false
 # kubeadm이 /etc/kubernetes/tmp에 남기는 etcd·manifest 백업을 며칠 지나면 지울지 (upgrade_k8s.yml)

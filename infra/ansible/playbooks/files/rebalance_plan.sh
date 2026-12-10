@@ -36,7 +36,7 @@ k get nodes -o json >"$tmp/nodes.json"
 k get pods -A -o json >"$tmp/pods.json"
 k get deployments -A -o json >"$tmp/deploys.json"
 
-jq -n -c \
+jq -n -c -M \
   --slurpfile nodes_in "$tmp/nodes.json" --slurpfile pods_in "$tmp/pods.json" --slurpfile deploys_in "$tmp/deploys.json" \
   --argjson tolerance "$tolerance" --argjson min_excess "$min_excess" \
   --arg exclude "$exclude" '

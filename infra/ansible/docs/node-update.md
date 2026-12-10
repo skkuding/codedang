@@ -124,6 +124,10 @@ kubeadm 절차 없이 kubelet이 바뀔 수 있습니다. inventory는 업그레
 kubeadm은 `/etc/kubernetes/tmp`에 etcd 데이터와 manifest 백업을 남기고 지우지 않습니다. 플레이북은 이번 백업은 롤백용으로 두고
 `kubeadm_backup_retention_days`(기본 7일)보다 오래된 것만 지웁니다.
 
+`-e include_os_updates=true`를 주면 같은 drain 안에서 OS 패키지 업데이트(`upgrade_os.yml`과 같은 단계, 필요하면 재부팅)도 합니다.
+노드마다 drain·재부팅이 한 번으로 끝나므로 서비스 중단도 한 번입니다. Kubernetes가 이미 목표 버전인 노드는 OS 업데이트만 합니다.
+`upgrade_k8s.yml`만 실행하면 OS 패키지는 바꾸지 않고 재부팅도 하지 않습니다. (kubelet 교체에는 재부팅이 필요 없음)
+
 이미 목표 버전인 노드는 건너뛰므로, 중간에 멈추면 원인을 해결하고 같은 명령으로 다시 실행합니다.
 
 ### stage 실측 (2026-12-10, 1.34.13 → 1.35.12)

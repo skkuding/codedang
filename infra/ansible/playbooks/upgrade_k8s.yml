@@ -20,6 +20,9 @@
 # 이미 목표 버전인 노드는 건너뛴다. 중간에 멈췄으면 원인을 해결하고 같은 명령으로 다시 실행한다. (-e break_lock=true)
 # 노드를 바꾸기 전에 멈추면(확인 질문 거절, 클러스터 이상, 패키지 버전 없음, 백업 실패) lock을 풀고 끝난다.
 # kubeadm upgrade는 control-plane 인증서도 갱신한다. Flannel 등 add-on은 따로 올린다.
+#
+# -e include_os_updates=true: 같은 drain 안에서 OS 패키지 업데이트(upgrade_os.yml과 같은 단계, 필요하면 재부팅)도 한다.
+# 노드마다 drain·재부팅이 한 번으로 끝난다. Kubernetes가 이미 목표 버전인 노드는 OS 업데이트만 한다.
 
 - name: Discover the cluster
   ansible.builtin.import_playbook: discover_cluster.yml
@@ -87,6 +90,9 @@
           - "kubeadm upgrade apply on: {{ rollout_plan[0].node if k8s_needs_apply and rollout_plan | length > 0 else '(already applied)' }}"
           - "nodes to upgrade, in order: {{ k8s_nodes_behind | join(' -> ') or '(none)' }}"
           - "containerd.io: {{ containerd_package_version or '(unchanged)' }}"
+          - >-
+            OS updates: {{ 'included in the same drain (per-node package lists follow)' if include_os_updates | bool
+                           else 'not included (-e include_os_updates=true to include)' }}
 
     # 대상 버전에서 제거되는 API를 아직 누가 호출하는지 API 서버 메트릭으로 확인한다.
     # 메트릭은 API 서버가 재시작한 뒤의 호출만 세고, 응답한 API 서버 한 대 기준이다.
@@ -185,12 +191,24 @@
           changed_when: false
           failed_when: false
 
-        - name: Skip nodes already at the target version
+        - name: Decide whether Kubernetes packages change on this node
+          ansible.builtin.set_fact:
+            k8s_node_needs_upgrade: >-
+              {{ rollout_info.kubelet != 'v' ~ k8s_target_version
+                 or is_apply_host | bool
+                 or (containerd_package_version | length > 0
+                     and containerd_installed.stdout != containerd_package_version) }}
+
+        # include_os_updates=true: 같은 drain 안에서 OS 패키지도 업데이트한다. (노드당 drain·재부팅 한 번)
+        - name: Plan OS package updates
+          ansible.builtin.include_tasks: tasks/os_plan.yml
+          when: include_os_updates | bool
+
+        - name: Skip nodes that need nothing
           ansible.builtin.meta: end_host
           when:
-            - rollout_info.kubelet == 'v' ~ k8s_target_version
-            - not (is_apply_host | bool)
-            - not containerd_package_version or containerd_installed.stdout == containerd_package_version
+            - not (k8s_node_needs_upgrade | bool)
+            - not (include_os_updates | bool) or not (os_needs_work | bool)
             # 이전 실행이 정비하다 멈춘 노드는 이어서 진행해 uncordon까지 한다.
             - not rollout_info.maintenance_cordoned
 
@@ -206,50 +224,55 @@
         - name: Confirm expected service disruption
           ansible.builtin.include_tasks: tasks/confirm_disruption.yml
 
-        - name: Point the Kubernetes apt repository at v{{ k8s_target_minor }}
-          ansible.builtin.copy:
-            dest: /etc/apt/sources.list.d/kubernetes.list
-            content: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/ /\n"
-            mode: '0644'
+        - name: Prepare Kubernetes packages
+          when: k8s_node_needs_upgrade | bool
+          block:
+            - name: Point the Kubernetes apt repository at v{{ k8s_target_minor }}
+              ansible.builtin.copy:
+                dest: /etc/apt/sources.list.d/kubernetes.list
+                content: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/ /\n"
+                mode: '0644'
 
-        - name: Refresh the Kubernetes apt key
-          ansible.builtin.get_url:
-            url: 'https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/Release.key'
-            dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
-            mode: '0644'
-            force: true
+            - name: Refresh the Kubernetes apt key
+              ansible.builtin.get_url:
+                url: 'https://pkgs.k8s.io/core:/stable:/v{{ k8s_target_minor }}/deb/Release.key'
+                dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+                mode: '0644'
+                force: true
 
-        - name: Refresh apt package lists
-          ansible.builtin.apt:
-            update_cache: true
+            - name: Refresh apt package lists
+              ansible.builtin.apt:
+                update_cache: true
 
-        # 패키지 리비전(-1.1 등)은 저장소에서 찾는다. 목표 버전이 없으면 아무것도 설치하기 전에 멈춘다.
-        - name: Find package versions for {{ k8s_target_version }}
-          ansible.builtin.shell: |
-            set -o pipefail
-            apt-cache madison {{ item }} | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
-              | grep -E '^{{ k8s_target_version | regex_escape }}-' | sort -V | tail -n 1
-          args:
-            executable: /bin/bash
-          loop: [kubeadm, kubelet, kubectl]
-          register: k8s_package_lookup
-          changed_when: false
-          failed_when: k8s_package_lookup.stdout | length == 0
+            # 패키지 리비전(-1.1 등)은 저장소에서 찾는다. 목표 버전이 없으면 아무것도 설치하기 전에 멈춘다.
+            - name: Find package versions for {{ k8s_target_version }}
+              ansible.builtin.shell: |
+                set -o pipefail
+                apt-cache madison {{ item }} | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
+                  | grep -E '^{{ k8s_target_version | regex_escape }}-' | sort -V | tail -n 1
+              args:
+                executable: /bin/bash
+              loop: [kubeadm, kubelet, kubectl]
+              register: k8s_package_lookup
+              changed_when: false
+              failed_when: k8s_package_lookup.stdout | length == 0
 
-        - name: Check the requested containerd.io version exists
-          ansible.builtin.shell: |
-            set -o pipefail
-            apt-cache madison containerd.io | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
-              | grep -Fx {{ containerd_package_version | quote }}
-          args:
-            executable: /bin/bash
-          register: containerd_lookup
-          changed_when: false
-          when: containerd_package_version | length > 0
+            - name: Check the requested containerd.io version exists
+              ansible.builtin.shell: |
+                set -o pipefail
+                apt-cache madison containerd.io | awk -F'|' '{gsub(/ /, "", $2); print $2}' \
+                  | grep -Fx {{ containerd_package_version | quote }}
+              args:
+                executable: /bin/bash
+              register: containerd_lookup
+              changed_when: false
+              when: containerd_package_version | length > 0
 
-        - name: Remember package versions
-          ansible.builtin.set_fact:
-            k8s_package_versions: "{{ dict(k8s_package_lookup.results | map(attribute='item') | zip(k8s_package_lookup.results | map(attribute='stdout'))) }}"
+            - name: Remember package versions
+              ansible.builtin.set_fact:
+                k8s_package_versions: >-
+                  {{ dict(k8s_package_lookup.results | map(attribute='item')
+                          | zip(k8s_package_lookup.results | map(attribute='stdout'))) }}
 
         - name: Back up etcd and PKI
           ansible.builtin.include_tasks: tasks/k8s_backup.yml
@@ -281,75 +304,82 @@
               {{ '(패키지는 바꾸지 않았고 lock을 풀었다)' if node_untouched | bool
                  else '(노드가 cordon 상태라 lock을 남긴다. 확인 후 -e break_lock=true)' }}
 
-    # ---------- kubeadm ----------
-    - name: Install kubeadm {{ k8s_target_version }}
-      ansible.builtin.include_tasks: tasks/held_package.yml
-      vars:
-        held_package_specs: ["kubeadm={{ k8s_package_versions.kubeadm }}"]
+    - name: Upgrade Kubernetes packages on the node
+      when: k8s_node_needs_upgrade | bool
+      block:
+        # ---------- kubeadm ----------
+        - name: Install kubeadm {{ k8s_target_version }}
+          ansible.builtin.include_tasks: tasks/held_package.yml
+          vars:
+            held_package_specs: ["kubeadm={{ k8s_package_versions.kubeadm }}"]
 
-    - name: Show kubeadm upgrade plan
-      ansible.builtin.command: kubeadm upgrade plan v{{ k8s_target_version }}
-      register: kubeadm_plan
-      changed_when: false
-      when: is_apply_host | bool
+        - name: Show kubeadm upgrade plan
+          ansible.builtin.command: kubeadm upgrade plan v{{ k8s_target_version }}
+          register: kubeadm_plan
+          changed_when: false
+          when: is_apply_host | bool
 
-    - name: Print kubeadm upgrade plan
-      ansible.builtin.debug:
-        var: kubeadm_plan.stdout_lines
-      when: is_apply_host | bool
+        - name: Print kubeadm upgrade plan
+          ansible.builtin.debug:
+            var: kubeadm_plan.stdout_lines
+          when: is_apply_host | bool
 
-    - name: Run kubeadm upgrade apply
-      ansible.builtin.command: kubeadm upgrade apply v{{ k8s_target_version }} --yes
-      changed_when: true
-      when: is_apply_host | bool
+        - name: Run kubeadm upgrade apply
+          ansible.builtin.command: kubeadm upgrade apply v{{ k8s_target_version }} --yes
+          changed_when: true
+          when: is_apply_host | bool
 
-    - name: Run kubeadm upgrade node
-      ansible.builtin.command: kubeadm upgrade node
-      changed_when: true
-      when: not (is_apply_host | bool)
+        - name: Run kubeadm upgrade node
+          ansible.builtin.command: kubeadm upgrade node
+          changed_when: true
+          when: not (is_apply_host | bool)
 
-    - name: Wait for the local API server
-      ansible.builtin.command:
-        argv:
-          - kubectl
-          - --kubeconfig
-          - '{{ admin_kubeconfig }}'
-          - --server
-          - 'https://{{ node_ip }}:6443'
-          - get
-          - --raw
-          - /readyz
-      register: local_readyz
-      until: local_readyz.rc == 0
-      retries: 30
-      delay: 10
-      changed_when: false
-      when: rollout_info.control_plane
+        - name: Wait for the local API server
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - '{{ admin_kubeconfig }}'
+              - --server
+              - 'https://{{ node_ip }}:6443'
+              - get
+              - --raw
+              - /readyz
+          register: local_readyz
+          until: local_readyz.rc == 0
+          retries: 30
+          delay: 10
+          changed_when: false
+          when: rollout_info.control_plane
 
-    # ---------- kubelet ----------
-    - name: Install kubelet and kubectl {{ k8s_target_version }}
-      ansible.builtin.include_tasks: tasks/held_package.yml
-      vars:
-        held_package_specs: >-
-          {{ ['kubelet=' ~ k8s_package_versions.kubelet, 'kubectl=' ~ k8s_package_versions.kubectl]
-             + (['containerd.io=' ~ containerd_package_version] if containerd_package_version else []) }}
+        # ---------- kubelet ----------
+        - name: Install kubelet and kubectl {{ k8s_target_version }}
+          ansible.builtin.include_tasks: tasks/held_package.yml
+          vars:
+            held_package_specs: >-
+              {{ ['kubelet=' ~ k8s_package_versions.kubelet, 'kubectl=' ~ k8s_package_versions.kubectl]
+                 + (['containerd.io=' ~ containerd_package_version] if containerd_package_version else []) }}
 
-    - name: Restart kubelet
-      ansible.builtin.systemd_service:
-        name: kubelet
-        state: restarted
-        daemon_reload: true
+        - name: Restart kubelet
+          ansible.builtin.systemd_service:
+            name: kubelet
+            state: restarted
+            daemon_reload: true
 
-    # 재시작 직후 Node는 잠시 이전 상태(Ready)로 보이므로, 새 kubelet이 보고한 버전을 확인한 뒤 uncordon한다.
-    - name: Wait for the new kubelet version
-      ansible.builtin.command:
-        argv: "{{ kubectl_on_api + ['get', 'node', node_name, '-o', 'jsonpath={.status.nodeInfo.kubeletVersion}'] }}"
-      delegate_to: '{{ api_host }}'
-      register: reported_kubelet
-      until: reported_kubelet.stdout == 'v' ~ k8s_target_version
-      retries: 30
-      delay: 10
-      changed_when: false
+        # 재시작 직후 Node는 잠시 이전 상태(Ready)로 보이므로, 새 kubelet이 보고한 버전을 확인한 뒤 uncordon한다.
+        - name: Wait for the new kubelet version
+          ansible.builtin.command:
+            argv: "{{ kubectl_on_api + ['get', 'node', node_name, '-o', 'jsonpath={.status.nodeInfo.kubeletVersion}'] }}"
+          delegate_to: '{{ api_host }}'
+          register: reported_kubelet
+          until: reported_kubelet.stdout == 'v' ~ k8s_target_version
+          retries: 30
+          delay: 10
+          changed_when: false
+
+    - name: Update OS packages and reboot
+      ansible.builtin.include_tasks: tasks/os_apply.yml
+      when: include_os_updates | bool
 
     - name: Return the node to the cluster
       ansible.builtin.include_tasks: tasks/node_return.yml
