@@ -437,6 +437,16 @@ export const useRunner = () => {
       fitTerminal()
       terminal.focus()
 
+      const observer = new ResizeObserver(() => {
+        fitTerminal()
+      })
+
+      observer.observe(element)
+      setResizeObserver(observer)
+
+      window.addEventListener('resize', fitTerminal)
+      setFitTerminalFn(() => fitTerminal)
+
       if (!isRunnerAvailable) {
         terminal.writeln(
           '[SYS] Run is temporarily unavailable while we prepare a new code runner.'
@@ -451,15 +461,6 @@ export const useRunner = () => {
       // eslint-disable-next-line react-hooks/rules-of-hooks
       const { ws: newWs } = useWebsocket(terminal, code, language)
       setWs(newWs)
-
-      const observer = new ResizeObserver(() => {
-        fitTerminal()
-      })
-
-      observer.observe(element)
-      setResizeObserver(observer)
-
-      window.addEventListener('resize', fitTerminal)
 
       let timeLeft = runnerConnectionTimeLimit
       const timerId = setInterval(() => {
