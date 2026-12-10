@@ -56,3 +56,15 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/*
+  Sentry bug report widget (feedbackIntegration in instrumentation-client.ts).
+  It renders in a shadow DOM that Tailwind classes cannot reach, so it is
+  styled through the CSS variables it reads.
+*/
+#sentry-feedback {
+  --font-family: 'Pretendard Variable', sans-serif;
+  --accent-background: #3581fa;
+  --button-border-radius: 9999px;
+  --button-primary-border-radius: 9999px;
+}
