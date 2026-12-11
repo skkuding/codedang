@@ -344,10 +344,25 @@ export class CheckService {
       return check
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        const meta = error.meta as
+          | {
+              constraint?: string | { index?: string }
+              driverAdapterError?: {
+                cause?: {
+                  constraint?: { index?: string }
+                }
+              }
+            }
+          | undefined
+        const constraint =
+          meta?.driverAdapterError?.cause?.constraint?.index ??
+          (typeof meta?.constraint === 'object'
+            ? meta.constraint?.index
+            : meta?.constraint)
+
         if (
           error.code === 'P2003' &&
-          error.meta?.constraint ===
-            'check_request_assignment_assignment_id_fkey'
+          constraint === 'check_request_assignment_assignment_id_fkey'
         ) {
           throw new EntityNotExistException('Assignment')
         }
