@@ -134,6 +134,22 @@ describe('PrismaTestService lifecycle', () => {
     await shutdown
     expect(completed).to.equal(true)
   })
+
+  it('builds cursor pagination options with and without a transform', () => {
+    expect(service.getPaginator(null)).to.deep.equal({})
+    expect(service.getPaginator(5)).to.deep.equal({
+      skip: 1,
+      cursor: { id: 5 }
+    })
+    expect(
+      service.getPaginator(5, (id) => ({
+        userId: id
+      }))
+    ).to.deep.equal({
+      skip: 1,
+      cursor: { userId: 5 }
+    })
+  })
 })
 
 describe('PrismaTestService transaction inputs', () => {
@@ -162,6 +178,7 @@ describe('PrismaTestService transaction inputs', () => {
       return client.value
     }
     try {
+      expect((transaction as unknown as { value: number }).value).to.equal(42)
       expect(
         await batch.$transaction([callback, Promise.resolve(7)])
       ).to.deep.equal([42, 7])
