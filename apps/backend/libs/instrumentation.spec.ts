@@ -16,7 +16,7 @@ describe('instrumentation', () => {
     delete require.cache[modulePath]
     const before = process.listenerCount('SIGTERM')
 
-    await import('./instrumentation')
+    await import('./instrumentation.js')
 
     const after = process.listenerCount('SIGTERM')
     delete require.cache[modulePath]
