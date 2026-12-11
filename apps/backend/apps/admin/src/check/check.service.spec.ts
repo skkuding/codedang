@@ -154,28 +154,50 @@ describe('CheckService assignment targets', () => {
     ).to.be.rejectedWith(EntityNotExistException)
   })
 
-  it('does not publish a request when a target assignment does not exist', async () => {
-    const { service, prisma, publish } = createService()
-    stub(service, 'validateRequest').resolves()
-    prisma.checkRequest.create.rejects(
-      new Prisma.PrismaClientKnownRequestError('Foreign key violation', {
-        code: 'P2003',
-        clientVersion: Prisma.prismaVersion.client,
-        meta: {
-          constraint: 'check_request_assignment_assignment_id_fkey'
+  for (const [label, meta] of [
+    [
+      'driver adapter error metadata',
+      {
+        modelName: 'CheckRequest',
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: {
+            kind: 'ForeignKeyConstraintViolation',
+            constraint: {
+              index: 'check_request_assignment_assignment_id_fkey'
+            }
+          }
         }
-      })
-    )
-    await expect(
-      service.checkProblem({
-        userId: 1,
-        checkInput,
-        problemId: 1,
-        idOptions: { assignmentIds: [10, 11] }
-      })
-    ).to.be.rejectedWith(EntityNotExistException)
-    expect(publish.publishCheckRequestMessage.called).to.equal(false)
-  })
+      }
+    ],
+    [
+      'direct constraint metadata',
+      {
+        constraint: 'check_request_assignment_assignment_id_fkey'
+      }
+    ]
+  ] as const) {
+    it(`does not publish a request when a target assignment does not exist (${label})`, async () => {
+      const { service, prisma, publish } = createService()
+      stub(service, 'validateRequest').resolves()
+      prisma.checkRequest.create.rejects(
+        new Prisma.PrismaClientKnownRequestError('Foreign key violation', {
+          code: 'P2003',
+          clientVersion: Prisma.prismaVersion.client,
+          meta
+        })
+      )
+      await expect(
+        service.checkProblem({
+          userId: 1,
+          checkInput,
+          problemId: 1,
+          idOptions: { assignmentIds: [10, 11] }
+        })
+      ).to.be.rejectedWith(EntityNotExistException)
+      expect(publish.publishCheckRequestMessage.called).to.equal(false)
+    })
+  }
 
   it('links no assignments for contest requests', async () => {
     const { service, prisma, savedAssignmentIds } = createService()
