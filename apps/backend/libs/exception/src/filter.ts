@@ -62,19 +62,27 @@ export class ClientExceptionFilter extends BaseExceptionFilter {
 const convertPrismaError2HTTPException = (
   exception: PrismaClientKnownRequestError
 ) => {
-  const meta = exception.meta as {
-    cause?: string
-    modelName?: string
-  }
+  const meta = exception.meta as
+    | {
+        cause?: string
+        operation?: string
+        modelName?: string
+        driverAdapterError?: {
+          cause?: {
+            kind?: string
+          }
+        }
+      }
+    | undefined
 
-  /*
-    TODO: 특정 상황에서 `meta`가 undefined로 반환되는 문제가 있는 것으로 보임.
-    해당 문제 해결되면 exception.message가 아닌 `meta`를 활용한 통일된 에러 메세지를 전달하도록 수정
-    참고: https://github.com/prisma/prisma/issues/24449
-  */
-  const extraDescription = meta?.modelName
-    ? ` : on model "${meta.modelName}", during "${meta.cause}"`
-    : ''
+  const cause =
+    meta?.cause ?? meta?.operation ?? meta?.driverAdapterError?.cause?.kind
+  let extraDescription = ''
+  if (meta?.modelName) {
+    extraDescription = cause
+      ? ` : on model "${meta.modelName}", during "${cause}"`
+      : ` : on model "${meta.modelName}"`
+  }
 
   switch (exception.code) {
     case 'P2002': // Unique Constraint violation
