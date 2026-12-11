@@ -65,7 +65,10 @@ export class GetCourseQnAsFilterDto {
 
   @IsOptional()
   @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === '1')
+  // toClassOnly: the global ValidationPipe (no transform) runs classToPlain, which would re-apply this to the boolean
+  @Transform(({ value }) => value === 'true' || value === '1', {
+    toClassOnly: true
+  })
   isAnswered?: boolean
 
   @IsOptional()
