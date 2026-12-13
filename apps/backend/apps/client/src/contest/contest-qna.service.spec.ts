@@ -257,6 +257,32 @@ describe('ContestService - QnA', () => {
       expect(ordersOf(qnas)).to.deep.equal([1])
     })
 
+    it("should not return other participants' QnAs to a participant during the contest even with a category filter", async () => {
+      await createQnA({ contestId: ongoingContestId, order: 1 })
+      // 필터 조건은 만족하지만 다른 참가자의 글
+      await createQnA({
+        contestId: ongoingContestId,
+        order: 2,
+        createdById: participantId
+      })
+      // 본인 글이지만 필터 조건을 만족하지 않는 글
+      await createQnA({ contestId: ongoingContestId, order: 3, problemId })
+
+      const qnas = await service.getContestQnAs(writerId, ongoingContestId, {
+        categories: [QnACategory.General]
+      })
+
+      expect(
+        qnas.map(({ order, createdById, category }) => ({
+          order,
+          createdById,
+          category
+        }))
+      ).to.deep.equal([
+        { order: 1, createdById: writerId, category: QnACategory.General }
+      ])
+    })
+
     it('should return all QnAs to contest staff and SuperAdmin during the contest', async () => {
       await setUpQnAs(ongoingContestId)
 
@@ -318,7 +344,12 @@ describe('ContestService - QnA', () => {
         { order: 2, isRead: true },
         { order: 1, isRead: false }
       ])
-      expect(anonymousQnAs.every(({ isRead }) => isRead)).to.be.true
+      expect(
+        anonymousQnAs.map(({ order, isRead }) => ({ order, isRead }))
+      ).to.deep.equal([
+        { order: 2, isRead: true },
+        { order: 1, isRead: true }
+      ])
       expect(outsiderQnAs[0]).to.not.have.property('readBy')
     })
 
@@ -639,6 +670,8 @@ describe('ContestService - QnA', () => {
       )
 
       expect(deleted.id).to.equal(id)
+      expect(await transaction.contestQnAComment.findUnique({ where: { id } }))
+        .to.be.null
     })
 
     it('should recalculate isResolved from the remaining last comment', async () => {
