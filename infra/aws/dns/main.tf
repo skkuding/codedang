@@ -37,16 +37,20 @@ import {
   id = "Z02931601ELG5RAXUQ69W"
 }
 
+data "terraform_remote_state" "storage" {
+  backend = "s3"
+  config = {
+    bucket = "codedang-tf-state"
+    key    = "terraform/db.tfstate"
+    region = "ap-northeast-2"
+  }
+}
+
+module "cluster_nodes" {
+  source = "../modules/cluster-nodes"
+}
+
 locals {
-  stage_cluster_ip = [
-    "115.145.160.238",
-    "115.145.160.239",
-    "115.145.160.240"
-  ]
-  prod_cluster_ip = [
-    "115.145.172.194",
-    "115.145.172.195",
-    "115.145.172.196",
-    "115.145.172.198",
-  ]
+  stage_cluster_ip = module.cluster_nodes.stage_node_ips
+  prod_cluster_ip  = module.cluster_nodes.production_node_ips
 }

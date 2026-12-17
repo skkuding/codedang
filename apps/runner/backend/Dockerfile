@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine AS build
+FROM golang:1.27.3-alpine AS build
 
 WORKDIR /code
 COPY go.mod go.sum /code/
@@ -8,6 +8,11 @@ COPY *.go /code/
 RUN go build -o /code/server
 
 FROM ubuntu:24.04 AS runtime
+
+# golang-go below is the toolchain for user submissions, not a TLS client.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN apt update && apt install -y \
     wget \

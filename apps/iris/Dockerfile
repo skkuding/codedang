@@ -1,7 +1,7 @@
 ### BUILDER ###
 ARG app_env=production
 
-FROM golang:1.25 AS builder
+FROM golang:1.27.3 AS builder
 
 COPY . /build
 WORKDIR /build
@@ -13,6 +13,10 @@ FROM ubuntu:24.04
 ARG app_env
 
 ENV APP_ENV=${app_env}
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies
 RUN apt update && apt install -y \
@@ -26,7 +30,8 @@ RUN apt update && apt install -y \
 # Install sandbox
 RUN mkdir -p /app/sandbox/policy /app/sandbox/results \
   && mkdir -p /app/sandbox/logs/run /app/sandbox/logs/compile
-RUN chmod -R 770 /app/sandbox
+RUN chmod -R 770 /app/sandbox \
+  && chmod 711 /app/sandbox /app/sandbox/results
 
 RUN architecture=$(dpkg --print-architecture) && if [ "$architecture" = "arm64" ]; then \
   curl -L "https://github.com/skkuding/Judger/releases/download/v1.0.0-alpha.4/libjudger-arm64.so" -o "/app/sandbox/libjudger.so"; \

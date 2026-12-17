@@ -1,7 +1,7 @@
 ### BUILDER ###
 ARG app_env=production
 
-FROM golang:1.24 AS builder
+FROM golang:1.27.3 AS builder
 
 COPY . /build
 WORKDIR /build
@@ -13,6 +13,10 @@ FROM ubuntu:24.04
 ARG app_env
 
 ENV APP_ENV=${app_env}
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies
 # JDK21이 필요합니다.
