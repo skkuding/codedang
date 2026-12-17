@@ -61,11 +61,14 @@ export function SubmissionDetail({
     return contestSubmissionRes.json<ContestSubmission>()
   }
 
-  const submissionDetailQuery = contestSubmissionQueries.detail({
-    contestId,
-    submissionId,
-    problemId
-  }).queryKey
+  const submissionDetailQuery = [
+    ...contestSubmissionQueries.detail({
+      contestId,
+      submissionId,
+      problemId
+    }).queryKey,
+    'with-forbidden'
+  ]
 
   const { data: submissionDetailData } = useSuspenseQuery({
     queryKey: submissionDetailQuery,
@@ -87,7 +90,6 @@ export function SubmissionDetail({
   )
   useEffect(() => {
     if (mounted.current) {
-      console.log('Detail Refetched')
       queryClient.refetchQueries({
         queryKey: ['submission', 'contest', contestId]
       })
