@@ -16,6 +16,9 @@ export const register = async () => {
       // before the request reaches Next.js, so middleware does not run.
       integrations: [serveTunnelIntegration()]
     })
+
+    const { startRuntimeMetrics } = await import('./instrumentation-node')
+    startRuntimeMetrics()
   }
 
   // Not initialized for the edge runtime (middleware). Sentry would clear a
