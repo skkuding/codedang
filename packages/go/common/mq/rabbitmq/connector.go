@@ -47,6 +47,14 @@ func NewConnector(
 }
 
 func (c *Connector) Connect(ctx context.Context) {
+	c.connect(ctx, func(message amqp.Delivery, ctx context.Context) {
+		go c.handle(message, ctx)
+	})
+}
+
+// Inject message dispatch to test the connection lifecycle
+// independently of asynchronous message handling.
+func (c *Connector) connect(ctx context.Context, dispatch func(amqp.Delivery, context.Context)) {
 	defer func() {
 		c.consumer.CleanUp()
 		c.producer.CleanUp()
@@ -68,7 +76,7 @@ func (c *Connector) Connect(ctx context.Context) {
 	}
 
 	for message := range messageCh {
-		go c.handle(message, ctx)
+		dispatch(message, ctx)
 	}
 
 	c.logger.Log(commonlogger.DEBUG, "connector done")

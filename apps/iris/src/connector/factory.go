@@ -23,9 +23,19 @@ const (
 )
 
 func Factory(c Module, p Providers) Connector {
+	return factory(c, p, func(route router.Router, log logger.Logger) Connector {
+		return mq.NewConnector(route, log)
+	})
+}
+
+func factory(
+	c Module,
+	p Providers,
+	newMQConnector func(router.Router, logger.Logger) Connector,
+) Connector {
 	switch c {
 	case RABBIT_MQ:
-		return mq.NewConnector(p.Router, p.Logger)
+		return newMQConnector(p.Router, p.Logger)
 	case HTTP:
 		p.Logger.Panic("HTTP connector need to be implemented")
 	case FILE:

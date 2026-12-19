@@ -21,7 +21,23 @@ type Client interface {
 	QueueBind(queueName string, bindingKey string, exchangeName string) error
 }
 
+// Inject configuration dependencies to test TLS setup and error handling
+// without relying on filesystem certificate files.
+type amqpConfigDeps struct {
+	readFile    func(string) ([]byte, error)
+	newCertPool func() *x509.CertPool
+	appendCerts func(*x509.CertPool, []byte) bool
+}
+
 func newAMQPConfig(connectionName string, tlsConfig TLSConfig) (amqp.Config, error) {
+	return newAMQPConfigWithDeps(connectionName, tlsConfig, amqpConfigDeps{
+		readFile:    os.ReadFile,
+		newCertPool: x509.NewCertPool,
+		appendCerts: (*x509.CertPool).AppendCertsFromPEM,
+	})
+}
+
+func newAMQPConfigWithDeps(connectionName string, tlsConfig TLSConfig, deps amqpConfigDeps) (amqp.Config, error) {
 	config := amqp.Config{
 		Properties: amqp.NewConnectionProperties(),
 	}
@@ -31,13 +47,13 @@ func newAMQPConfig(connectionName string, tlsConfig TLSConfig) (amqp.Config, err
 		return config, nil
 	}
 
-	caPEM, err := os.ReadFile(tlsConfig.CAPath)
+	caPEM, err := deps.readFile(tlsConfig.CAPath)
 	if err != nil {
 		return amqp.Config{}, fmt.Errorf("read RabbitMQ CA certificate: %w", err)
 	}
 
-	rootCAs := x509.NewCertPool()
-	if !rootCAs.AppendCertsFromPEM(caPEM) {
+	rootCAs := deps.newCertPool()
+	if !deps.appendCerts(rootCAs, caPEM) {
 		return amqp.Config{}, fmt.Errorf("parse RabbitMQ CA certificate")
 	}
 
