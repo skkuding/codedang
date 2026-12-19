@@ -85,13 +85,15 @@ resource "sentry_uptime_monitor" "service" {
     team_id = sentry_team.codedang.internal_id
   }
 
-  environment      = each.value.environment
-  url              = each.value.url
-  method           = lookup(each.value, "method", "GET")
-  body             = lookup(each.value, "body", null)
-  headers          = lookup(each.value, "headers", null)
-  interval_seconds = 60
-  timeout_ms       = 10000
+  environment        = each.value.environment
+  url                = each.value.url
+  method             = lookup(each.value, "method", "GET")
+  body               = lookup(each.value, "body", null)
+  headers            = lookup(each.value, "headers", null)
+  interval_seconds   = 60
+  timeout_ms         = 10000
+  downtime_threshold = 3
+  recovery_threshold = 1
 
   assertion_json = provider::sentry::assertion(
     provider::sentry::op_and(
