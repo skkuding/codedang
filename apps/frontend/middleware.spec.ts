@@ -10,7 +10,7 @@ const sessionCookieName = process.env.NEXTAUTH_URL?.startsWith('https://')
   ? '__Secure-next-auth.session-token'
   : 'next-auth.session-token'
 const blueprintTarget =
-  '/admin/blueprint/51/exercise/191?cursor=190&take=2&page=2'
+  '/admin/course/blueprint/51/exercise/191?cursor=190&take=2&page=2'
 
 const request = (path: string, sessionToken?: string) =>
   new NextRequest(new URL(path, 'https://test.com'), {
@@ -37,9 +37,12 @@ describe('Blueprint login boundary', () => {
   })
 
   it.each([
-    '/admin/blueprint',
-    '/admin/blueprint/51',
-    '/admin/blueprint/51/assignment',
+    '/admin/course/blueprint',
+    '/admin/course/blueprint/51',
+    '/admin/course/blueprint/51/assignment',
+    '/admin/course/blueprint/51/assignment/create?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/exercise/191/edit?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/notice?cursor=190&take=2&page=2',
     blueprintTarget
   ])(
     'redirects anonymous visitors and preserves the full Blueprint target: %s',
@@ -65,12 +68,20 @@ describe('Blueprint login boundary', () => {
     })
 
     expect(
-      await middleware(request('/admin/blueprint/51/assignment/91?take=10'))
+      await middleware(
+        request('/admin/course/blueprint/51/assignment/91?take=10')
+      )
     ).toBeUndefined()
     expect(NextResponse.redirect).not.toHaveBeenCalled()
   })
 
-  it.each(['/admin/course/51', '/admin', '/admin/blueprintish/51'])(
+  it.each([
+    '/admin/course/51',
+    '/admin',
+    '/admin/blueprint/51',
+    '/admin/blueprintish/51',
+    '/admin/course/blueprintish/51'
+  ])(
     'keeps the existing anonymous handling outside Blueprint unchanged: %s',
     async (path) => {
       expect(await middleware(request(path))).toBeUndefined()
@@ -133,9 +144,12 @@ describe('refresh token reissue in middleware', () => {
   )
 
   describe.each([
-    '/admin/blueprint/51/assignment?cursor=190&take=2&page=2',
-    '/admin/blueprint/51/assignment/191?cursor=190&take=2&page=2',
-    '/admin/blueprint/51/exercise?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/assignment?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/assignment/191?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/exercise?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/assignment/create?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/exercise/191/edit?cursor=190&take=2&page=2',
+    '/admin/course/blueprint/51/notice?cursor=190&take=2&page=2',
     blueprintTarget
   ])('expired Blueprint session at %s', (path) => {
     it.each(['HTTP', 'network'] as const)(
@@ -222,7 +236,9 @@ describe('refresh token reissue in middleware', () => {
     ['/admin/course/51', 'network'],
     ['/admin/problem', 'HTTP'],
     ['/admin/problem', 'network'],
-    ['/admin/blueprintish/51', 'HTTP']
+    ['/admin/blueprint/51', 'HTTP'],
+    ['/admin/blueprintish/51', 'HTTP'],
+    ['/admin/course/blueprintish/51', 'HTTP']
   ] as const)(
     'clears an expired session and continues the existing non-Blueprint flow: %s (%s failure)',
     async (path, failure) => {
