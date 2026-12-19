@@ -18,14 +18,12 @@ export const register = async () => {
     })
   }
 
-  // Not initialized for the edge runtime (middleware). Sentry would clear a
-  // timer after every middleware run, and the Next.js 15 edge sandbox copies
-  // its ever-growing timer list on each clear (vercel/next.js#95094), slowing
-  // down every request.
-  // TODO: Initialize Sentry for the edge runtime again after upgrading to
-  // Next.js 16.3.0 or later, which fixes the timer list (vercel/next.js#96161).
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    const { init } = await import('@sentry/nextjs')
+    init(options)
+  }
 }
 
 // Reports errors thrown while rendering on the server (Server Components,
-// route handlers).
+// route handlers, middleware).
 export const onRequestError = captureRequestError
