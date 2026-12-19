@@ -16,6 +16,7 @@ import { AmqplibInstrumentation } from '@opentelemetry/instrumentation-amqplib'
 import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { PinoInstrumentation } from '@opentelemetry/instrumentation-pino'
+import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node'
 import { containerDetector } from '@opentelemetry/resource-detector-container'
 import {
   envDetector,
@@ -71,7 +72,9 @@ class Instrumentation {
       new ExpressInstrumentation(),
       new PrismaInstrumentation(),
       new PinoInstrumentation(),
-      new AmqplibInstrumentation()
+      new AmqplibInstrumentation(),
+      // 힙·GC·이벤트 루프 지연 (v8js.*, nodejs.eventloop.*)
+      new RuntimeNodeInstrumentation()
     ]
 
     // nestjs-otel apiMetrics도 HttpInstrumentation과 같은 이름으로 기록하므로 한쪽만 남긴다
