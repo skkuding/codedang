@@ -6,7 +6,12 @@ import { APP_FILTER, APP_GUARD, HttpAdapterHost } from '@nestjs/core'
 import type { Server } from 'http'
 import { OpenTelemetryModule } from 'nestjs-otel'
 import { LoggerModule } from 'nestjs-pino'
-import { JwtAuthGuard, JwtAuthModule } from '@libs/auth'
+import {
+  GroupMemberGuard,
+  JwtAuthGuard,
+  JwtAuthModule,
+  RolesModule
+} from '@libs/auth'
 import { CacheConfigService } from '@libs/cache'
 import { ClientExceptionFilter } from '@libs/exception'
 import {
@@ -41,6 +46,7 @@ import { WorkbookModule } from './workbook/workbook.module'
       useClass: CacheConfigService
     }),
     JwtAuthModule,
+    RolesModule,
     MailerModule.forRootAsync({
       useClass: MailerConfigService
     }),
@@ -67,6 +73,9 @@ import { WorkbookModule } from './workbook/workbook.module'
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // APP_GUARD는 등록한 Module과 무관하게 앱 전역에 적용되므로 이곳에서 한 번만 등록합니다.
+    // request.user가 필요하므로 JwtAuthGuard 다음에 실행되어야 합니다.
+    { provide: APP_GUARD, useClass: GroupMemberGuard },
     { provide: APP_FILTER, useClass: ClientExceptionFilter }
   ]
 })
