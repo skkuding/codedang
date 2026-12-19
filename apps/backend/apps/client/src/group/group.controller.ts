@@ -18,6 +18,7 @@ import { GroupType } from '@prisma/client'
 import {
   AuthenticatedRequest,
   AuthNotNeededIfPublic,
+  GroupIdFromPath,
   GroupMemberGuard,
   UserNullWhenAuthFailedIfPublic
 } from '@libs/auth'
@@ -69,7 +70,7 @@ export class GroupController {
   }
 
   @Get(':groupId/members')
-  @UseGuards(GroupMemberGuard)
+  @GroupIdFromPath()
   async getGroupMembers(@Param('groupId', GroupIDPipe) groupId: number) {
     return await this.groupService.getGroupMembers(groupId)
   }
@@ -122,7 +123,7 @@ export class CourseController {
   }
 
   @Delete(':groupId/leave')
-  @UseGuards(GroupMemberGuard)
+  @GroupIdFromPath()
   async leaveCourse(
     @Req() req: AuthenticatedRequest,
     @Param('groupId', GroupIDPipe) groupId: number
