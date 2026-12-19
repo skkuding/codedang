@@ -3,6 +3,7 @@ import { cn, dateFormatter } from '@/libs/utils'
 import BulletIcon from '@/public/icons/bullet.svg'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
 import { CircleAlert, Loader2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { IoIosCheckmarkCircle } from 'react-icons/io'
 import type {
   GeneratedTestcase,
@@ -20,6 +21,7 @@ interface GenerationRunCardProps {
   status: GenerationStatus
   generatedTestcase: GeneratedTestcase | null
   errorMessage: string | null
+  extraActions?: ReactNode
 }
 
 export function GenerationRunCard({
@@ -30,28 +32,32 @@ export function GenerationRunCard({
   onGenerate,
   status,
   generatedTestcase,
-  errorMessage
+  errorMessage,
+  extraActions
 }: GenerationRunCardProps) {
   return (
     <SectionCard
       title={`${target} 생성 실행`}
       description={`업로드 된 ${sourceName} 파일 토대로 ${target} 테스트케이스 생성을 실행합니다`}
       actions={
-        <Button
-          type="button"
-          size="middle"
-          className="text-sub3_sb_16 bg-primary-strong hover:bg-primary-heavy rounded-[10px]"
-          disabled={disabled}
-          onClick={onGenerate}
-        >
-          <TrashcanIcon
-            className={cn(
-              'size-5',
-              disabled ? 'text-color-cool-neutral-60' : 'text-white'
-            )}
-          />
-          <span className="translate-y-px">{buttonText}</span>
-        </Button>
+        <>
+          {extraActions}
+          <Button
+            type="button"
+            size="middle"
+            className="text-sub3_sb_16 bg-primary-strong hover:bg-primary-heavy rounded-[10px]"
+            disabled={disabled}
+            onClick={onGenerate}
+          >
+            <TrashcanIcon
+              className={cn(
+                'size-5',
+                disabled ? 'text-color-cool-neutral-60' : 'text-white'
+              )}
+            />
+            <span className="translate-y-px">{buttonText}</span>
+          </Button>
+        </>
       }
     >
       {(status === 'Pending' || status === 'Running') && (
