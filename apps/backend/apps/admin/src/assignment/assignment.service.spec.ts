@@ -252,7 +252,8 @@ const db = {
     create: stub().resolves(AssignmentProblem),
     findMany: stub().resolves([AssignmentProblem]),
     findFirstOrThrow: stub().resolves(AssignmentProblem),
-    findUnique: stub().resolves(AssignmentProblem)
+    findUnique: stub().resolves(AssignmentProblem),
+    count: stub().resolves(1)
   },
   assignmentRecord: {
     findMany: stub().resolves([AssignmentRecord]),
@@ -459,11 +460,12 @@ describe('AssignmentService', () => {
     })
   })
 
-  describe('getAssignmentScoreSummary', () => {
+  describe('getAssignmentScoreSummariesByUserIds', () => {
     it('should return score summary', async () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 30,
           finalScore: 25,
@@ -479,8 +481,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -507,6 +509,7 @@ describe('AssignmentService', () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 40,
           finalScore: null,
@@ -522,8 +525,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -550,6 +553,7 @@ describe('AssignmentService', () => {
       db.assignmentProblem.findMany.resolves([assignmentProblem])
       db.assignmentProblemRecord.findMany.resolves([
         {
+          userId,
           problemId,
           score: 0,
           finalScore: null,
@@ -565,8 +569,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -601,8 +605,8 @@ describe('AssignmentService', () => {
       ])
       db.submission.findMany.resolves([])
 
-      const summary = await service.getAssignmentScoreSummary(
-        userId,
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
         assignmentId
       )
 
@@ -623,6 +627,206 @@ describe('AssignmentService', () => {
           }
         ]
       })
+    })
+
+    it('should return score summaries for multiple users', async () => {
+      const anotherUserId = userId + 1
+
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+
+      db.assignmentProblemRecord.findMany.resolves([
+        {
+          userId,
+          problemId,
+          score: 30,
+          finalScore: 25,
+          isSubmitted: true
+        },
+        {
+          userId: anotherUserId,
+          problemId,
+          score: 40,
+          finalScore: 35,
+          isSubmitted: true
+        }
+      ])
+
+      db.submission.findMany.resolves([])
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [userId, anotherUserId],
+        assignmentId
+      )
+
+      expect(summaries).to.deep.equal([
+        {
+          submittedProblemCount: 1,
+          totalProblemCount: 1,
+          userAssignmentScore: new Prisma.Decimal(30),
+          assignmentPerfectScore: 50,
+          userAssignmentFinalScore: new Prisma.Decimal(25),
+          scoreSummaryByProblem: [
+            {
+              problemId,
+              score: 30,
+              maxScore: 50,
+              finalScore: 25,
+              acceptedTestcaseCount: 0,
+              totalTestcaseCount: 0
+            }
+          ]
+        },
+        {
+          submittedProblemCount: 1,
+          totalProblemCount: 1,
+          userAssignmentScore: new Prisma.Decimal(40),
+          assignmentPerfectScore: 50,
+          userAssignmentFinalScore: new Prisma.Decimal(35),
+          scoreSummaryByProblem: [
+            {
+              problemId,
+              score: 40,
+              maxScore: 50,
+              finalScore: 35,
+              acceptedTestcaseCount: 0,
+              totalTestcaseCount: 0
+            }
+          ]
+        }
+      ])
+    })
+
+    it('should return empty array without querying when userIds is empty', async () => {
+      db.assignmentProblem.findMany.resetHistory()
+      db.assignmentProblemRecord.findMany.resetHistory()
+      db.submission.findMany.resetHistory()
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [],
+        assignmentId
+      )
+
+      expect(summaries).to.deep.equal([])
+      expect(db.assignmentProblem.findMany.called).to.be.false
+      expect(db.assignmentProblemRecord.findMany.called).to.be.false
+      expect(db.submission.findMany.called).to.be.false
+    })
+
+    it('should count testcases from the latest submission of each problem per user', async () => {
+      const anotherUserId = userId + 1
+
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([])
+      db.submission.findMany.resolves([
+        {
+          userId,
+          problemId,
+          submissionResult: [
+            { result: ResultStatus.Accepted },
+            { result: ResultStatus.Accepted },
+            { result: ResultStatus.WrongAnswer }
+          ]
+        },
+        {
+          userId,
+          problemId,
+          submissionResult: [{ result: ResultStatus.Accepted }]
+        },
+        {
+          userId: anotherUserId,
+          problemId,
+          submissionResult: [
+            { result: ResultStatus.WrongAnswer },
+            { result: ResultStatus.WrongAnswer }
+          ]
+        }
+      ])
+
+      const summaries = await service.getAssignmentScoreSummariesByUserIds(
+        [userId, anotherUserId],
+        assignmentId
+      )
+
+      expect(summaries[0].scoreSummaryByProblem[0]).to.include({
+        problemId,
+        acceptedTestcaseCount: 2,
+        totalTestcaseCount: 3
+      })
+      expect(summaries[1].scoreSummaryByProblem[0]).to.include({
+        problemId,
+        acceptedTestcaseCount: 0,
+        totalTestcaseCount: 2
+      })
+    })
+
+    it('should ignore records and submissions without userId', async () => {
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([
+        {
+          userId: null,
+          problemId,
+          score: 30,
+          finalScore: 25,
+          isSubmitted: true
+        }
+      ])
+      db.submission.findMany.resolves([
+        {
+          userId: null,
+          problemId,
+          submissionResult: [{ result: ResultStatus.Accepted }]
+        }
+      ])
+
+      const [summary] = await service.getAssignmentScoreSummariesByUserIds(
+        [userId],
+        assignmentId
+      )
+
+      expect(summary.submittedProblemCount).to.equal(0)
+      expect(summary.userAssignmentScore).to.deep.equal(new Prisma.Decimal(0))
+      expect(summary.scoreSummaryByProblem[0]).to.include({
+        acceptedTestcaseCount: 0,
+        totalTestcaseCount: 0
+      })
+    })
+  })
+
+  describe('getAssignmentSubmissionSummaryByUserId', () => {
+    it('should return submissions with the user score summary', async () => {
+      db.submission.findMany.resolves([
+        {
+          assignmentId,
+          problemId,
+          result: ResultStatus.Accepted,
+          language: 'Cpp',
+          createTime: new Date(),
+          codeSize: 10,
+          userIp: '127.0.0.1',
+          id: 1,
+          problem: { title: 'title', assignmentProblem: [{ order: 2 }] },
+          user: { username: 'user', studentId: '2020000000' }
+        }
+      ])
+      db.assignmentProblem.findMany.resolves([assignmentProblem])
+      db.assignmentProblemRecord.findMany.resolves([
+        { userId, problemId, score: 30, finalScore: 25, isSubmitted: true }
+      ])
+
+      const result = await service.getAssignmentSubmissionSummaryByUserId({
+        take: 10,
+        assignmentId,
+        userId,
+        problemId: null,
+        cursor: null
+      })
+
+      expect(result.submissions).to.have.length(1)
+      expect(result.submissions[0]).to.include({ problemId, order: 2 })
+      expect(result.scoreSummary.userAssignmentScore).to.deep.equal(
+        new Prisma.Decimal(30)
+      )
+      expect(result.scoreSummary.assignmentPerfectScore).to.equal(50)
     })
   })
 
@@ -695,6 +899,87 @@ describe('AssignmentService', () => {
           ]
         }
       ])
+    })
+  })
+
+  describe('getAssignmentsByProblemId', () => {
+    const finishedAssignment = {
+      ...assignment,
+      id: 2,
+      startTime: faker.date.past({ years: 2 }),
+      endTime: faker.date.past({ years: 1 })
+    }
+
+    beforeEach(() => {
+      db.assignmentProblem.count.resolves(2)
+      db.problem.findFirstOrThrow.resolves({
+        ...problem,
+        createdById: userId,
+        sharedGroups: []
+      })
+      db.assignmentProblem.findMany.resetHistory()
+      // 1st call: assignments containing the problem, 2nd call: all scores of those assignments
+      db.assignmentProblem.findMany
+        .onFirstCall()
+        .resolves([
+          { assignment: { ...assignment, group: {} }, score: 30 },
+          { assignment: { ...finishedAssignment, group: {} }, score: 10 }
+        ])
+        .onSecondCall()
+        .resolves([
+          { assignmentId: 1, score: 30 },
+          { assignmentId: 1, score: 30 },
+          { assignmentId: 1, score: 40 },
+          { assignmentId: 2, score: 10 },
+          { assignmentId: 2, score: 40 }
+        ])
+    })
+
+    afterEach(() => {
+      db.assignmentProblem.findMany.reset()
+      db.assignmentProblem.findMany.resolves([AssignmentProblem])
+    })
+
+    it('should return problemScore and totalScore of each assignment grouped by status', async () => {
+      const res = await service.getAssignmentsByProblemId(problemId, userId)
+
+      expect(res.upcoming).to.have.length(0)
+      expect(res.ongoing).to.have.length(1)
+      expect(res.ongoing[0]).to.include({
+        id: 1,
+        problemScore: 30,
+        totalScore: 100
+      })
+      expect(res.finished).to.have.length(1)
+      expect(res.finished[0]).to.include({
+        id: 2,
+        problemScore: 10,
+        totalScore: 50
+      })
+    })
+
+    it('should fetch total scores of all assignments with a single query', async () => {
+      await service.getAssignmentsByProblemId(problemId, userId)
+
+      // one for the assignment list and one for the total scores, regardless of assignment count
+      expect(db.assignmentProblem.findMany.callCount).to.equal(2)
+      expect(
+        db.assignmentProblem.findMany.secondCall.args[0].where
+      ).to.deep.equal({ assignmentId: { in: [1, 2] } })
+    })
+
+    it('should fall back to 0 totalScore when no score rows remain for an assignment', async () => {
+      // 두 조회 사이에 assignment의 마지막 문제가 삭제되어 총점 조회 결과에 해당 assignment가 없는 경우
+      db.assignmentProblem.findMany.reset()
+      db.assignmentProblem.findMany
+        .onFirstCall()
+        .resolves([{ assignment: { ...assignment, group: {} }, score: 30 }])
+        .onSecondCall()
+        .resolves([])
+
+      const res = await service.getAssignmentsByProblemId(problemId, userId)
+
+      expect(res.ongoing[0]).to.include({ id: 1, totalScore: 0 })
     })
   })
 
