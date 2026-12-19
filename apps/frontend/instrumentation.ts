@@ -22,6 +22,8 @@ export const register = async () => {
   // timer after every middleware run, and the Next.js 15 edge sandbox copies
   // its ever-growing timer list on each clear (vercel/next.js#95094), slowing
   // down every request.
+  // TODO: Initialize Sentry for the edge runtime again after upgrading to
+  // Next.js 16.3.0 or later, which fixes the timer list (vercel/next.js#96161).
 }
 
 // Reports errors thrown while rendering on the server (Server Components,
