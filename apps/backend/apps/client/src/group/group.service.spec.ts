@@ -67,6 +67,33 @@ describe('GroupService', () => {
     sandbox.restore()
   })
 
+  const createGroupWithMembers = async function (
+    members: Prisma.UserGroupCreateManyGroupInput[],
+    config: Prisma.InputJsonValue = {}
+  ) {
+    const group = await transaction.group.create({
+      data: {
+        groupName: 'test',
+        groupType: GroupType.Course,
+        config,
+        userGroup: { createMany: { data: members } }
+      }
+    })
+    return group.id
+  }
+
+  // user01, user02: leaders / user03, user04: members
+  const createGroupWithLeadersAndMembers = (config?: Prisma.InputJsonValue) =>
+    createGroupWithMembers(
+      [
+        { userId: 7, isGroupLeader: true },
+        { userId: 8, isGroupLeader: true },
+        { userId: 9, isGroupLeader: false },
+        { userId: 10, isGroupLeader: false }
+      ],
+      config
+    )
+
   it('should be defined', () => {
     expect(service).to.be.ok
   })
@@ -121,9 +148,9 @@ describe('GroupService', () => {
       const user01Id = 7
       const groupId = 99999
 
-      await expect(service.getCourse(groupId, user01Id)).to.be.rejectedWith(
-        Prisma.PrismaClientKnownRequestError
-      )
+      await expect(service.getCourse(groupId, user01Id))
+        .to.be.rejectedWith(Prisma.PrismaClientKnownRequestError)
+        .and.eventually.have.property('code', 'P2025')
     })
   })
 
@@ -174,31 +201,66 @@ describe('GroupService', () => {
       const cursor = null
       const res = await service.getGroups(cursor, take)
 
-      expect(res).to.deep.equal({
-        data: [
-          {
-            id: 2,
-            groupName: '정보보호개론',
-            description: null,
-            memberNum: 11
-          },
-          {
-            id: 3,
-            groupName: '자료구조',
-            description:
-              '배열, 링크드리스트, 스택, 큐, 트리, 그래프 등 기본적인 자료구조와 알고리즘을 학습합니다.',
-            memberNum: 1
-          },
-          {
-            id: 4,
-            groupName: '알고리즘',
-            description:
-              '정렬, 탐색, 동적계획법, 그리디 알고리즘 등 다양한 알고리즘 설계 기법을 학습합니다.',
-            memberNum: 2
-          }
-        ],
-        total: 3
-      })
+      expect(res.total).to.equal(3)
+      expect(res.data).to.deep.equal([
+        {
+          id: 2,
+          groupName: '정보보호개론',
+          description: null,
+          memberNum: 11
+        },
+        {
+          id: 3,
+          groupName: '자료구조',
+          description:
+            '배열, 링크드리스트, 스택, 큐, 트리, 그래프 등 기본적인 자료구조와 알고리즘을 학습합니다.',
+          memberNum: 1
+        },
+        {
+          id: 4,
+          groupName: '알고리즘',
+          description:
+            '정렬, 탐색, 동적계획법, 그리디 알고리즘 등 다양한 알고리즘 설계 기법을 학습합니다.',
+          memberNum: 2
+        }
+      ])
+    })
+
+    it('should paginate all groups by cursor without duplicates or omissions', async () => {
+      const config = { showOnList: true }
+      const groupWithMembersId = await createGroupWithLeadersAndMembers(config)
+      const fixtureIds = [
+        groupWithMembersId,
+        await createGroupWithMembers([], config),
+        await createGroupWithMembers([], config)
+      ]
+      const { total } = await service.getGroups(null, 1)
+      const take = 2
+
+      const pageSizes: number[] = []
+      const groups: { id: number; memberNum: number }[] = []
+      let cursor: number | null = null
+      for (let page = 0; page <= total; page++) {
+        const res = await service.getGroups(cursor, take)
+        expect(res.total).to.equal(total)
+        if (res.data.length === 0) break
+        pageSizes.push(res.data.length)
+        groups.push(...res.data)
+        cursor = res.data[res.data.length - 1].id
+      }
+
+      const ids = groups.map(({ id }) => id)
+      expect(pageSizes.slice(0, -1)).to.deep.equal(
+        new Array(pageSizes.length - 1).fill(take)
+      )
+      expect(pageSizes[pageSizes.length - 1]).to.be.within(1, take)
+      expect(ids).to.deep.equal([...ids].sort((a, b) => a - b))
+      expect(new Set(ids).size).to.equal(ids.length)
+      expect(ids).to.have.lengthOf(total)
+      expect(ids).to.include.members(fixtureIds)
+      expect(
+        groups.find(({ id }) => id === groupWithMembersId)?.memberNum
+      ).to.equal(4)
     })
   })
 
@@ -227,6 +289,75 @@ describe('GroupService', () => {
           isGroupLeader: true
         }
       ])
+    })
+
+    describe('for a user without seeded memberships', () => {
+      let newUserId: number
+
+      beforeEach(async () => {
+        const user = await transaction.user.create({
+          data: {
+            username: 'joined-groups-test',
+            password: 'test',
+            email: 'joined-groups-test@example.com'
+          }
+        })
+        newUserId = user.id
+      })
+
+      it('should return joined courses ordered by join time in descending order', async () => {
+        // Join times differ from group id order to make the sort key observable
+        const middleId = await createGroupWithMembers([
+          {
+            userId: newUserId,
+            isGroupLeader: false,
+            createTime: new Date('2025-02-01')
+          }
+        ])
+        const newestId = await createGroupWithMembers([
+          {
+            userId: newUserId,
+            isGroupLeader: true,
+            createTime: new Date('2025-03-01')
+          }
+        ])
+        const oldestId = await createGroupWithMembers([
+          {
+            userId: newUserId,
+            isGroupLeader: false,
+            createTime: new Date('2025-01-01')
+          }
+        ])
+
+        const res = await service.getJoinedGroups(newUserId, GroupType.Course)
+
+        expect(res).to.deep.equal([
+          {
+            id: newestId,
+            groupName: 'test',
+            memberNum: 1,
+            isGroupLeader: true
+          },
+          {
+            id: middleId,
+            groupName: 'test',
+            memberNum: 1,
+            isGroupLeader: false
+          },
+          {
+            id: oldestId,
+            groupName: 'test',
+            memberNum: 1,
+            isGroupLeader: false
+          }
+        ])
+      })
+
+      it('should return an empty array when user has joined no course', async () => {
+        const res = await service.getJoinedGroups(newUserId, GroupType.Course)
+
+        expect(res).to.deep.equal([])
+      })
     })
   })
 
@@ -310,6 +441,46 @@ describe('GroupService', () => {
       })
     })
 
+    const createAssignmentWithRecords = async function (
+      courseId: number,
+      userIds: number[]
+    ) {
+      const { id: problemId } = await transaction.problem.findFirstOrThrow({
+        select: { id: true }
+      })
+      const { id: assignmentId } = await transaction.assignment.create({
+        data: {
+          groupId: courseId,
+          title: 'test',
+          description: 'test',
+          startTime: new Date(),
+          endTime: new Date(),
+          assignmentProblem: { create: { order: 0, problemId } }
+        }
+      })
+      await transaction.assignmentRecord.createMany({
+        data: userIds.map((id) => ({ assignmentId, userId: id }))
+      })
+      await transaction.assignmentProblemRecord.createMany({
+        data: userIds.map((id) => ({ assignmentId, userId: id, problemId }))
+      })
+      return assignmentId
+    }
+
+    const expectRecordOwners = async function (
+      assignmentIds: number[],
+      owners: { assignmentId: number; userId: number }[]
+    ) {
+      const where = { assignmentId: { in: assignmentIds } }
+      const select = { assignmentId: true, userId: true }
+      expect(
+        await transaction.assignmentRecord.findMany({ where, select })
+      ).to.have.deep.members(owners)
+      expect(
+        await transaction.assignmentProblemRecord.findMany({ where, select })
+      ).to.have.deep.members(owners)
+    }
+
     it('should return deleted userGroup when valid userId and groupId passed', async () => {
       const res = await service.leaveGroup(userId, groupId)
 
@@ -320,32 +491,149 @@ describe('GroupService', () => {
         createTime: undefined,
         updateTime: undefined
       })
+      expect(
+        await transaction.userGroup.count({ where: { userId, groupId } })
+      ).to.equal(0)
+    })
+
+    it('should allow a member to leave when the group has a single leader', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId: 9, isGroupLeader: true },
+        { userId, isGroupLeader: false }
+      ])
+
+      await service.leaveGroup(userId, courseId)
+
+      expect(
+        await transaction.userGroup.findMany({
+          where: { groupId: courseId },
+          select: { userId: true, isGroupLeader: true }
+        })
+      ).to.deep.equal([{ userId: 9, isGroupLeader: true }])
+    })
+
+    it('should allow a leader to leave when other leaders remain', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId, isGroupLeader: true },
+        { userId: 9, isGroupLeader: true }
+      ])
+
+      const res = await service.leaveGroup(userId, courseId)
+
+      expect(res).to.include({ userId, groupId: courseId, isGroupLeader: true })
+      expect(
+        await transaction.userGroup.findMany({
+          where: { groupId: courseId },
+          select: { userId: true, isGroupLeader: true }
+        })
+      ).to.deep.equal([{ userId: 9, isGroupLeader: true }])
+    })
+
+    it('should throw ConflictFoundException and keep all data when the only leader tries to leave', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId, isGroupLeader: true },
+        { userId: 8, isGroupLeader: false }
+      ])
+      const assignmentId = await createAssignmentWithRecords(courseId, [userId])
+
+      await expect(service.leaveGroup(userId, courseId)).to.be.rejectedWith(
+        ConflictFoundException
+      )
+      expect(
+        await transaction.userGroup.findFirst({
+          where: { userId, groupId: courseId },
+          select: { isGroupLeader: true }
+        })
+      ).to.deep.equal({ isGroupLeader: true })
+      await expectRecordOwners([assignmentId], [{ assignmentId, userId }])
+    })
+
+    it('should delete only the leaving user assignment records of the course', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId: 9, isGroupLeader: true },
+        { userId, isGroupLeader: false },
+        { userId: 8, isGroupLeader: false }
+      ])
+      const otherCourseId = await createGroupWithMembers([
+        { userId: 9, isGroupLeader: true },
+        { userId, isGroupLeader: false }
+      ])
+      const assignmentId = await createAssignmentWithRecords(courseId, [
+        userId,
+        8
+      ])
+      const otherAssignmentId = await createAssignmentWithRecords(
+        otherCourseId,
+        [userId]
+      )
+
+      await service.leaveGroup(userId, courseId)
+
+      await expectRecordOwners(
+        [assignmentId, otherAssignmentId],
+        [
+          { assignmentId, userId: 8 },
+          { assignmentId: otherAssignmentId, userId }
+        ]
+      )
+    })
+
+    it('should allow a member to leave and delete records when the group has no leader', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId, isGroupLeader: false },
+        { userId: 8, isGroupLeader: false }
+      ])
+      const assignmentId = await createAssignmentWithRecords(courseId, [
+        userId,
+        8
+      ])
+
+      const res = await service.leaveGroup(userId, courseId)
+
+      expect(res).to.include({ userId, groupId: courseId })
+      expect(
+        await transaction.userGroup.count({
+          where: { userId, groupId: courseId }
+        })
+      ).to.equal(0)
+      await expectRecordOwners([assignmentId], [{ assignmentId, userId: 8 }])
+    })
+
+    it('should throw P2025 when user is not a group member', async () => {
+      const courseId = await createGroupWithMembers([
+        { userId: 9, isGroupLeader: true }
+      ])
+
+      // AssignmentRecord side effects are not asserted: leaveGroup is not atomic yet (tracked separately)
+      await expect(service.leaveGroup(userId, courseId))
+        .to.be.rejectedWith(Prisma.PrismaClientKnownRequestError)
+        .and.eventually.have.property('code', 'P2025')
+    })
+
+    it('should throw P2025 when group does not exist', async () => {
+      await expect(service.leaveGroup(userId, 99999))
+        .to.be.rejectedWith(Prisma.PrismaClientKnownRequestError)
+        .and.eventually.have.property('code', 'P2025')
     })
   })
 
   describe('getGroupMembers', () => {
-    it('should return group members', async () => {
-      const res = await service.getGroupMembers(2)
+    it('should return only non-leader members', async () => {
+      const groupId = await createGroupWithLeadersAndMembers()
 
-      expect(res).to.deep.equal([
-        'user02',
-        'user03',
-        'user04',
-        'user05',
-        'user06',
-        'user07',
-        'user08',
-        'user09',
-        'user10'
-      ])
+      const res = await service.getGroupMembers(groupId)
+
+      expect(res).to.have.members(['user03', 'user04'])
     })
   })
 
   describe('getGroupLeaders', () => {
-    it('should return group leaders', async () => {
-      const res = await service.getGroupLeaders(2)
+    it('should return only group leaders', async () => {
+      const groupId = await createGroupWithLeadersAndMembers()
 
-      expect(res).to.deep.equal(['instructor', 'user01'])
+      const res = await service.getGroupLeaders(groupId)
+
+      expect(res).to.have.members(['user01', 'user02'])
     })
   })
 })
