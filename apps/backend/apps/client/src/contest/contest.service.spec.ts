@@ -5,11 +5,9 @@ import {
   ContestRole,
   Prisma,
   QnACategory,
-  type Contest,
   type ContestRecord
 } from '@prisma/client'
 import { expect } from 'chai'
-import * as dayjs from 'dayjs'
 import {
   ConflictFoundException,
   EntityNotExistException,
