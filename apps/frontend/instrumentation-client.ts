@@ -1,6 +1,6 @@
-import { feedbackIntegration, init } from '@sentry/nextjs'
+import { feedbackIntegration, init, replayIntegration } from '@sentry/nextjs'
 
-// Errors only. Tracing is not enabled here (no tracesSampleRate).
+// Errors and session replays. Tracing is not enabled here (no tracesSampleRate).
 init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
@@ -9,6 +9,7 @@ init({
   // sentry.io do not drop them.
   tunnel: true,
   integrations: [
+    replayIntegration(),
     // In-page bug report button. Reports carry an optional screenshot.
     feedbackIntegration({
       showBranding: false,
@@ -37,5 +38,7 @@ init({
       errorForbiddenText: '이 사이트에서는 제보를 보낼 수 없어요.',
       errorGenericText: '제보를 보내지 못했어요. 다시 시도해 주세요.'
     })
-  ]
+  ],
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1.0
 })
