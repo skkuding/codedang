@@ -112,6 +112,7 @@ func run(ctx context.Context, args []string) error {
 		addr := flags.String("addr", ":8080", "listen address")
 		cache := flags.String("cache-root", "/cache", "directory on the PV filesystem")
 		bucket := flags.String("bucket", os.Getenv("ORIGIN_S3_BUCKET"), "origin bucket")
+		cachedManifest := flags.Bool("cached-manifest", false, "fail if a hit makes any origin request (v2)")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -119,7 +120,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		server := &http.Server{Addr: *addr, Handler: newPVWorker(*cache, source)}
+		server := &http.Server{Addr: *addr, Handler: newPVWorker(*cache, source, *cachedManifest)}
 		context.AfterFunc(ctx, func() { server.Close() })
 		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -131,6 +132,7 @@ func run(ctx context.Context, args []string) error {
 		siloURL := flags.String("silo", "http://silo-worker:8080", "Silo worker URL")
 		repeats := flags.Int("repeats", 5, "together rounds per dataset")
 		solo := flags.Int("solo", 2, "solo rounds per dataset, for the interference check")
+		cachedManifest := flags.Bool("cached-manifest", false, "describe the v2 setup in the report notes")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -146,6 +148,9 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		if *cachedManifest {
+			result.Notes = slices.Concat(result.Notes[:2], v2Notes, result.Notes[4:])
+		}
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
 		if err := encoder.Encode(result); err != nil {
@@ -155,6 +160,12 @@ func run(ctx context.Context, args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
+}
+
+// v2Notes replace the manifest and runtime notes of the first comparison.
+var v2Notes = []string{
+	"Both sides cache the manifest: a hit makes no request to the origin S3.",
+	"The timer covers each loader function. Both are Go; the Silo loader is a Go reimplementation of the Node.js PoC loader.",
 }
 
 func compare(ctx context.Context, suite []dataset, workers map[string]string, repeats, solo int) (*report, error) {

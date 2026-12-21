@@ -88,8 +88,8 @@ func TestBothSidesStartTogetherAndHitWaitsForBothMisses(t *testing.T) {
 	suite, source := setup(t)
 	pv, silo := &recorder{}, &recorder{}
 	workers := map[string]string{
-		"pv":   serve(t, pv.wrap(newPVWorker(t.TempDir(), source), 0)),
-		"silo": serve(t, silo.wrap(newPVWorker(t.TempDir(), source), 100*time.Millisecond)),
+		"pv":   serve(t, pv.wrap(newPVWorker(t.TempDir(), source, false), 0)),
+		"silo": serve(t, silo.wrap(newPVWorker(t.TempDir(), source, false), 100*time.Millisecond)),
 	}
 	result, err := compare(context.Background(), suite, workers, 2, 1)
 	if err != nil {
@@ -135,7 +135,7 @@ func TestBothSidesStartTogetherAndHitWaitsForBothMisses(t *testing.T) {
 
 func TestWorkerWaitsForStartInstant(t *testing.T) {
 	suite, source := setup(t)
-	workers := map[string]string{"pv": serve(t, newPVWorker(t.TempDir(), source))}
+	workers := map[string]string{"pv": serve(t, newPVWorker(t.TempDir(), source, false))}
 	request := runRequest{CacheID: "cmp-1", SetID: suite[0].SetID, ManifestKey: suite[0].ManifestKey}
 	before := monotonicMs()
 	got, err := together(context.Background(), workers, []string{"pv"}, "/prepare", request)
@@ -154,7 +154,7 @@ func TestWorkerWaitsForStartInstant(t *testing.T) {
 func TestCompareRejectsUnequalResults(t *testing.T) {
 	suite, source := setup(t)
 	tamper := func(change func(*runResult)) http.Handler {
-		worker := newPVWorker(t.TempDir(), source)
+		worker := newPVWorker(t.TempDir(), source, false)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/run" {
 				worker.ServeHTTP(w, r)
@@ -173,7 +173,7 @@ func TestCompareRejectsUnequalResults(t *testing.T) {
 		"unexpected work":   func(r *runResult) { r.BundleGets++ },
 	} {
 		workers := map[string]string{
-			"pv":   serve(t, newPVWorker(t.TempDir(), source)),
+			"pv":   serve(t, newPVWorker(t.TempDir(), source, false)),
 			"silo": serve(t, tamper(change)),
 		}
 		if _, err := compare(context.Background(), suite, workers, 1, 0); err == nil || !strings.Contains(err.Error(), want) {

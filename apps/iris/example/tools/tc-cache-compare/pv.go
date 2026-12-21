@@ -22,7 +22,8 @@ var validCacheID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,60}$`)
 
 // newPVWorker serves the PV PoC loader. Each cacheId is a separate directory,
 // so a new ID always starts with an empty cache and nothing has to be deleted.
-func newPVWorker(cacheRoot string, source loader.BundleSource) http.Handler {
+// With cachedManifest, a hit that makes any origin request is an error.
+func newPVWorker(cacheRoot string, source loader.BundleSource, cachedManifest bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	handle := func(route string, action func(context.Context, string, runRequest) (any, error)) {
@@ -62,6 +63,9 @@ func newPVWorker(cacheRoot string, source loader.BundleSource) http.Handler {
 		if err != nil {
 			return nil, err
 		}
+		if cachedManifest && counted.gets == 0 && counted.opens != 0 {
+			return nil, fmt.Errorf("hit made %d origin requests", counted.opens)
+		}
 		result := runResult{
 			StartedAtMs:  startedAt,
 			Milliseconds: float64(elapsed) / float64(time.Millisecond),
@@ -93,11 +97,13 @@ func monotonicMs() float64 {
 // countingSource counts bundle downloads, which must be zero on a hit.
 type countingSource struct {
 	source loader.BundleSource
+	opens  int
 	gets   int
 	bytes  int64
 }
 
 func (s *countingSource) OpenObject(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.opens++
 	body, err := s.source.OpenObject(ctx, key)
 	if err != nil || !strings.HasSuffix(key, ".tar.zst") {
 		return body, err
