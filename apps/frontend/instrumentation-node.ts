@@ -19,22 +19,26 @@ export const startRuntimeMetrics = () => {
     return
   }
 
-  // MeterProvider instead of NodeSDK: NodeSDK also registers a global
-  // TracerProvider, which Sentry has already set up.
-  const meterProvider = new MeterProvider({
-    resource: defaultResource().merge(
-      detectResources({ detectors: [envDetector, hostDetector] })
-    ),
-    readers: [
-      new PeriodicExportingMetricReader({
-        exporter: new OTLPMetricExporter(),
-        exportIntervalMillis: 15000
-      })
-    ]
-  })
+  try {
+    // MeterProvider instead of NodeSDK: NodeSDK also registers a global
+    // TracerProvider, which Sentry has already set up.
+    const meterProvider = new MeterProvider({
+      resource: defaultResource().merge(
+        detectResources({ detectors: [envDetector, hostDetector] })
+      ),
+      readers: [
+        new PeriodicExportingMetricReader({
+          exporter: new OTLPMetricExporter(),
+          exportIntervalMillis: 15000
+        })
+      ]
+    })
 
-  registerInstrumentations({
-    meterProvider,
-    instrumentations: [new RuntimeNodeInstrumentation()]
-  })
+    registerInstrumentations({
+      meterProvider,
+      instrumentations: [new RuntimeNodeInstrumentation()]
+    })
+  } catch (error) {
+    console.error('Failed to start runtime metrics', error)
+  }
 }
