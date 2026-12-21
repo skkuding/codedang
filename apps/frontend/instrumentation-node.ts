@@ -19,6 +19,8 @@ export const startRuntimeMetrics = () => {
     return
   }
 
+  // MeterProvider instead of NodeSDK: NodeSDK also registers a global
+  // TracerProvider, which Sentry has already set up.
   const meterProvider = new MeterProvider({
     resource: defaultResource().merge(
       detectResources({ detectors: [envDetector, hostDetector] })
