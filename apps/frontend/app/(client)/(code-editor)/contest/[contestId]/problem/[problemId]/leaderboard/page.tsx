@@ -6,9 +6,9 @@ import {
   LeaderboardPaginatedTableFallback
 } from './_components/LeaderboardPaginatedTable'
 
-export default async function LeaderboardPage(props: {
-  params: Promise<{ problemId: string; contestId: string }>
-}) {
+export default async function LeaderboardPage(
+  props: PageProps<'/contest/[contestId]/problem/[problemId]/leaderboard'>
+) {
   const { contestId } = await props.params
 
   return (

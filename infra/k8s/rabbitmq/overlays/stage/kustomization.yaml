@@ -16,7 +16,7 @@ patches:
     patch: |-
       - op: add
         path: /spec/image
-        value: rabbitmq:4.2.9-management
+        value: rabbitmq:4.4.2-management
 
   - path: httproute.yaml
     target:
