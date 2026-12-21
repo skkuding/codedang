@@ -240,23 +240,27 @@ describe('test-db-guard', () => {
         })
       ]
       for (const run of cases) {
+        // expect.fail()이 catch에 잡혀 통과하지 않도록 예외를 꺼내 try 밖에서 검증합니다.
+        let error: unknown
         try {
           run()
-          expect.fail('should have thrown')
-        } catch (error) {
-          const message = (error as Error).message
-          for (const secret of [
-            'dev-secret',
-            'test-secret',
-            'leak-secret',
-            'dev-user',
-            '127.0.0.1',
-            '5433',
-            '5434',
-            'postgresql://'
-          ]) {
-            expect(message).to.not.include(secret)
-          }
+        } catch (caught) {
+          error = caught
+        }
+        expect(error).to.be.instanceOf(TestDatabaseGuardError)
+
+        const message = (error as Error).message
+        for (const secret of [
+          'dev-secret',
+          'test-secret',
+          'leak-secret',
+          'dev-user',
+          '127.0.0.1',
+          '5433',
+          '5434',
+          'postgresql://'
+        ]) {
+          expect(message).to.not.include(secret)
         }
       }
     })
