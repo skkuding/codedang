@@ -1,16 +1,8 @@
 import { ArticleNavigation } from '@/app/(client)/(main)/_components/ArticleNavigation'
 import { KatexContent } from '@/components/KatexContent'
+import { getFirstParam } from '@/libs/trim-params'
 import { fetcher } from '@/libs/utils'
 import { dateFormatter } from '@/libs/utils'
-
-interface NoticeDetailProps {
-  params: Promise<{
-    noticeId: string
-  }>
-  searchParams: Promise<{
-    page: string | undefined
-  }>
-}
 
 interface NoticeIdProps {
   current: {
@@ -30,10 +22,12 @@ interface NoticeIdProps {
   }
 }
 
-export default async function NoticeDetail(props: NoticeDetailProps) {
+export default async function NoticeDetail(
+  props: PageProps<'/notice/[noticeId]'>
+) {
   const { noticeId } = await props.params
-  const { page } = await props.searchParams
-
+  const searchParams = await props.searchParams
+  const page = getFirstParam(searchParams.page)
   const noticeIdRes: NoticeIdProps = await fetcher
     .get(`notice/${noticeId}`)
     .json()

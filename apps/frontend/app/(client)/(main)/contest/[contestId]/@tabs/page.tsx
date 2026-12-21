@@ -1,22 +1,16 @@
 import { auth } from '@/libs/auth'
+import { getFirstParam } from '@/libs/trim-params'
 import { fetcherWithAuth } from '@/libs/utils'
 import type { ContestTop, ProblemDataTop, ContestOrder } from '@/types/type'
 import { getOngoingUpcomingContests } from '../_libs/apis'
 import { ContestOverviewLayout } from './_components/ContestOverviewLayout'
 
-interface ContestTopProps {
-  params: Promise<{
-    contestId: string
-  }>
-  searchParams: Promise<{
-    search: string
-  }>
-}
-
-export default async function ContestTop(props: ContestTopProps) {
+export default async function ContestTop(
+  props: PageProps<'/contest/[contestId]'>
+) {
   const searchParams = await props.searchParams
   const session = await auth()
-  const search = searchParams.search ?? ''
+  const search = getFirstParam(searchParams.search) ?? ''
   const { contestId } = await props.params
   const data: ContestTop = await fetcherWithAuth
     .get(`contest/${contestId}`)
