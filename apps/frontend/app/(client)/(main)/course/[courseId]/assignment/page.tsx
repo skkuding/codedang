@@ -5,11 +5,9 @@ import {
   AssignmentAccordionSkeleton
 } from '../_components/AssignmentAccordion'
 
-interface AssignmentProps {
-  params: Promise<{ courseId: string }>
-}
-
-export default async function Assignment(props: AssignmentProps) {
+export default async function Assignment(
+  props: PageProps<'/course/[courseId]/assignment'>
+) {
   const { courseId } = await props.params
 
   return (
