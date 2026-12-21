@@ -14,11 +14,6 @@ import {
 
 // Node.js runtime metrics only: heap, GC and event loop delay (v8js.*,
 // nodejs.eventloop.*), under the same names as the backend services.
-// Traces are left to Sentry, so this sets up a MeterProvider and not NodeSDK,
-// which would also register a global TracerProvider.
-// Service name and collector address come from OTEL_SERVICE_NAME and
-// OTEL_EXPORTER_OTLP_ENDPOINT. Without an endpoint (local dev, PR previews)
-// nothing starts.
 export const startRuntimeMetrics = () => {
   if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     return
