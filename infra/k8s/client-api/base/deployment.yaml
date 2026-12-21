@@ -5,6 +5,11 @@ metadata:
   namespace: client-api
 spec:
   replicas: 3 # increased from 2 to 3 for 25-2 final exam
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: client-api
@@ -13,6 +18,7 @@ spec:
       labels:
         app: client-api
     spec:
+      terminationGracePeriodSeconds: 120
       containers:
         - name: client-api
           image: ghcr.io/skkuding/codedang-client-api
@@ -23,6 +29,31 @@ spec:
             requests:
               cpu: 0.2
               memory: 200Mi
+          startupProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 4000
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 4000
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: 4000
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command: ['sh', '-c', 'sleep 5']
           envFrom:
             - configMapRef:
                 name: client-api-env
