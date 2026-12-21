@@ -1,0 +1,13 @@
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: sentry-ai-agent-token
+  namespace: ai-agent
+spec:
+  # Sentry internal integration: ai-agent (see infra/sentry/README.md)
+  encryptedData:
+    token: AgBrkPNrG0ckwgI3Acjzf1MCjI7QcF8rPCPi1v4NralQa3pjwoabXcRUwAfgnt3LcXvhmaXx4CP4clZ7p6JJ4s2bYfxicmjLnMb+9xq7dAVmOt46z5JLgEivMbsU3PWBpNkBASZ9RFAJo4gdxSDJvMHOY4cChsMMA7tGjnuIQ6TWesqtTbSycJpHWfMFtsBI5CBYTZUkLYYf33zvDpOrsuxa4WHs3P8fOC3GVR1ryfuvbGJAs03o7uFEavpm2noZU0KUmos4EmJLdL9fFSSGgcXQCUpzQc4h+1/TSX6YT8umKmsmMGSXfwMovVc7LufLWBd3K0nOUa3Xi5C5uKfiyC2f4dpzcbnTh1dMxH2Tpgyc8di5ARcNyU/Tj8jfqNtgDXhNR1gtE3HISzTMd1vHtON/E4rV3hagTOzCMJ7GSyXhryud27RpkhIcDYXOkSA8G1PnRVXkplFhb3V1V6eZTBUHoG31IMj/Y0ITXehCaI3VoilQ48t13LbrqPcxIEf8geeTB5jjq2svG9g+mcnwPlRO3osC2AVjmc6GS/mY/4Qs36JdNmnlUU8jAWMxfj+oGzJA8ThTN5opaZXxjVCntKFkhAQF4/RMEJfmJXiGBGGm2j+QNhmu3jV4YqQ1ThqwjMwnsvriAAc6Zi5ddaS/Fl8JI0RwXvlBpAeBV2CydZdxChVFwc3b5JZYhEh4yFnzE1wsldkpv5KQLCqzuMiVlIs054h5UEmahx80yJi5mylhEgOKHiueczODn+fyUvaYVgdvJlxG52iWqm8AafPAY3wC
+  template:
+    metadata:
+      name: sentry-ai-agent-token
+      namespace: ai-agent
