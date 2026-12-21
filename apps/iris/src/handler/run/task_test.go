@@ -395,7 +395,7 @@ func TestRunTestcase(t *testing.T) {
 	t.Run("non success status skips grading", func(t *testing.T) {
 		t.Parallel()
 		sb := &taskSandboxStub{results: []taskRunResult{{res: sandbox.RunResult{
-			Output:     []byte("answer"),
+			Output:     []byte("partial"),
 			ExecResult: sandbox.ExecResult{StatusCode: sandbox.CPU_TIME_LIMIT_EXCEEDED, CpuTime: 1001},
 		}}}}
 		req := newRunTestRequest()
@@ -406,7 +406,7 @@ func TestRunTestcase(t *testing.T) {
 		assert.Equal(t, handler.CPU_TIME_LIMIT_EXCEEDED, got.code)
 		assert.Equal(t, handler.CPU_TIME_LIMIT_EXCEEDED, handler.ExtractResultCode(got.message.Err))
 		res := decodeRunResult(t, got.message.Result)
-		assert.Equal(t, "answer", res.Output)
+		assert.Equal(t, "partial", res.Output)
 		assert.Equal(t, 1001, res.CpuTime)
 	})
 
