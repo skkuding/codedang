@@ -3,6 +3,7 @@ package judge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -166,6 +167,16 @@ func (r *recorder) submission(t *testing.T) response.SubmissionResponse {
 	require.Equal(t, 1, n, "exactly one submission message")
 	var sr response.SubmissionResponse
 	require.NoError(t, json.Unmarshal(last.msg.EncodedResponse, &sr))
+
+	// The aggregate must carry the submission id and exactly the individually sent
+	// results, in the same order.
+	require.Equal(t, 42, sr.SubmissionId)
+	jrs := r.judgeResponses(t)
+	require.Len(t, sr.JudgeResults, len(jrs))
+	for i := range jrs {
+		require.Equal(t, 42, jrs[i].SubmissionId)
+		require.Equal(t, jrs[i], *sr.JudgeResults[i], "aggregated result %d", i)
+	}
 	return sr
 }
 
@@ -178,3 +189,18 @@ func decodeResult(t *testing.T, jr response.JudgeResponse) JudgeResult {
 }
 
 func mkdirAll(path string) error { return os.MkdirAll(path, 0o755) }
+
+// marshalFailID is a testcase id whose JudgeResult refuses to marshal.
+// JudgeResult only holds ints and strings, so json.Marshal cannot fail in
+// production; this test-only method injects the failure to reach the
+// defensive error branches in judgeTestcase and sendCancelResult.
+const marshalFailID = -1
+
+type plainJudgeResult JudgeResult
+
+func (r JudgeResult) MarshalJSON() ([]byte, error) {
+	if r.TestcaseId == marshalFailID {
+		return nil, errors.New("injected marshal failure")
+	}
+	return json.Marshal(plainJudgeResult(r))
+}

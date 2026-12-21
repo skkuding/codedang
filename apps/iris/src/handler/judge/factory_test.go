@@ -6,6 +6,8 @@ import (
 
 	"github.com/skkuding/codedang/apps/iris/src/handler"
 	"github.com/skkuding/codedang/apps/iris/src/loader"
+	"github.com/skkuding/codedang/apps/iris/src/service/build"
+	"github.com/skkuding/codedang/apps/iris/src/service/logger"
 	"github.com/skkuding/codedang/apps/iris/src/service/sandbox"
 	"github.com/skkuding/codedang/apps/iris/src/service/testcase"
 	"github.com/stretchr/testify/assert"
@@ -22,6 +24,15 @@ func validJSON(t *testing.T, mutate func(*JudgeRequest)) []byte {
 	data, err := json.Marshal(req)
 	require.NoError(t, err)
 	return data
+}
+
+func requireTaskError(t *testing.T, err error, code handler.ResultCode) {
+	t.Helper()
+	var taskErr *handler.TaskError
+	require.ErrorAs(t, err, &taskErr)
+	assert.Equal(t, "judge", taskErr.Handler)
+	assert.Equal(t, code, taskErr.Code)
+	assert.Equal(t, logger.ERROR, taskErr.Level)
 }
 
 func TestNewFactory(t *testing.T) {
@@ -51,7 +62,7 @@ func TestFactoryCreate(t *testing.T) {
 
 		assert.Nil(t, task)
 		require.Error(t, err)
-		assert.Equal(t, handler.SERVER_ERROR, handler.ExtractResultCode(err))
+		requireTaskError(t, err, handler.SERVER_ERROR)
 		assert.Contains(t, err.Error(), "unmarshal failed")
 	})
 
@@ -61,7 +72,7 @@ func TestFactoryCreate(t *testing.T) {
 
 		assert.Nil(t, task)
 		require.Error(t, err)
-		assert.Equal(t, handler.SERVER_ERROR, handler.ExtractResultCode(err))
+		requireTaskError(t, err, handler.SERVER_ERROR)
 		assert.Contains(t, err.Error(), "validation failed")
 		assert.Contains(t, err.Error(), "unsupported language: Brainfuck")
 	})
@@ -110,7 +121,10 @@ func TestGetBuildUnits(t *testing.T) {
 
 	t.Run("nil and empty", func(t *testing.T) {
 		assert.Nil(t, (&Task{}).GetBuildUnits())
-		assert.Empty(t, (&Task{buildUnits: nil}).GetBuildUnits())
+
+		empty := (&Task{buildUnits: []*build.BuildUnit{}}).GetBuildUnits()
+		assert.NotNil(t, empty)
+		assert.Empty(t, empty)
 	})
 }
 
@@ -138,7 +152,7 @@ func TestSetJudgeExecResult(t *testing.T) {
 
 func TestSendSetupFailure(t *testing.T) {
 	rec := &recorder{}
-	taskErr := handler.NewTaskError("judge", handler.COMPILE_ERROR, "Info", assert.AnError)
+	taskErr := handler.NewTaskError("judge", handler.COMPILE_ERROR, logger.INFO, assert.AnError)
 	taskErr.UserMsg = "compile failed"
 
 	(&Task{}).SendSetupFailure("42", taskErr, rec.send)

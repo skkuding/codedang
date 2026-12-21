@@ -83,7 +83,11 @@ func TestRunActionBuildUnitMissing(t *testing.T) {
 
 func TestRunActionTestcaseSource(t *testing.T) {
 	t.Run("stored testcases are read with problem id and filter", func(t *testing.T) {
-		f := newFixture(baseReq(), cases(2), okRun("ok"))
+		hidden := cases(2)
+		for i := range hidden {
+			hidden[i].Hidden = true
+		}
+		f := newFixture(baseReq(), hidden, okRun("ok"))
 		f.task.tcFilter = testcase.HIDDEN_ONLY
 		f.run(context.Background())
 
@@ -184,44 +188,111 @@ func TestRunActionPassesRunRequest(t *testing.T) {
 }
 
 func TestRunActionOutputLimit(t *testing.T) {
-	long := strings.Repeat("a", constants.MAX_OUTPUT+10)
-	exact := strings.Repeat("b", constants.MAX_OUTPUT)
+	prefix := strings.Repeat("a", constants.MAX_OUTPUT)
+	long := prefix + "TAIL"
 
-	f := newFixture(baseReq(), cases(2), func(call int, _ sandbox.RunRequest, _ []byte) (sandbox.RunResult, error) {
-		out := long
-		if call == 1 {
-			out = exact
-		}
-		return sandbox.RunResult{Output: []byte(out)}, nil
+	t.Run("sent output is truncated but grading sees the full output", func(t *testing.T) {
+		// The expected output equals the truncated prefix, so only grading the full
+		// output yields WRONG_ANSWER; grading the truncated copy would be ACCEPTED.
+		tcs := []loader.ElementOut{{Id: 1, In: "in", Out: prefix}}
+		f := newFixture(baseReq(), tcs, okRun(long))
+		f.run(context.Background())
+
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 1)
+		assert.Equal(t, handler.WRONG_ANSWER, jrs[0].JudgeResultCode)
+		assert.Equal(t, prefix, decodeResult(t, jrs[0]).Output)
+		f.rec.submission(t)
 	})
-	f.run(context.Background())
 
-	jrs := f.rec.judgeResponses(t)
-	require.Len(t, jrs, 2)
-	assert.Equal(t, long[:constants.MAX_OUTPUT], decodeResult(t, jrs[0]).Output)
-	assert.Equal(t, exact, decodeResult(t, jrs[1]).Output)
-	// Grading uses the untruncated output, so a long wrong output is WRONG_ANSWER.
-	assert.Equal(t, handler.WRONG_ANSWER, jrs[0].JudgeResultCode)
+	t.Run("output of exactly MAX_OUTPUT is not truncated", func(t *testing.T) {
+		tcs := []loader.ElementOut{{Id: 1, In: "in", Out: prefix}}
+		f := newFixture(baseReq(), tcs, okRun(prefix))
+		f.run(context.Background())
+
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 1)
+		assert.Equal(t, handler.ACCEPTED, jrs[0].JudgeResultCode)
+		assert.Equal(t, prefix, decodeResult(t, jrs[0]).Output)
+	})
 }
 
 func TestRunActionSandboxError(t *testing.T) {
-	f := newFixture(baseReq(), cases(1), func(int, sandbox.RunRequest, []byte) (sandbox.RunResult, error) {
-		return sandbox.RunResult{ErrOutput: []byte("boom stderr"), Output: []byte("ignored")}, errors.New("exec failed")
+	failWith := func(res sandbox.RunResult) func(int, sandbox.RunRequest, []byte) (sandbox.RunResult, error) {
+		return func(int, sandbox.RunRequest, []byte) (sandbox.RunResult, error) {
+			return res, errors.New("exec failed")
+		}
+	}
+	stopReq := func() *JudgeRequest {
+		r := baseReq()
+		r.StopOnNotAccepted = true
+		return r
+	}
+
+	// The real judger runner returns an empty RunResult with the error when it
+	// cannot prepare or start the run, so ExecResult is the zero value.
+	t.Run("empty result with error", func(t *testing.T) {
+		f := newFixture(stopReq(), cases(2), failWith(sandbox.RunResult{}))
+		f.run(context.Background())
+
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 2, "StopOnNotAccepted does not stop")
+		assert.Len(t, f.sb.reqs, 2)
+		for _, jr := range jrs {
+			res := decodeResult(t, jr)
+			assert.Empty(t, res.Error)
+			assert.Empty(t, res.Output)
+			// Characterization of a known bug (see PR body): the zero ExecResult has
+			// StatusCode RUN_SUCCESS, so the failed run is reported as ACCEPTED.
+			assert.Equal(t, handler.ACCEPTED, jr.JudgeResultCode)
+		}
+		require.Len(t, f.lg.byLevel(logger.ERROR), 2)
+		assert.Contains(t, f.lg.byLevel(logger.ERROR)[0], "Error while running sandbox: exec failed")
+		f.rec.submission(t)
 	})
-	f.run(context.Background())
 
-	jrs := f.rec.judgeResponses(t)
-	require.Len(t, jrs, 1)
-	res := decodeResult(t, jrs[0])
-	assert.Equal(t, "boom stderr", res.Error)
-	assert.Empty(t, res.Output, "output is not copied on sandbox error")
-	require.Len(t, f.lg.byLevel(logger.ERROR), 1)
-	assert.Contains(t, f.lg.byLevel(logger.ERROR)[0], "Error while running sandbox: exec failed")
-	assert.Len(t, f.rec.submission(t).JudgeResults, 1)
+	// The runner keeps the ExecResult it already has when a later step fails.
+	t.Run("non-success status with error", func(t *testing.T) {
+		res := sandbox.RunResult{ErrOutput: []byte("stderr"), ExecResult: sandbox.ExecResult{StatusCode: sandbox.RUNTIME_ERROR, ExitCode: 1}}
+		f := newFixture(stopReq(), cases(2), failWith(res))
+		f.run(context.Background())
 
-	// Characterization of a known bug (see PR body): the zero-value ExecResult has
-	// StatusCode RUN_SUCCESS, so a failed Run is reported with result code ACCEPTED.
-	assert.Equal(t, handler.ACCEPTED, jrs[0].JudgeResultCode)
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 2)
+		assert.Len(t, f.sb.reqs, 1, "StopOnNotAccepted stops after the failure")
+		assert.Equal(t, handler.RUNTIME_ERROR, jrs[0].JudgeResultCode)
+		assert.Equal(t, "stderr", decodeResult(t, jrs[0]).Error)
+		assert.Equal(t, handler.CANCELED, jrs[1].JudgeResultCode)
+		f.rec.submission(t)
+	})
+}
+
+func TestRunActionMarshalFailure(t *testing.T) {
+	t.Run("judgeTestcase", func(t *testing.T) {
+		f := newFixture(baseReq(), []loader.ElementOut{{Id: marshalFailID, In: "in", Out: "ok"}}, okRun("ok"))
+		f.run(context.Background())
+
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 1)
+		assert.Equal(t, handler.SERVER_ERROR, jrs[0].JudgeResultCode)
+		assert.JSONEq(t, "null", string(jrs[0].JudgeResult))
+		f.rec.submission(t)
+	})
+
+	t.Run("sendCancelResult", func(t *testing.T) {
+		req := baseReq()
+		req.StopOnNotAccepted = true
+		tcs := []loader.ElementOut{{Id: 1, In: "in", Out: "ok"}, {Id: marshalFailID, In: "in", Out: "ok"}}
+		f := newFixture(req, tcs, okRun("bad"))
+		f.run(context.Background())
+
+		jrs := f.rec.judgeResponses(t)
+		require.Len(t, jrs, 2)
+		assert.Equal(t, handler.WRONG_ANSWER, jrs[0].JudgeResultCode)
+		assert.Equal(t, handler.SERVER_ERROR, jrs[1].JudgeResultCode)
+		assert.JSONEq(t, "null", string(jrs[1].JudgeResult))
+		f.rec.submission(t)
+	})
 }
 
 func TestRunActionCgroupCleanup(t *testing.T) {
