@@ -1,0 +1,8 @@
+# Build context: this directory. `silo-poc` is the unmodified Silo PoC checkout.
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY --from=silo-poc package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY --from=silo-poc src ./src
+COPY silo-worker.mjs ./
+CMD ["node", "silo-worker.mjs"]

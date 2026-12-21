@@ -1,0 +1,74 @@
+# Use through run.sh. No host ports are published.
+name: tc-cache-compare
+
+# Both PoC workers get the same limits and the same origin settings.
+x-worker: &worker
+  cpus: 1
+  mem_limit: 1536m
+  init: true
+
+x-origin: &origin
+  ORIGIN_S3_BUCKET: ${ORIGIN_S3_BUCKET:?Set ORIGIN_S3_BUCKET in .env}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}
+  AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+  AWS_EC2_METADATA_DISABLED: 'true'
+
+services:
+  pv-worker:
+    <<: *worker
+    image: tc-cache-compare-pv
+    build:
+      context: ../../..
+      dockerfile: example/tools/tc-cache-compare/Dockerfile.pv
+    command: ['pv-worker']
+    environment: *origin
+    volumes:
+      - pv-cache:/cache
+
+  silo-worker:
+    <<: *worker
+    image: tc-cache-compare-silo
+    build:
+      context: .
+      dockerfile: Dockerfile.silo
+      additional_contexts:
+        silo-poc: ${SILO_POC_DIR:?Set SILO_POC_DIR in .env}
+    environment:
+      <<: *origin
+      CACHE_S3_ENDPOINT: http://silo:9000
+      SILO_ROOT_USER: tc-compare
+      SILO_ROOT_PASSWORD: tc-compare-local-only
+    volumes:
+      # The PoC unpacks here before uploading to Silo; same disk as the caches.
+      - silo-tmp:/tmp
+    depends_on:
+      - silo
+
+  # Extra process that only the Silo approach needs. Same image and limits as stage.
+  silo:
+    image: docker.io/pgsty/silo@sha256:29a498b24669cae1fed11c1a2fb2b3d73c68829a0a9c0b14e71b386671d38fac
+    command: ['server', '/data']
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      MINIO_ROOT_USER: tc-compare
+      MINIO_ROOT_PASSWORD: tc-compare-local-only
+      MINIO_UPDATE: 'off'
+      MINIO_BROWSER: 'off'
+    volumes:
+      - silo-data:/data
+
+  coordinator:
+    image: tc-cache-compare-pv
+    profiles: ['tools']
+    volumes:
+      - ${WORK_DIR:?Run through run.sh}:/work
+    depends_on:
+      - pv-worker
+      - silo-worker
+
+volumes:
+  pv-cache:
+  silo-data:
+  silo-tmp:
