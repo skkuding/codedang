@@ -540,6 +540,12 @@ describe('CourseService', () => {
     })
 
     it('should allow a course leader to comment on a private QnA', async () => {
+      // 리더 댓글로 false → true 전환을 검증하기 위해 미해결 상태에서 시작한다.
+      await transaction.courseQnA.update({
+        where: { id: privateQnAId },
+        data: { isResolved: false }
+      })
+
       await service.createCourseQnAComment(
         leaderId,
         courseId,
