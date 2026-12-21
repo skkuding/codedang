@@ -1271,10 +1271,12 @@ export class ContestService {
 
   /**
    * (private) 대회의 존재 여부 및 종료 여부를 검증합니다
+   * @returns 검증된 대회의 startTime, endTime
    */
   private async checkIsContestExistsAndEnded(contestId: number) {
-    const contest = await this.prisma.contest.findFirst({
-      where: { id: contestId }
+    const contest = await this.prisma.contest.findUnique({
+      where: { id: contestId },
+      select: { startTime: true, endTime: true }
     })
     if (!contest) {
       throw new EntityNotExistException('Contest')
@@ -1285,6 +1287,7 @@ export class ContestService {
         'You can access to statistics after contest ends.'
       )
     }
+    return contest
   }
 
   /**
@@ -1295,22 +1298,20 @@ export class ContestService {
   async getContestProblems(contestId: number) {
     await this.checkIsContestExistsAndEnded(contestId)
 
-    return await this.prisma.contest.findFirst({
-      where: { id: contestId },
+    const contestProblem = await this.prisma.contestProblem.findMany({
+      where: { contestId },
       select: {
-        contestProblem: {
-          select: {
-            problemId: true,
-            problem: {
-              select: { title: true }
-            }
-          },
-          orderBy: {
-            order: 'asc'
-          }
+        problemId: true,
+        problem: {
+          select: { title: true }
         }
+      },
+      orderBy: {
+        order: 'asc'
       }
     })
+
+    return { contestProblem }
   }
 
   /**
@@ -1332,13 +1333,9 @@ export class ContestService {
     contestId: number,
     problemId: number
   ) {
-    await this.checkIsContestExistsAndEnded(contestId)
+    const contest = await this.checkIsContestExistsAndEnded(contestId)
 
-    const [contest, contestProblem, allSubmissions] = await Promise.all([
-      this.prisma.contest.findUnique({
-        where: { id: contestId },
-        select: { startTime: true, endTime: true }
-      }),
+    const [contestProblem, allSubmissions] = await Promise.all([
       this.prisma.contestProblem.findFirst({
         where: { contestId, problemId },
         select: { problem: { select: { languages: true } } }
@@ -1368,10 +1365,6 @@ export class ContestService {
         }
       })
     ])
-
-    if (!contest?.startTime || !contest?.endTime) {
-      throw new EntityNotExistException('Contest')
-    }
 
     if (!contestProblem) {
       throw new EntityNotExistException('ContestProblem')

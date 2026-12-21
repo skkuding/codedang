@@ -3,8 +3,11 @@ import { ConfigService } from '@nestjs/config'
 import { Test, type TestingModule } from '@nestjs/testing'
 import {
   ContestRole,
+  Language,
+  Level,
   Prisma,
   QnACategory,
+  ResultStatus,
   type Contest,
   type ContestRecord
 } from '@prisma/client'
@@ -500,6 +503,195 @@ describe('ContestService', () => {
           comment.order
         )
       ).to.be.rejectedWith(ForbiddenAccessException)
+    })
+  })
+
+  describe('contest statistics', () => {
+    const nonexistentContestId = 999999
+
+    const createContest = (startTime: Date, endTime: Date) =>
+      transaction.contest.create({
+        data: { title: 'statistics contest', startTime, endTime },
+        select: { id: true }
+      })
+
+    const createProblem = (title: string, languages: Language[]) =>
+      transaction.problem.create({
+        data: {
+          title,
+          description: '',
+          inputDescription: '',
+          outputDescription: '',
+          hint: '',
+          languages,
+          timeLimit: 1000,
+          memoryLimit: 128,
+          difficulty: Level.Level1,
+          source: '',
+          visibleLockTime: new Date()
+        },
+        select: { id: true }
+      })
+
+    let endedContestId: number
+    let problemAId: number
+    let problemBId: number
+    let startTime: Date
+    let endTime: Date
+
+    beforeEach(async () => {
+      startTime = dayjs().subtract(3, 'hour').toDate()
+      endTime = dayjs().subtract(1, 'hour').toDate()
+      endedContestId = (await createContest(startTime, endTime)).id
+      problemAId = (
+        await createProblem('Problem A', [Language.C, Language.Cpp])
+      ).id
+      problemBId = (await createProblem('Problem B', [Language.C])).id
+
+      // 생성 순서와 반대로 order를 부여하여 order 정렬을 검증
+      await transaction.contestProblem.createMany({
+        data: [
+          { contestId: endedContestId, problemId: problemAId, order: 1 },
+          { contestId: endedContestId, problemId: problemBId, order: 0 }
+        ]
+      })
+    })
+
+    describe('getContestProblems', () => {
+      it('should return contest problems ordered by order', async () => {
+        const result = await service.getContestProblems(endedContestId)
+
+        expect(result).to.deep.equal({
+          contestProblem: [
+            { problemId: problemBId, problem: { title: 'Problem B' } },
+            { problemId: problemAId, problem: { title: 'Problem A' } }
+          ]
+        })
+      })
+
+      it('should throw EntityNotExistException when contest does not exist', async () => {
+        await expect(
+          service.getContestProblems(nonexistentContestId)
+        ).to.be.rejectedWith(EntityNotExistException)
+      })
+
+      it('should throw ForbiddenAccessException when contest has not ended', async () => {
+        const { id } = await createContest(
+          dayjs().subtract(1, 'hour').toDate(),
+          dayjs().add(1, 'hour').toDate()
+        )
+
+        await expect(service.getContestProblems(id)).to.be.rejectedWith(
+          ForbiddenAccessException,
+          'You can access to statistics after contest ends.'
+        )
+      })
+    })
+
+    describe('getStatisticsByProblem', () => {
+      it('should throw EntityNotExistException when contest does not exist', async () => {
+        await expect(
+          service.getStatisticsByProblem(null, nonexistentContestId, problemAId)
+        ).to.be.rejectedWith(EntityNotExistException, 'Contest does not exist')
+      })
+
+      it('should throw ForbiddenAccessException when contest has not ended', async () => {
+        const { id } = await createContest(
+          dayjs().subtract(1, 'hour').toDate(),
+          dayjs().add(1, 'hour').toDate()
+        )
+
+        // 대회 미종료 검증이 ContestProblem 존재 검증보다 먼저 수행되어야 함
+        await expect(
+          service.getStatisticsByProblem(null, id, problemAId)
+        ).to.be.rejectedWith(
+          ForbiddenAccessException,
+          'You can access to statistics after contest ends.'
+        )
+      })
+
+      it('should throw EntityNotExistException when problem is not in the contest', async () => {
+        const { id: otherProblemId } = await createProblem('Other', [
+          Language.C
+        ])
+
+        await expect(
+          service.getStatisticsByProblem(null, endedContestId, otherProblemId)
+        ).to.be.rejectedWith(
+          EntityNotExistException,
+          'ContestProblem does not exist'
+        )
+      })
+
+      it('should only count submissions within contest period and allowed languages', async () => {
+        const user = await transaction.user.findUniqueOrThrow({
+          where: { id: user01Id },
+          select: { id: true, username: true }
+        })
+        const inPeriod = dayjs(startTime).add(30, 'minute')
+        const submission = (
+          language: Language,
+          result: ResultStatus,
+          createTime: Date
+        ) => ({
+          userId: user01Id,
+          problemId: problemAId,
+          contestId: endedContestId,
+          code: [],
+          language,
+          result,
+          createTime
+        })
+
+        await transaction.submission.createMany({
+          data: [
+            submission(
+              Language.Cpp,
+              ResultStatus.WrongAnswer,
+              inPeriod.toDate()
+            ),
+            submission(
+              Language.C,
+              ResultStatus.Accepted,
+              inPeriod.add(1, 'minute').toDate()
+            ),
+            // 허용되지 않은 언어
+            submission(
+              Language.Python3,
+              ResultStatus.Accepted,
+              inPeriod.toDate()
+            ),
+            // 대회 시작 전, 종료 후
+            submission(
+              Language.C,
+              ResultStatus.WrongAnswer,
+              dayjs(startTime).subtract(1, 'minute').toDate()
+            ),
+            submission(
+              Language.C,
+              ResultStatus.Accepted,
+              dayjs(endTime).add(1, 'minute').toDate()
+            )
+          ]
+        })
+
+        const result = await service.getStatisticsByProblem(
+          user01Id,
+          endedContestId,
+          problemAId
+        )
+
+        expect(result).to.deep.equal({
+          totalSubmissionCount: 2,
+          acceptedSubmissionCount: 1,
+          acceptedRate: '0.500',
+          averageTrial: '2.0',
+          firstSolver: user,
+          fastestSolver: user,
+          userSpeedRank: 1,
+          acceptedSubmissionsByLanguage: [{ language: Language.C, count: 1 }]
+        })
+      })
     })
   })
 })
