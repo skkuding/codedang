@@ -32,6 +32,8 @@ type Task struct {
 	tracer     trace.Tracer
 }
 
+// GetDebugString returns a short description of the task for logs. It is safe
+// to call on a nil task.
 func (t *Task) GetDebugString() string {
 	if t == nil {
 		return "run.Task<nil>"
@@ -42,10 +44,22 @@ func (t *Task) GetDebugString() string {
 	return fmt.Sprintf("run.Task{problemId:%d,language:%s,tcFilter:%d}", t.req.ProblemId, t.req.Language, t.tcFilter)
 }
 
+// GetBuildUnits returns the build units that the runner sets up before
+// RunAction.
 func (t *Task) GetBuildUnits() []*build.BuildUnit {
 	return t.buildUnits
 }
 
+// RunAction runs the code against each testcase in order and sends a judge
+// response for each one, then a run submission response that contains them
+// all. It uses the user testcases in the request when they are given;
+// otherwise it loads the stored testcases with the task's filter.
+//
+// With stopOnNotAccepted, the testcases after the first one that is not
+// accepted are sent as CANCELED without running. If ctx is done before a
+// testcase starts, it sends CANCELED and stops; a testcase that has started
+// runs to completion. The submission response is passed to sendMessage on
+// every return path.
 func (t *Task) RunAction(ctx context.Context, messageID string, sendMessage handler.ResultSender) {
 	judgeResults := make([]*response.JudgeResponse, 0)
 	sendResult := func(result handler.ResultMessage) {
@@ -105,6 +119,8 @@ func (t *Task) RunAction(ctx context.Context, messageID string, sendMessage hand
 	}
 }
 
+// SendSetupFailure sends taskErr as the only judge response, followed by a run
+// submission response that contains it.
 func (t *Task) SendSetupFailure(messageID string, taskErr error, sendMessage handler.ResultSender) {
 	judgeResponse := response.NewJudgeResponse(messageID, nil, taskErr)
 	sendMessage(handler.ResultMessage{EncodedResponse: judgeResponse.Marshal()})
@@ -118,6 +134,14 @@ type runTestcaseResult struct {
 	message handler.ResultMessage
 }
 
+// runTestcase runs the code on one testcase, grades the output, and returns the
+// result code with the message to send. It removes the run's cgroup directory
+// and truncates the output to MAX_OUTPUT bytes. If ctx is already done, it
+// returns CANCELED without running.
+//
+// If the sandbox returns an error, grading is skipped and the code comes from
+// the status in the returned result. An empty result has status RUN_SUCCESS,
+// so it is reported as ACCEPTED.
 func (t *Task) runTestcase(ctx context.Context, idx int, validReq *RunRequest,
 	tc loader.ElementOut) runTestcaseResult {
 	ctx, childSpan := t.tracer.Start(

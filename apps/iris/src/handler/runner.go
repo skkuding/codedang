@@ -24,6 +24,8 @@ type TaskRunner struct {
 	tracer  trace.Tracer
 }
 
+// NewTaskRunner returns a runner that sets up and runs tasks with the given
+// sandbox and file manager.
 func NewTaskRunner(
 	sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs],
 	file file.FileManager,
@@ -38,18 +40,29 @@ func NewTaskRunner(
 	}
 }
 
+// Logger returns the runner's logger.
 func (tr *TaskRunner) Logger() logger.Logger {
 	return tr.logger
 }
 
+// Sandbox returns the runner's sandbox.
 func (tr *TaskRunner) Sandbox() sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs] {
 	return tr.sandbox
 }
 
+// Tracer returns the runner's tracer.
 func (tr *TaskRunner) Tracer() trace.Tracer {
 	return tr.tracer
 }
 
+// Run sets up every build unit of validReq concurrently, then calls its
+// RunAction. Build directories are removed when Run returns. Setup does not
+// observe ctx.
+//
+// If a unit fails to set up, Run waits for the others, sends a failure for the
+// first failed unit in unit order, and does not call RunAction. The failure goes
+// through SendSetupFailure when the task implements SetupFailureResponder.
+// A nil task gets a SERVER_ERROR result.
 func (tr *TaskRunner) Run(ctx context.Context, id string, validReq Task, sendResult ResultSender) {
 	startedAt := time.Now()
 	defer func() {
@@ -128,6 +141,9 @@ func (tr *TaskRunner) Run(ctx context.Context, id string, validReq Task, sendRes
 	validReq.RunAction(handleCtx, id, sendResult)
 }
 
+// buildUnitErrorToTaskError converts a build failure into a TaskError:
+// COMPILE_ERROR at info level for a user error, otherwise SERVER_ERROR at
+// error level.
 func buildUnitErrorToTaskError(be *build.BuildUnitError) *TaskError {
 	level := logger.ERROR
 	code := SERVER_ERROR

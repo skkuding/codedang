@@ -20,6 +20,10 @@ type RunRequest struct {
 	IsInteractive            bool                 `json:"isInteractive,omitempty"`
 }
 
+// Validate checks that code and language are set, the language is supported,
+// problemId is not zero, and timeLimit and memoryLimit are positive. Unlike the
+// judge request, a negative problemId passes. It returns a copy of the
+// request.
 func (r RunRequest) Validate() (*RunRequest, error) {
 	if r.Code == "" {
 		return nil, fmt.Errorf("code must not be empty")
@@ -54,6 +58,8 @@ type RunResult struct {
 	Error      string `json:"error"`
 }
 
+// SetRunExecResult copies the resource usage and exit information of
+// execResult into r.
 func (r *RunResult) SetRunExecResult(execResult sandbox.ExecResult) {
 	r.CpuTime = execResult.CpuTime
 	r.RealTime = execResult.RealTime

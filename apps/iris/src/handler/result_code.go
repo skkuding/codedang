@@ -21,6 +21,10 @@ const (
 	CANCELED                 = taskerror.CANCELED
 )
 
+// SandboxStatusCodeToJudgeResultCode maps a sandbox status code to a judge
+// result code. RUN_SUCCESS maps to ACCEPTED, and the caller grades the output
+// for WRONG_ANSWER. An unknown status maps to SERVER_ERROR. The zero value of
+// StatusCode is RUN_SUCCESS.
 func SandboxStatusCodeToJudgeResultCode(status sandbox.StatusCode) ResultCode {
 	switch status {
 	case sandbox.RUN_SUCCESS:

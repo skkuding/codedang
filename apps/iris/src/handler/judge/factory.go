@@ -20,6 +20,7 @@ type Factory struct {
 	tracer    trace.Tracer
 }
 
+// NewFactory returns a factory that creates judge tasks.
 func NewFactory(tcManager testcase.TestcaseReader, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger, tracer trace.Tracer) *Factory {
 	return &Factory{
 		tcManager: tcManager,
@@ -29,6 +30,12 @@ func NewFactory(tcManager testcase.TestcaseReader, sandbox sandbox.Sandbox[judge
 	}
 }
 
+// Create parses and validates a judge request and returns a task that builds
+// the code once and judges it against the testcases. taskType is not used, so
+// judge and specialJudge requests get the same task. With
+// judgeOnlyHiddenTestcases, only hidden stored testcases are used.
+// It returns a SERVER_ERROR TaskError if the body cannot be parsed or fails
+// validation.
 func (f *Factory) Create(taskType string, data []byte) (handler.Task, error) {
 	req := JudgeRequest{}
 

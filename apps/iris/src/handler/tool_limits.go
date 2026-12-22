@@ -22,6 +22,10 @@ type ToolExecutionLimits struct {
 	MemoryLimit int
 }
 
+// ToolLimitsFromEnv reads the limits for problem tools from
+// POLYGON_TOOL_TIME_LIMIT_MS (default 2000) and
+// POLYGON_TOOL_MEMORY_LIMIT_BYTES (default 512 MiB).
+// It returns an error if either is set but is not a positive integer.
 func ToolLimitsFromEnv() (ToolExecutionLimits, error) {
 	timeLimit, err := positiveIntFromEnv(ToolTimeLimitEnv, DefaultToolTimeLimit)
 	if err != nil {
@@ -34,6 +38,10 @@ func ToolLimitsFromEnv() (ToolExecutionLimits, error) {
 	return ToolExecutionLimits{TimeLimit: timeLimit, MemoryLimit: memoryLimit}, nil
 }
 
+// WorkerCountFromEnv returns how many workers to use for total jobs: the value
+// of env name, or fallback when it is unset, capped at total and at
+// POLYGON_TOOL_MAX_WORKERS (default 4). It returns 0 when total is not positive.
+// It returns an error if either variable is set but is not a positive integer.
 func WorkerCountFromEnv(name string, total, fallback int) (int, error) {
 	if total <= 0 {
 		return 0, nil
@@ -55,6 +63,9 @@ func WorkerCountFromEnv(name string, total, fallback int) (int, error) {
 	return workers, nil
 }
 
+// RetryCountFromEnv returns the retry count in env name, or fallback when it is
+// unset. Zero is allowed.
+// It returns an error if the value is negative or is not an integer.
 func RetryCountFromEnv(name string, fallback int) (int, error) {
 	raw := os.Getenv(name)
 	if raw == "" {
@@ -67,6 +78,8 @@ func RetryCountFromEnv(name string, fallback int) (int, error) {
 	return value, nil
 }
 
+// positiveIntFromEnv returns the integer in env name, or fallback when it is
+// unset. It returns an error if the value is not a positive integer.
 func positiveIntFromEnv(name string, fallback int) (int, error) {
 	raw := os.Getenv(name)
 	if raw == "" {
