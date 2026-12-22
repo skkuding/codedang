@@ -55,9 +55,9 @@ func NewConsumer(config ConsumerConfig, logger logger.Logger) (*consumer, error)
 	}, nil
 }
 
-// OpenChannel opens the consume channel with a prefetch count of 1. Because a
-// message is acked only after it is handled, each worker handles one message
-// at a time.
+// OpenChannel opens the consume channel with a prefetch count of 1, so each
+// worker holds at most one unacked message. A message that times out is acked
+// while its task may still be running, so the next message can overlap it.
 func (c *consumer) OpenChannel() error {
 	var err error
 

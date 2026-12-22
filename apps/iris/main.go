@@ -52,7 +52,8 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // main wires the testcase loaders, sandbox, task factories, and router, then
-// consumes judge requests from RabbitMQ until the process exits.
+// consumes judge requests from RabbitMQ. Consumption can stop while the
+// process keeps running, for example when the request queue is deleted.
 // It serves pprof on :6060 and, in stage only, the health check on :3404.
 // It exits if a required environment variable is missing or a data source
 // cannot be created.

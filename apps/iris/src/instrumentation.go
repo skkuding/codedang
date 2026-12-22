@@ -55,8 +55,9 @@ func newResource(ctx context.Context, serviceName string) (*resource.Resource, e
 
 // Init sets up the global OpenTelemetry trace, metric, and log providers,
 // which export over OTLP gRPC. Only the first call initializes them.
-// OTEL_SERVICE_NAME, if set, overrides serviceName. Metrics are exported every
-// 3 seconds.
+// OTEL_SERVICE_NAME, if set, overrides serviceName. The metric reader is set
+// to a 3-second interval; a slow collection, such as the CPU gauge, delays
+// exports beyond it.
 //
 // The returned shutdown flushes and stops every provider created so far.
 // It returns an error if the resource or an exporter cannot be created;

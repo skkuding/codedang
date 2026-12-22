@@ -43,7 +43,8 @@ func NewConnector(
 
 // Connect opens the consumer and producer channels and handles each message
 // in its own goroutine. It blocks until the delivery channel closes, then
-// cleans up both sides.
+// cleans up the consumer and then the producer. Consumer cleanup can block,
+// in which case the producer is not cleaned up.
 // It panics if a channel cannot be opened or the queue cannot be subscribed.
 func (c *connector) Connect(ctx context.Context) {
 	defer func() {
@@ -86,12 +87,13 @@ func (c *connector) Connect(ctx context.Context) {
 // Disconnect does nothing; Connect cleans up when the delivery channel closes.
 func (c *connector) Disconnect() {}
 
-// handle routes one message, publishes every result the router sends, and
+// handle routes one message, publishes the results the router sends, and
 // then acks the message. It continues the trace from the message headers.
 //
 // A message without a type or message ID is not routed and gets an error
 // response instead. The message is acked without retry even when publishing
-// fails or handling exceeds IRIS_MESSAGE_TIMEOUT_MS (default 10 minutes).
+// fails. When handling exceeds IRIS_MESSAGE_TIMEOUT_MS (default 10 minutes),
+// results not yet published are dropped and the message is acked.
 func (c *connector) handle(message amqp.Delivery, ctx context.Context) {
 	carrier := convertTableToHeaderCarrier(message.Headers)
 

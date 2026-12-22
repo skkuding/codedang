@@ -85,7 +85,9 @@ func parseDatabaseURL(databaseURL string) (string, error) {
 //
 // It returns an error in the following cases:
 //   - elements belong to more than one problem
-//   - A database step fails; the transaction is rolled back
+//   - A database step before the commit fails; the transaction is rolled back
+//   - The commit fails; the replacement may or may not have been saved, so a
+//     retry is not known to be safe
 func (p *Postgres) Save(ctx context.Context, elements []ElementIn) error {
 	start := time.Now()
 	p.logger.Log(logger.INFO, fmt.Sprintf("sql.save.start items=%d", len(elements)))

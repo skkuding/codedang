@@ -65,7 +65,8 @@ func NewRouter(
 // If the task cannot be created, such as for an invalid body or a check
 // request, which is not implemented yet, it sends an error response. For
 // judge and run requests it also sends a submission result carrying the error.
-// It sends nothing for an unknown path and stops sending when ctx is done.
+// It sends nothing for an unknown path. After ctx is done it stops sending,
+// though a response can still be delivered if out is ready.
 func (r *router) Route(path constants.MessageType, id string, data []byte, out chan<- response.Response, ctx context.Context) {
 	span := trace.SpanFromContext(ctx)
 	tracer := otel.GetTracerProvider().Tracer("Router Tracer")
