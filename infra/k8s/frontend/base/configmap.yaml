@@ -9,3 +9,5 @@ data:
   NEXT_URL: 'https://codedang.com'
   NEXTAUTH_URL: 'https://codedang.com/next-auth/api/auth'
   MEDIA_BUCKET_NAME: 'codedang-media'
+  OTEL_SERVICE_NAME: 'frontend'
+  OTEL_EXPORTER_OTLP_ENDPOINT: 'http://simplest-collector.monitoring-otel.svc.cluster.local:4317'
