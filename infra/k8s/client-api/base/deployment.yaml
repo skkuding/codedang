@@ -5,11 +5,6 @@ metadata:
   namespace: client-api
 spec:
   replicas: 3 # increased from 2 to 3 for 25-2 final exam
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
   selector:
     matchLabels:
       app: client-api
@@ -18,7 +13,6 @@ spec:
       labels:
         app: client-api
     spec:
-      terminationGracePeriodSeconds: 120
       containers:
         - name: client-api
           image: ghcr.io/skkuding/codedang-client-api
