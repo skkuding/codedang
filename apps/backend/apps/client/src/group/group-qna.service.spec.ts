@@ -474,6 +474,15 @@ describe('CourseService - Course QnA', () => {
       expect(await getReadBy(qna.id)).to.deep.equal([author.id])
     })
 
+    it('should let an anonymous user read a public QnA without changing readBy', async () => {
+      const qna = await createQnA(courseId, 1, { readBy: [author.id] })
+
+      const result = await service.getCourseQnA(null, courseId, 1)
+
+      expect(result.id).to.equal(qna.id)
+      expect(await getReadBy(qna.id)).to.deep.equal([author.id])
+    })
+
     it('should throw ForbiddenAccessException for an anonymous user on a private QnA', async () => {
       const qna = await createQnA(courseId, 1, {
         isPrivate: true,
@@ -534,6 +543,24 @@ describe('CourseService - Course QnA', () => {
       expect(await getIds(member.id)).to.deep.equal([
         ownPrivate.id,
         publicQnA.id
+      ])
+    })
+
+    it('should show only public QnAs to an anonymous user and mark them as read', async () => {
+      const publicQnA = await createQnA(courseId, 1, { readBy: [] })
+      await createQnA(courseId, 2, { isPrivate: true })
+      await createQnA(otherCourseId, 1)
+
+      const result = await service.getCourseQnAs(
+        null,
+        courseId,
+        noFilter,
+        null,
+        take
+      )
+
+      expect(result.map(({ id, isRead }) => ({ id, isRead }))).to.deep.equal([
+        { id: publicQnA.id, isRead: true }
       ])
     })
 
@@ -614,6 +641,34 @@ describe('CourseService - Course QnA', () => {
         expect(
           await getIds(member.id, { categories: [QnACategory.Problem] })
         ).to.deep.equal([problem2.id, problem1.id])
+      })
+
+      it('should combine both categories with problemIds under visibility and course restrictions', async () => {
+        const ownPrivateProblem1 = await createQnA(courseId, 4, {
+          category: QnACategory.Problem,
+          problemId: problemId1,
+          isPrivate: true,
+          createdById: member.id
+        })
+        // Hidden: another user's private QnAs and QnAs of another course
+        await createQnA(courseId, 5, { isPrivate: true })
+        await createQnA(courseId, 6, {
+          category: QnACategory.Problem,
+          problemId: problemId1,
+          isPrivate: true
+        })
+        await createQnA(otherCourseId, 1)
+        await createQnA(otherCourseId, 2, {
+          category: QnACategory.Problem,
+          problemId: problemId1
+        })
+
+        expect(
+          await getIds(member.id, {
+            categories: [QnACategory.General, QnACategory.Problem],
+            problemIds: [problemId1]
+          })
+        ).to.deep.equal([ownPrivateProblem1.id, problem1.id, general.id])
       })
 
       it('should return all categories when categories is not given', async () => {
