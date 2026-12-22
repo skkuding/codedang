@@ -30,16 +30,49 @@ jobs:
 
       - name: Update caniuse-lite
         run: |
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # Replace only the version and integrity of caniuse-lite. `pnpm up`
+          # would also re-resolve unrelated dependencies.
           latest=$(pnpm view caniuse-lite version)
-          if grep '^  caniuse-lite@' pnpm-lock.yaml | grep -Fv "  caniuse-lite@${latest}:" > /dev/null; then
-            pnpm -r up caniuse-lite --depth=9999 --no-save --lockfile-only --ignore-scripts
+          [[ $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid caniuse-lite version: '$latest'"
+          integrity=$(pnpm view "caniuse-lite@$latest" dist.integrity)
+          [[ $integrity =~ ^sha512-[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid caniuse-lite integrity: '$integrity'"
+
+          old=$(sed -n 's/^  caniuse-lite@\(.*\): {}$/\1/p' pnpm-lock.yaml)
+          [[ $old =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected one caniuse-lite version in pnpm-lock.yaml, found: '$old'"
+          if [[ $old == "$latest" ]]; then
+            echo "caniuse-lite $latest is already up to date."
+            exit 0
           fi
 
-          # Check the shared lockfile, including all workspace packages.
-          if grep '^  caniuse-lite@' pnpm-lock.yaml | grep -Fv "  caniuse-lite@${latest}:" > /dev/null; then
-            echo '::error::Outdated caniuse-lite entries remain in pnpm-lock.yaml.'
-            exit 1
+          sed -i \
+            -e "/^  caniuse-lite@$old:\$/{s/$old/$latest/;n;s|integrity: [^,}]*|integrity: $integrity|;}" \
+            -e "s/^  caniuse-lite@$old: {}\$/  caniuse-lite@$latest: {}/" \
+            -e "s/^      caniuse-lite: $old\$/      caniuse-lite: $latest/" \
+            pnpm-lock.yaml
+
+          pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+
+          if grep -Eq "caniuse-lite(@|: )${old//./\\.}([^0-9]|$)" pnpm-lock.yaml; then
+            fail "caniuse-lite $old remains in pnpm-lock.yaml."
           fi
+          # --lockfile-only does not verify the integrity, so check it here.
+          grep -A1 "^  caniuse-lite@$latest:\$" pnpm-lock.yaml | grep -Fq "integrity: $integrity}" ||
+            fail 'The caniuse-lite integrity was not updated.'
+
+          # Everything except the caniuse-lite lines must be unchanged.
+          without_caniuse() {
+            sed -E \
+              -e '/^  caniuse-lite@[0-9.]+:$/{N;/\n    resolution: \{integrity: [^ ,}]+\}$/d;}' \
+              -e '/^  caniuse-lite@[0-9.]+: \{\}$/d' \
+              -e '/^      caniuse-lite: [0-9.]+$/d'
+          }
+          diff <(git show HEAD:pnpm-lock.yaml | without_caniuse) <(without_caniuse < pnpm-lock.yaml) ||
+            fail 'pnpm-lock.yaml has changes unrelated to caniuse-lite.'
 
       - name: Generate token
         id: generate-token
@@ -57,11 +90,10 @@ jobs:
           commit-message: 'chore(deps): update Browserslist DB'
           title: 'chore(deps): update Browserslist DB'
           body: |
-            Updates caniuse-lite browser data in pnpm-lock.yaml using
-            the official update-browserslist-db tool.
+            Updates caniuse-lite browser data in pnpm-lock.yaml.
 
-            pnpm may also re-resolve unrelated dependencies while updating the lockfile.
-            Please review dependency changes (especially CodeMirror) before merging.
+            Only the caniuse-lite version and integrity are replaced.
+            The workflow fails if any other line of the lockfile changes.
 
             Renovate continues to maintain all dependencies and the lockfile.
             Merge manually after CI passes.
