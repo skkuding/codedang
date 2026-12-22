@@ -25,6 +25,27 @@ spec:
             requests:
               cpu: 0.2
               memory: 200Mi
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: 5525
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health/live
+              port: 5525
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 5525
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
           envFrom:
             - configMapRef:
                 name: frontend-env
