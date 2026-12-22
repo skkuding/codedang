@@ -109,6 +109,11 @@ modules:
       module  = "http_2xx",
     },
     {
+      name    = "client-api",
+      address = "http://client-api-server.client-api.svc.cluster.local:4000/api/health/ready",
+      module  = "http_2xx",
+    },
+    {
       name    = "frontend",
       address = "http://frontend.frontend.svc.cluster.local:5525/health/live",
       module  = "http_2xx",

@@ -9,6 +9,7 @@ import { LoggerModule } from 'nestjs-pino'
 import { JwtAuthGuard, JwtAuthModule } from '@libs/auth'
 import { CacheConfigService } from '@libs/cache'
 import { ClientExceptionFilter } from '@libs/exception'
+import { HealthModule } from '@libs/health'
 import {
   InstrumentationModule,
   openTelemetryModuleOption
@@ -46,6 +47,7 @@ import { WorkbookModule } from './workbook/workbook.module'
     }),
     PrismaModule,
     InternalModule,
+    HealthModule,
     AuthModule,
     ContestModule,
     GroupModule,
