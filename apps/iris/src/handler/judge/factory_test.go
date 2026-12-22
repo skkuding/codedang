@@ -106,6 +106,52 @@ func TestFactoryCreate(t *testing.T) {
 			assert.Equal(t, "C", jt.buildUnits[0].Language)
 		})
 	}
+
+	// Raw JSON, because a marshal/unmarshal round trip would hide a renamed wire tag.
+	const required = `"code":"int main(){}","language":"Cpp","problemId":31,"timeLimit":2500,"memoryLimit":512`
+	base := JudgeRequest{Code: "int main(){}", Language: "Cpp", ProblemId: 31, TimeLimit: 2500, MemoryLimit: 512}
+	with := func(mutate func(*JudgeRequest)) JudgeRequest {
+		req := base
+		mutate(&req)
+		return req
+	}
+
+	requestTests := []struct {
+		name string
+		body string
+		want JudgeRequest
+	}{
+		{
+			"every optional field set",
+			`{` + required + `,"userTestcases":[{"id":5,"in":"1 2","out":"3","hidden":true}],` +
+				`"stopOnNotAccepted":true,"judgeOnlyHiddenTestcases":true,"containHiddenTestcases":true,"isInteractive":true}`,
+			with(func(r *JudgeRequest) {
+				r.UserTestcases = &[]loader.ElementOut{{Id: 5, In: "1 2", Out: "3", Hidden: true}}
+				r.StopOnNotAccepted = true
+				r.JudgeOnlyHiddenTestcases = true
+				r.ContainHiddenTestcases = true
+				r.IsInteractive = true
+			}),
+		},
+		{"absent userTestcases stays nil", `{` + required + `}`, base},
+		{
+			"explicit empty userTestcases stays a non-nil empty slice",
+			`{` + required + `,"userTestcases":[]}`,
+			with(func(r *JudgeRequest) { r.UserTestcases = &[]loader.ElementOut{} }),
+		},
+	}
+	for _, tt := range requestTests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, _, _, _ := newFactory()
+			task, err := f.Create("judge", []byte(tt.body))
+
+			require.NoError(t, err)
+			jt, ok := task.(*Task)
+			require.True(t, ok)
+			require.NotNil(t, jt.req)
+			assert.Equal(t, tt.want, *jt.req)
+		})
+	}
 }
 
 func TestGetBuildUnits(t *testing.T) {
