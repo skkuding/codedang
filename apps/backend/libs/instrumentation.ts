@@ -73,7 +73,6 @@ class Instrumentation {
       new PrismaInstrumentation(),
       new PinoInstrumentation(),
       new AmqplibInstrumentation(),
-      // 힙·GC·이벤트 루프 지연 (v8js.*, nodejs.eventloop.*)
       new RuntimeNodeInstrumentation()
     ]
 
