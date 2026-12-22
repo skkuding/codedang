@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-heartbeat
+  namespace: node-heartbeat
+spec:
+  template:
+    spec:
+      containers:
+        - name: heartbeat
+          env:
+            - name: SENTRY_ENVIRONMENT
+              value: production
