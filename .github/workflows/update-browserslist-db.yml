@@ -44,35 +44,34 @@ jobs:
 
           old=$(sed -n 's/^  caniuse-lite@\(.*\): {}$/\1/p' pnpm-lock.yaml)
           [[ $old =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected one caniuse-lite version in pnpm-lock.yaml, found: '$old'"
-          if [[ $old == "$latest" ]]; then
-            echo "caniuse-lite $latest is already up to date."
-            exit 0
-          fi
-
-          sed -i \
-            -e "/^  caniuse-lite@$old:\$/{s/$old/$latest/;n;s|integrity: [^,}]*|integrity: $integrity|;}" \
-            -e "s/^  caniuse-lite@$old: {}\$/  caniuse-lite@$latest: {}/" \
-            -e "s/^      caniuse-lite: $old\$/      caniuse-lite: $latest/" \
-            pnpm-lock.yaml
+          # A lockfile that is already latest goes through the same checks unchanged.
+          update() {
+            if [[ $old == "$latest" ]]; then
+              cat
+              return
+            fi
+            sed \
+              -e "/^  caniuse-lite@$old:\$/{s/$old/$latest/;n;s|integrity: [^,}]*|integrity: $integrity|;}" \
+              -e "s/^  caniuse-lite@$old: {}\$/  caniuse-lite@$latest: {}/" \
+              -e "s/^      caniuse-lite: $old\$/      caniuse-lite: $latest/"
+          }
+          updated=$(mktemp)
+          update < pnpm-lock.yaml > "$updated"
+          cp "$updated" pnpm-lock.yaml
 
           pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
 
-          if grep -Eq "caniuse-lite(@|: )${old//./\\.}([^0-9]|$)" pnpm-lock.yaml; then
-            fail "caniuse-lite $old remains in pnpm-lock.yaml."
+          v=${latest//./\\.}
+          if grep 'caniuse-lite[@:]' pnpm-lock.yaml | grep -Evx "  caniuse-lite@$v:( \{\})?|      caniuse-lite: $v"; then
+            fail "pnpm-lock.yaml refers to caniuse-lite other than $latest."
           fi
           # --lockfile-only does not verify the integrity, so check it here.
           grep -A1 "^  caniuse-lite@$latest:\$" pnpm-lock.yaml | grep -Fq "integrity: $integrity}" ||
-            fail 'The caniuse-lite integrity was not updated.'
+            fail 'The caniuse-lite integrity does not match the registry.'
 
-          # Everything except the caniuse-lite lines must be unchanged.
-          without_caniuse() {
-            sed -E \
-              -e '/^  caniuse-lite@[0-9.]+:$/{N;/\n    resolution: \{integrity: [^ ,}]+\}$/d;}' \
-              -e '/^  caniuse-lite@[0-9.]+: \{\}$/d' \
-              -e '/^      caniuse-lite: [0-9.]+$/d'
-          }
-          diff <(git show HEAD:pnpm-lock.yaml | without_caniuse) <(without_caniuse < pnpm-lock.yaml) ||
-            fail 'pnpm-lock.yaml has changes unrelated to caniuse-lite.'
+          # The result must be exactly the committed lockfile with those replacements.
+          git show HEAD:pnpm-lock.yaml | update | diff - pnpm-lock.yaml ||
+            fail 'pnpm-lock.yaml has changes unrelated to the caniuse-lite update.'
 
       - name: Generate token
         id: generate-token
