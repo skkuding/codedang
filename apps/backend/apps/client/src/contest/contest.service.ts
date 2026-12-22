@@ -481,7 +481,7 @@ export class ContestService {
       number,
       Record<number, number>
     > = {}
-    if (beforeFreezeSubmissionCounts) {
+    if (contest.freezeTime && beforeFreezeSubmissionCounts) {
       for (const {
         userId,
         problemId,
