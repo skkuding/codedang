@@ -64,6 +64,26 @@ func (f *fixture) run(ctx context.Context) {
 	f.task.RunAction(ctx, "42", f.rec.send)
 }
 
+type caseVerdict struct {
+	testcaseID int
+	code       handler.ResultCode
+}
+
+// assertVerdicts checks the testcase ids and verdicts, in order, of both the
+// individually sent responses and the aggregated submission.
+func assertVerdicts(t *testing.T, rec *recorder, want []caseVerdict) {
+	t.Helper()
+	var sent, aggregated []caseVerdict
+	for _, jr := range rec.judgeResponses(t) {
+		sent = append(sent, caseVerdict{decodeResult(t, jr).TestcaseId, jr.JudgeResultCode})
+	}
+	for _, jr := range rec.submission(t).JudgeResults {
+		aggregated = append(aggregated, caseVerdict{decodeResult(t, *jr).TestcaseId, jr.JudgeResultCode})
+	}
+	assert.Equal(t, want, sent, "individual responses")
+	assert.Equal(t, want, aggregated, "aggregated submission")
+}
+
 func TestRunActionBuildUnitMissing(t *testing.T) {
 	for name, units := range map[string][]*build.BuildUnit{"nil": nil, "empty": {}, "nil first": {nil}} {
 		t.Run(name, func(t *testing.T) {
@@ -337,12 +357,15 @@ func TestRunActionCgroupCleanup(t *testing.T) {
 }
 
 func TestRunActionStopOnNotAccepted(t *testing.T) {
-	failFirst := func(call int, _ sandbox.RunRequest, _ []byte) (sandbox.RunResult, error) {
-		if call == 0 {
-			return sandbox.RunResult{Output: []byte("bad")}, nil
+	failCall := func(failing int) func(int, sandbox.RunRequest, []byte) (sandbox.RunResult, error) {
+		return func(call int, _ sandbox.RunRequest, _ []byte) (sandbox.RunResult, error) {
+			if call == failing {
+				return sandbox.RunResult{Output: []byte("bad")}, nil
+			}
+			return sandbox.RunResult{Output: []byte("ok")}, nil
 		}
-		return sandbox.RunResult{Output: []byte("ok")}, nil
 	}
+	failFirst := failCall(0)
 
 	t.Run("remaining cases are canceled", func(t *testing.T) {
 		req := baseReq()
@@ -363,13 +386,32 @@ func TestRunActionStopOnNotAccepted(t *testing.T) {
 		assert.Len(t, f.rec.submission(t).JudgeResults, 4)
 	})
 
-	t.Run("failure on the last case cancels nothing", func(t *testing.T) {
+	t.Run("failure after an accepted case cancels only the cases after it", func(t *testing.T) {
 		req := baseReq()
 		req.StopOnNotAccepted = true
-		f := newFixture(req, cases(1), failFirst)
+		f := newFixture(req, cases(3), failCall(1))
 		f.run(context.Background())
 
-		assert.Len(t, f.rec.judgeResponses(t), 1)
+		assert.Equal(t, []string{"in1", "in2"}, f.sb.inputs)
+		assertVerdicts(t, f.rec, []caseVerdict{
+			{1, handler.ACCEPTED},
+			{2, handler.WRONG_ANSWER},
+			{3, handler.CANCELED},
+		})
+	})
+
+	t.Run("failure on the last of several cases cancels nothing", func(t *testing.T) {
+		req := baseReq()
+		req.StopOnNotAccepted = true
+		f := newFixture(req, cases(3), failCall(2))
+		f.run(context.Background())
+
+		assert.Equal(t, []string{"in1", "in2", "in3"}, f.sb.inputs)
+		assertVerdicts(t, f.rec, []caseVerdict{
+			{1, handler.ACCEPTED},
+			{2, handler.ACCEPTED},
+			{3, handler.WRONG_ANSWER},
+		})
 	})
 
 	t.Run("accepted cases continue", func(t *testing.T) {
