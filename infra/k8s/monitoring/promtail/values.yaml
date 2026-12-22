@@ -73,6 +73,7 @@ config:
           matches: >-
             _SYSTEMD_UNIT=k3s.service
             _SYSTEMD_UNIT=k3s-agent.service
+            _SYSTEMD_UNIT=kubelet.service
             _SYSTEMD_UNIT=containerd.service
             _SYSTEMD_UNIT=systemd-logind.service
         relabel_configs:
