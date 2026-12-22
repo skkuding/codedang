@@ -232,10 +232,14 @@ describe('GroupService', () => {
       const fixtureIds = [
         groupWithMembersId,
         await createGroupWithMembers([], config),
+        await createGroupWithMembers([], config),
         await createGroupWithMembers([], config)
       ]
       const { total } = await service.getGroups(null, 1)
       const take = 2
+      const lastPageSize = total % take
+      // A partial last page is what exposes off-by-one errors at the end of pagination
+      expect(lastPageSize).to.be.within(1, fixtureIds.length)
 
       const pageSizes: number[] = []
       const groups: { id: number; memberNum: number }[] = []
@@ -250,10 +254,14 @@ describe('GroupService', () => {
       }
 
       const ids = groups.map(({ id }) => id)
-      expect(pageSizes.slice(0, -1)).to.deep.equal(
-        new Array(pageSizes.length - 1).fill(take)
+      expect(pageSizes).to.deep.equal([
+        ...new Array(Math.floor(total / take)).fill(take),
+        lastPageSize
+      ])
+      // Fixtures are created last, so they hold the highest ids
+      expect(ids.slice(-lastPageSize)).to.deep.equal(
+        fixtureIds.slice(-lastPageSize)
       )
-      expect(pageSizes[pageSizes.length - 1]).to.be.within(1, take)
       expect(ids).to.deep.equal([...ids].sort((a, b) => a - b))
       expect(new Set(ids).size).to.equal(ids.length)
       expect(ids).to.have.lengthOf(total)
@@ -562,6 +570,10 @@ describe('GroupService', () => {
         userId,
         8
       ])
+      const secondAssignmentId = await createAssignmentWithRecords(courseId, [
+        userId,
+        8
+      ])
       const otherAssignmentId = await createAssignmentWithRecords(
         otherCourseId,
         [userId]
@@ -570,9 +582,10 @@ describe('GroupService', () => {
       await service.leaveGroup(userId, courseId)
 
       await expectRecordOwners(
-        [assignmentId, otherAssignmentId],
+        [assignmentId, secondAssignmentId, otherAssignmentId],
         [
           { assignmentId, userId: 8 },
+          { assignmentId: secondAssignmentId, userId: 8 },
           { assignmentId: otherAssignmentId, userId }
         ]
       )
