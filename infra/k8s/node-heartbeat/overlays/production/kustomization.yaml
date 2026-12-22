@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: DaemonSet
+      name: node-heartbeat
+    patch: |
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: node-heartbeat
+      spec:
+        template:
+          spec:
+            containers:
+              - name: heartbeat
+                env:
+                  - name: SENTRY_ENVIRONMENT
+                    value: production
