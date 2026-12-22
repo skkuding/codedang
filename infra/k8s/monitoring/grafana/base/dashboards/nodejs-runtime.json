@@ -24,7 +24,6 @@
         },
         "multi": true,
         "includeAll": true,
-        "allValue": ".*",
         "current": {
           "text": "All",
           "value": "$__all"
@@ -228,7 +227,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service_name, v8js_gc_type) (rate(v8js_gc_duration_seconds_sum{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"}[$__rate_interval]))",
+          "expr": "avg by (service_name, v8js_gc_type) (rate(v8js_gc_duration_seconds_sum{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"}[$__rate_interval]))",
           "legendFormat": "{{service_name}} {{v8js_gc_type}}",
           "range": true
         }
