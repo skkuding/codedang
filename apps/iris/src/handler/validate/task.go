@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"sync"
 
 	"github.com/skkuding/codedang/apps/iris/src/handler"
@@ -19,7 +18,7 @@ import (
 type Task struct {
 	req        *ValidateRequest
 	buildUnits []*build.BuildUnit
-	tcManager  testcase.TestcaseReader
+	tcManager  testcase.InputTestcaseReader
 	sandbox    sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs]
 	logger     logger.Logger
 }
@@ -56,7 +55,7 @@ func (t *Task) RunAction(ctx context.Context, _ string, resultSender handler.Res
 		return
 	}
 
-	tc, err := t.tcManager.GetTestcase(ctx, strconv.Itoa(validReq.ProblemId), testcase.PUBLIC_ONLY)
+	tc, err := t.tcManager.GetInputs(ctx, validReq.ProblemId, validReq.TestcaseIds, testcase.PUBLIC_ONLY)
 	if err != nil {
 		resultSender(handler.ResultMessage{Result: nil, Err: handler.NewTaskError("validate", handler.TESTCASE_ERROR, logger.ERROR, fmt.Errorf("get testcase failed: %w", err))})
 		return

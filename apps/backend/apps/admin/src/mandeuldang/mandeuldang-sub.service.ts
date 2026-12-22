@@ -165,17 +165,10 @@ export class MandeuldangSubscriptionService implements OnModuleInit {
     let testFileData: Prisma.MandeuldangTestFileCreateManyInput[] = []
 
     if (isSuccess && msg.toolResult?.testcaseIds?.length) {
-      const fileRequests = msg.toolResult?.testcaseIds.flatMap((testcaseId) => {
-        const baseName = String(testcaseId)
-        return (['in', 'out'] as const).map((ext) => ({
-          fileName: `${baseName}.${ext}`,
-          baseName,
-          ext
-        }))
-      })
-
       testFileData = await Promise.all(
-        fileRequests.map(async ({ fileName, baseName, ext }) => {
+        msg.toolResult.testcaseIds.map(async (testcaseId) => {
+          const baseName = String(testcaseId)
+          const fileName = `${baseName}.in`
           const filePath = `${problemId}/${fileName}`
           const fileSize = await this.storageService.getObjectSize(
             filePath,
@@ -186,7 +179,7 @@ export class MandeuldangSubscriptionService implements OnModuleInit {
             problemId,
             fileName,
             baseName,
-            fileType: ext === 'in' ? TestFileType.IN : TestFileType.OUT,
+            fileType: TestFileType.IN,
             filePath,
             fileSize: BigInt(fileSize)
           }

@@ -12,6 +12,7 @@ type ValidateRequest struct {
 	ProblemId     int    `json:"problemId"`
 	Language      string `json:"language"`
 	ValidatorCode string `json:"validatorCode"`
+	TestcaseIds   []int  `json:"testcaseIds"`
 }
 
 func (r ValidateRequest) Validate() (*ValidateRequest, error) {
@@ -26,6 +27,20 @@ func (r ValidateRequest) Validate() (*ValidateRequest, error) {
 	}
 	if r.ValidatorCode == "" {
 		return nil, fmt.Errorf("validatorCode must not be empty")
+	}
+	if len(r.TestcaseIds) == 0 {
+		return nil, fmt.Errorf("testcaseIds must not be empty")
+	}
+
+	seen := make(map[int]struct{}, len(r.TestcaseIds))
+	for _, id := range r.TestcaseIds {
+		if id <= 0 {
+			return nil, fmt.Errorf("testcaseId must be positive: %d", id)
+		}
+		if _, exists := seen[id]; exists {
+			return nil, fmt.Errorf("duplicate testcaseId: %d", id)
+		}
+		seen[id] = struct{}{}
 	}
 	return &r, nil
 }

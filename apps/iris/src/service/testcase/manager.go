@@ -23,10 +23,30 @@ type TestcaseWriter interface {
 	SaveTestcase(ctx context.Context, problemId string, hidden bool, data []loader.ElementIn) ([]int, error)
 }
 
+type InputTestcaseWriter interface {
+	SaveInputs(
+		ctx context.Context,
+		problemId string,
+		hidden bool,
+		data []loader.ElementIn,
+	) ([]int, error)
+}
+
+type InputTestcaseReader interface {
+	GetInputs(
+		ctx context.Context,
+		problemId int,
+		testcaseIds []int,
+		testcaseFilter TestcaseFilterCode,
+	) (Testcase, error)
+}
+
 type TestcaseManager interface {
 	TestcaseReader
 	TestcaseWriter
 	SolutionTestcaseStore
+	InputTestcaseWriter
+	InputTestcaseReader
 }
 
 type testcaseManager struct {
@@ -233,4 +253,94 @@ func (t *testcaseManager) SaveOutput(
 	}
 
 	return t.s3Manager.PutOutput(ctx, problemId, testcaseId, output, hidden)
+}
+
+// SaveInputs allocates testcase IDs and stores inputs without activating them.
+func (t *testcaseManager) SaveInputs(
+	ctx context.Context,
+	problemId string,
+	hidden bool,
+	data []loader.ElementIn,
+) ([]int, error) {
+	parsedProblemID, err := strconv.Atoi(problemId)
+	if err != nil || parsedProblemID <= 0 {
+		return nil, fmt.Errorf("invalid problemId %q", problemId)
+	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("input testcases must not be empty")
+	}
+
+	for i := range data {
+		data[i].ProblemId = parsedProblemID
+		data[i].Hidden = hidden
+	}
+
+	ids, err := t.database.SavePending(ctx, data)
+	if err != nil {
+		return nil, fmt.Errorf("SaveInputs: save metadata: %w", err)
+	}
+
+	for i, element := range data {
+		if err := t.s3Manager.PutInput(
+			ctx,
+			parsedProblemID,
+			ids[i],
+			element.In,
+			element.Hidden,
+		); err != nil {
+			t.discardPending(ctx, parsedProblemID, ids)
+			return nil, fmt.Errorf("SaveInputs: upload input: %w", err)
+		}
+	}
+
+	return ids, nil
+}
+
+// GetInputs reads only the explicitly requested input files.
+func (t *testcaseManager) GetInputs(
+	ctx context.Context,
+	problemId int,
+	testcaseIds []int,
+	testcaseFilter TestcaseFilterCode,
+) (Testcase, error) {
+	if problemId <= 0 {
+		return Testcase{}, fmt.Errorf("problemId must be positive")
+	}
+	if len(testcaseIds) == 0 {
+		return Testcase{}, fmt.Errorf("testcaseIds must not be empty")
+	}
+
+	seen := make(map[int]struct{}, len(testcaseIds))
+	for _, id := range testcaseIds {
+		if id <= 0 {
+			return Testcase{}, fmt.Errorf("testcaseId must be positive: %d", id)
+		}
+		if _, exists := seen[id]; exists {
+			return Testcase{}, fmt.Errorf("duplicate testcaseId: %d", id)
+		}
+		seen[id] = struct{}{}
+	}
+
+	elements := make([]loader.ElementOut, 0, len(testcaseIds))
+	for _, id := range testcaseIds {
+		element, err := t.GetInput(ctx, problemId, id)
+		if err != nil {
+			return Testcase{}, fmt.Errorf("GetInputs: testcase %d: %w", id, err)
+		}
+
+		if testcaseFilter == PUBLIC_ONLY && element.Hidden {
+			continue
+		}
+		if testcaseFilter == HIDDEN_ONLY && !element.Hidden {
+			continue
+		}
+
+		elements = append(elements, element)
+	}
+
+	if len(elements) == 0 {
+		return Testcase{}, fmt.Errorf("no input testcases match the requested filter")
+	}
+
+	return Testcase{Elements: elements}, nil
 }

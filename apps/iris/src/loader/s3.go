@@ -310,6 +310,33 @@ func (s *S3Manager) GetInput(
 	}, nil
 }
 
+// PutInput writes only the input of a newly allocated testcase.
+func (s *S3Manager) PutInput(
+	ctx context.Context,
+	problemId int,
+	testcaseId int,
+	input string,
+	hidden bool,
+) error {
+	key := fmt.Sprintf("%d/%d.in", problemId, testcaseId)
+	tagging := "hidden=false"
+	if hidden {
+		tagging = "hidden=true"
+	}
+
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:  aws.String(s.bucket),
+		Key:     aws.String(key),
+		Body:    strings.NewReader(input),
+		Tagging: aws.String(tagging),
+	})
+	if err != nil {
+		return fmt.Errorf("put input %s: %w", key, err)
+	}
+
+	return nil
+}
+
 // PutOutput writes only the output of an existing testcase.
 func (s *S3Manager) PutOutput(
 	ctx context.Context,

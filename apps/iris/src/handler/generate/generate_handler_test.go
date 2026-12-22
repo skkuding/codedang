@@ -122,52 +122,6 @@ func TestGenerateValidate(t *testing.T) {
 		assert.EqualError(t, err, "generatorArgs element exceeds 256 bytes")
 	})
 
-	t.Run("solution code without language", func(t *testing.T) {
-		t.Parallel()
-		req := GenerateRequest{
-			ProblemId:         1,
-			GeneratorLanguage: "C",
-			GeneratorCode:     "print('')",
-			TestcaseCount:     5,
-			SolutionCode:      "int main(){}",
-		}
-		result, err := req.Validate()
-
-		assert.Nil(t, result)
-		assert.EqualError(t, err, "solutionCode and solutionLanguage must be provided together")
-	})
-
-	t.Run("solution language without code", func(t *testing.T) {
-		t.Parallel()
-		req := GenerateRequest{
-			ProblemId:         1,
-			GeneratorLanguage: "C",
-			GeneratorCode:     "print('')",
-			TestcaseCount:     5,
-			SolutionLanguage:  "C",
-		}
-		result, err := req.Validate()
-
-		assert.Nil(t, result)
-		assert.EqualError(t, err, "solutionCode and solutionLanguage must be provided together")
-	})
-
-	t.Run("unsupported solutionLanguage", func(t *testing.T) {
-		t.Parallel()
-		req := GenerateRequest{
-			ProblemId:         1,
-			GeneratorLanguage: "C",
-			GeneratorCode:     "print('')",
-			TestcaseCount:     5,
-			SolutionLanguage:  "COBOL",
-			SolutionCode:      "int main(){}",
-		}
-		result, err := req.Validate()
-
-		assert.Nil(t, result)
-		assert.EqualError(t, err, "unsupported solutionLanguage: COBOL")
-	})
-
 	t.Run("valid request", func(t *testing.T) {
 		t.Parallel()
 		req := GenerateRequest{
@@ -182,19 +136,4 @@ func TestGenerateValidate(t *testing.T) {
 		assert.Nil(t, err)
 	})
 
-	t.Run("valid request with solution", func(t *testing.T) {
-		t.Parallel()
-		req := GenerateRequest{
-			ProblemId:         1,
-			GeneratorLanguage: "C",
-			GeneratorCode:     "int main(){}",
-			TestcaseCount:     5,
-			SolutionLanguage:  "C",
-			SolutionCode:      "int main(){}",
-		}
-		result, err := req.Validate()
-
-		assert.NotNil(t, result)
-		assert.Nil(t, err)
-	})
 }

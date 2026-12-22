@@ -19,7 +19,7 @@ import (
 type Task struct {
 	req        *GenerateRequest
 	buildUnits []*build.BuildUnit
-	tcManager  testcase.TestcaseWriter
+	tcManager  testcase.InputTestcaseWriter
 	sandbox    sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs]
 	logger     logger.Logger
 }
@@ -46,14 +46,11 @@ func (t *Task) GetBuildUnits() []*build.BuildUnit {
 func (t *Task) RunAction(ctx context.Context, _ string, sendResult handler.ResultSender) {
 	validReq := t.req
 	var generatorUnit *build.BuildUnit
-	var solutionUnit *build.BuildUnit
 
-	for _, u := range t.buildUnits {
-		switch u.Name {
-		case GeneratorUnitName:
-			generatorUnit = u
-		case SolutionUnitName:
-			solutionUnit = u
+	for _, unit := range t.buildUnits {
+		if unit.Name == GeneratorUnitName {
+			generatorUnit = unit
+			break
 		}
 	}
 
@@ -80,7 +77,7 @@ func (t *Task) RunAction(ctx context.Context, _ string, sendResult handler.Resul
 		return
 	}
 
-	collected, generateErrors, runErr := t.runGenerations(ctx, count, generatorUnit, solutionUnit, limits)
+	collected, generateErrors, runErr := t.runGenerations(ctx, count, generatorUnit, limits)
 	if runErr != nil {
 		sendResult(handler.ResultMessage{
 			Result: nil,
@@ -104,7 +101,7 @@ func (t *Task) RunAction(ctx context.Context, _ string, sendResult handler.Resul
 		return
 	}
 
-	testcaseIds, err := t.tcManager.SaveTestcase(
+	testcaseIds, err := t.tcManager.SaveInputs(
 		ctx,
 		strconv.Itoa(validReq.ProblemId),
 		false,
@@ -148,7 +145,6 @@ func (t *Task) runGenerations(
 	ctx context.Context,
 	count int,
 	generatorUnit *build.BuildUnit,
-	solutionUnit *build.BuildUnit,
 	limits handler.ToolExecutionLimits,
 ) ([]loader.ElementIn, []GenerateTestcaseError, error) {
 	// Sandbox processes are external to Go's GMP scheduler. Keep the default
@@ -178,7 +174,7 @@ func (t *Task) runGenerations(
 	worker := func() {
 		defer wg.Done()
 		for i := range jobs {
-			pair, genErr := t.generateOneWithRetry(i, generatorUnit, solutionUnit, limits, retryCount)
+			pair, genErr := t.generateOneWithRetry(i, generatorUnit, limits, retryCount)
 			if genErr != nil {
 				t.logger.Log(logger.ERROR, fmt.Sprintf(
 					"Error generating testcase %d for problemId %d: %s",
@@ -228,12 +224,11 @@ schedule:
 func (t *Task) generateOneWithRetry(
 	index int,
 	generatorUnit *build.BuildUnit,
-	solutionUnit *build.BuildUnit,
 	limits handler.ToolExecutionLimits,
 	retryCount int,
 ) (loader.ElementIn, *GenerateTestcaseError) {
 	for attempt := 0; ; attempt++ {
-		pair, generateErr := t.generateOneSafely(index, generatorUnit, solutionUnit, limits)
+		pair, generateErr := t.generateOneSafely(index, generatorUnit, limits)
 		if generateErr == nil || !isRetryableGenerationError(generateErr) || attempt == retryCount {
 			return pair, generateErr
 		}
@@ -248,7 +243,6 @@ func isRetryableGenerationError(generateErr *GenerateTestcaseError) bool {
 func (t *Task) generateOneSafely(
 	index int,
 	generatorUnit *build.BuildUnit,
-	solutionUnit *build.BuildUnit,
 	limits handler.ToolExecutionLimits,
 ) (pair loader.ElementIn, generateErr *GenerateTestcaseError) {
 	defer func() {
@@ -259,13 +253,12 @@ func (t *Task) generateOneSafely(
 			}
 		}
 	}()
-	return t.generateOne(index, generatorUnit, solutionUnit, limits)
+	return t.generateOne(index, generatorUnit, limits)
 }
 
 func (t *Task) generateOne(
 	index int,
 	generatorUnit *build.BuildUnit,
-	solutionUnit *build.BuildUnit,
 	limits handler.ToolExecutionLimits,
 ) (loader.ElementIn, *GenerateTestcaseError) {
 	runResult, err := generatorUnit.Run(t.sandbox, sandbox.RunRequest{
@@ -285,31 +278,9 @@ func (t *Task) generateOne(
 		}
 	}
 
-	out := []byte{}
-	if solutionUnit != nil && t.req.SolutionCode != "" {
-		solutionRunResult, solutionErr := solutionUnit.Run(t.sandbox, sandbox.RunRequest{
-			Order:       index,
-			TimeLimit:   limits.TimeLimit,
-			MemoryLimit: limits.MemoryLimit,
-			ExtraArgs:   []string{},
-		}, runResult.Output)
-		if solutionErr != nil {
-			return loader.ElementIn{}, &GenerateTestcaseError{Index: index, Message: fmt.Sprintf("solution run failed: %v", solutionErr), retryable: true}
-		}
-		if solutionRunResult.ExecResult.StatusCode != sandbox.RUN_SUCCESS {
-			return loader.ElementIn{}, &GenerateTestcaseError{
-				Index:   index,
-				Message: fmt.Sprintf("solution execution failed at index %d, status: %v", index, solutionRunResult.ExecResult.StatusCode),
-				Stderr:  string(solutionRunResult.ErrOutput),
-			}
-		}
-		out = solutionRunResult.Output
-	}
-
 	return loader.ElementIn{
 		Id:     index + 1,
 		In:     string(runResult.Output),
-		Out:    string(out),
 		Hidden: false,
 	}, nil
 }

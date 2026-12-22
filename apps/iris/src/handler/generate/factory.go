@@ -13,12 +13,12 @@ import (
 )
 
 type Factory struct {
-	tcManager testcase.TestcaseWriter
+	tcManager testcase.InputTestcaseWriter
 	sandbox   sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs]
 	logger    logger.Logger
 }
 
-func NewFactory(tcManager testcase.TestcaseWriter, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger) *Factory {
+func NewFactory(tcManager testcase.InputTestcaseWriter, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger) *Factory {
 	return &Factory{
 		tcManager: tcManager,
 		sandbox:   sandbox,
@@ -44,13 +44,6 @@ func (f *Factory) Create(taskType string, data []byte) (handler.Task, error) {
 			Code:     validReq.GeneratorCode,
 			Language: validReq.GeneratorLanguage,
 		},
-	}
-	if validReq.SolutionCode != "" {
-		buildUnits = append(buildUnits, &build.BuildUnit{
-			Name:     "solution",
-			Code:     validReq.SolutionCode,
-			Language: validReq.SolutionLanguage,
-		})
 	}
 
 	task := &Task{

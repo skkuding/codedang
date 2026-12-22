@@ -24,7 +24,7 @@ export class MandeuldangPublicationService {
     generatorArgs: string[],
     testcaseCount: number
   ) {
-    //DB에서 generator, solution 조회
+    // DB에서 Generator 조회
     const generator = await this.prisma.mandeuldangTool.findUniqueOrThrow({
       where: {
         // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -35,14 +35,10 @@ export class MandeuldangPublicationService {
       }
     })
 
-    const solution = await this.prisma.mandeuldangSolution.findUniqueOrThrow({
-      where: { problemId }
-    })
-
-    const [generatorCode, solutionCode] = await Promise.all([
-      this.storageService.readObject(generator.filePath, 'mandeuldang'),
-      this.storageService.readObject(solution.filePath, 'mandeuldang')
-    ])
+    const generatorCode = await this.storageService.readObject(
+      generator.filePath,
+      'mandeuldang'
+    )
 
     const request = await this.prisma.mandeuldangRunRequest.create({
       data: {
@@ -53,14 +49,12 @@ export class MandeuldangPublicationService {
       }
     })
 
-    //실행 요청 메시지 publish
     try {
       await this.amqpService.publishGeneratorMessage(request.id, problemId, {
+        problemId,
         generatorLanguage: Language.Cpp,
         generatorCode,
         generatorArgs,
-        solutionLanguage: solution.language,
-        solutionCode,
         testcaseCount
       })
     } catch (error) {
@@ -74,50 +68,7 @@ export class MandeuldangPublicationService {
     return request
   }
 
-  async publishValidatorMessage(problemId: number, requesterId: number) {
-    const validator = await this.prisma.mandeuldangTool.findUniqueOrThrow({
-      where: {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        problemId_toolType: { problemId, toolType: ToolType.Validator }
-      }
-    })
-
-    const validatorCode = await this.storageService.readObject(
-      validator.filePath,
-      'mandeuldang'
-    )
-
-    const request = await this.prisma.mandeuldangRunRequest.create({
-      data: {
-        problemId,
-        requesterId,
-        toolType: ToolType.Validator,
-        status: MandeuldangRunStatus.Pending
-      }
-    })
-
-    try {
-      await this.amqpService.publishValidatorMessage(request.id, problemId, {
-        problemId,
-        language: Language.Cpp,
-        validatorCode
-      })
-    } catch (error) {
-      await this.prisma.mandeuldangRunRequest.update({
-        where: { id: request.id },
-        data: { status: MandeuldangRunStatus.Failed, completedAt: new Date() }
-      })
-      throw error
-    }
-
-    return request
-  }
-
-  async publishSolutionMessage(problemId: number, requesterId: number) {
-    const solution = await this.prisma.mandeuldangSolution.findUniqueOrThrow({
-      where: { problemId }
-    })
-
+  private async getInputTestcaseIds(problemId: number): Promise<number[]> {
     const inputFiles = await this.prisma.mandeuldangTestFile.findMany({
       where: {
         problemId,
@@ -131,7 +82,7 @@ export class MandeuldangPublicationService {
 
     if (inputFiles.length === 0) {
       throw new UnprocessableDataException(
-        'Generate input testcases before running the solution'
+        'Generate input testcases before running the tool'
       )
     }
 
@@ -156,7 +107,58 @@ export class MandeuldangPublicationService {
       throw new UnprocessableDataException('Duplicate input testcase IDs')
     }
 
-    testcaseIds.sort((a, b) => a - b)
+    return testcaseIds.sort((a, b) => a - b)
+  }
+
+  async publishValidatorMessage(problemId: number, requesterId: number) {
+    const testcaseIds = await this.getInputTestcaseIds(problemId)
+
+    const validator = await this.prisma.mandeuldangTool.findUniqueOrThrow({
+      where: {
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        problemId_toolType: { problemId, toolType: ToolType.Validator }
+      }
+    })
+
+    const validatorCode = await this.storageService.readObject(
+      validator.filePath,
+      'mandeuldang'
+    )
+
+    const request = await this.prisma.mandeuldangRunRequest.create({
+      data: {
+        problemId,
+        requesterId,
+        toolType: ToolType.Validator,
+        status: MandeuldangRunStatus.Pending,
+        requestArgs: { testcaseIds }
+      }
+    })
+
+    try {
+      await this.amqpService.publishValidatorMessage(request.id, problemId, {
+        problemId,
+        language: Language.Cpp,
+        validatorCode,
+        testcaseIds
+      })
+    } catch (error) {
+      await this.prisma.mandeuldangRunRequest.update({
+        where: { id: request.id },
+        data: { status: MandeuldangRunStatus.Failed, completedAt: new Date() }
+      })
+      throw error
+    }
+
+    return request
+  }
+
+  async publishSolutionMessage(problemId: number, requesterId: number) {
+    const solution = await this.prisma.mandeuldangSolution.findUniqueOrThrow({
+      where: { problemId }
+    })
+
+    const testcaseIds = await this.getInputTestcaseIds(problemId)
 
     const solutionCode = await this.storageService.readObject(
       solution.filePath,

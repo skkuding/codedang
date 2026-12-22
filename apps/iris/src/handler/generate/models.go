@@ -11,8 +11,6 @@ type GenerateRequest struct {
 	GeneratorLanguage string   `json:"generatorLanguage"`
 	GeneratorCode     string   `json:"generatorCode"`
 	GeneratorArgs     []string `json:"generatorArgs"`
-	SolutionLanguage  string   `json:"solutionLanguage,omitempty"`
-	SolutionCode      string   `json:"solutionCode,omitempty"`
 	TestcaseCount     int      `json:"testcaseCount"`
 }
 
@@ -22,7 +20,6 @@ const maxArgLength = 256
 
 const (
 	GeneratorUnitName = "generator"
-	SolutionUnitName  = "solution"
 )
 
 func (r GenerateRequest) Validate() (*GenerateRequest, error) {
@@ -51,12 +48,6 @@ func (r GenerateRequest) Validate() (*GenerateRequest, error) {
 		if len(arg) > maxArgLength {
 			return nil, fmt.Errorf("generatorArgs element exceeds %d bytes", maxArgLength)
 		}
-	}
-	if (r.SolutionCode == "") != (r.SolutionLanguage == "") {
-		return nil, fmt.Errorf("solutionCode and solutionLanguage must be provided together")
-	}
-	if r.SolutionLanguage != "" && !sandbox.Language(r.SolutionLanguage).IsValid() {
-		return nil, fmt.Errorf("unsupported solutionLanguage: %s", r.SolutionLanguage)
 	}
 	return &r, nil
 }

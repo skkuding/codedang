@@ -13,12 +13,12 @@ import (
 )
 
 type Factory struct {
-	tcManager testcase.TestcaseReader
+	tcManager testcase.InputTestcaseReader
 	sandbox   sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs]
 	logger    logger.Logger
 }
 
-func NewFactory(tcManager testcase.TestcaseReader, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger) *Factory {
+func NewFactory(tcManager testcase.InputTestcaseReader, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger) *Factory {
 	return &Factory{
 		tcManager: tcManager,
 		sandbox:   sandbox,
