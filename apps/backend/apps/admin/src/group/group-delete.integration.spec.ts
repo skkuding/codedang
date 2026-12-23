@@ -15,7 +15,9 @@ const integration = process.env.BLUEPRINT_TEST_DATABASE_URL
 integration('Blueprint Section deletion database transactions', () => {
   // describe.skip이어도 이 본문은 실행되므로, env가 없을 때 url: undefined를 넘기면 생성자가 throw합니다.
   const url = process.env.BLUEPRINT_TEST_DATABASE_URL
-  const db = new PrismaClient(url ? { datasources: { db: { url } } } : {})
+  const db = new PrismaClient(
+    url ? { datasources: { db: { url } } } : undefined
+  )
   const service = new GroupService(db as PrismaService, {} as Cache)
 
   let user: AuthenticatedUser
