@@ -4,6 +4,9 @@ kind: Kustomization
 resources:
   - cluster-issuer-dns01.yaml
   - cluster-issuer-http01.yaml
-
+  - hsts.yaml
+  - gateway.yaml
+  - TLSRedirect.yaml
+  - internal-deny-route.yaml
 commonAnnotations:
   managed-by: kustomize

@@ -3,8 +3,24 @@ output "testcase_bucket" {
   sensitive = true
 }
 
+output "media_cdn_url" {
+  value = "https://${local.media_cdn_domain}"
+}
+
+output "media_cdn_distribution_id" {
+  value = aws_cloudfront_distribution.media.id
+}
+
+output "media_cdn_domain_name" {
+  value = aws_cloudfront_distribution.media.domain_name
+}
+
+output "media_cdn_hosted_zone_id" {
+  value = aws_cloudfront_distribution.media.hosted_zone_id
+}
+
 output "database_url" {
-  value     = "postgres://${aws_db_instance.postgres.username}:${random_password.postgres_password.result}@${aws_db_instance.postgres.address}:${aws_db_instance.postgres.port}/skkuding?schema=public"
+  value     = local.database_url
   sensitive = true
 }
 

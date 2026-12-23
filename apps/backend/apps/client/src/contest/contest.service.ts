@@ -26,7 +26,6 @@ const contestSelectOption = {
   endTime: true,
   registerDueTime: true,
   freezeTime: true,
-  invitationCode: true,
   enableCopyPaste: true,
   isJudgeResultVisible: true,
   posterUrl: true,
@@ -63,13 +62,11 @@ export class ContestService {
 
     const registeredContestIds = new Set<number>()
     if (userId) {
-      const userRecords = await this.prisma.contestRecord.findMany({
-        where: { userId },
+      const userContests = await this.prisma.userContest.findMany({
+        where: { userId, role: ContestRole.Participant },
         select: { contestId: true }
       })
-      userRecords.forEach((record) =>
-        registeredContestIds.add(record.contestId)
-      )
+      userContests.forEach((uc) => registeredContestIds.add(uc.contestId))
     }
 
     const searchFilter = search
@@ -78,7 +75,7 @@ export class ContestService {
 
     const contests = await this.prisma.contest.findMany({
       where: searchFilter,
-      orderBy: [{ startTime: 'asc' }, { endTime: 'asc' }],
+      orderBy: [{ startTime: 'asc' }, { endTime: 'asc' }, { id: 'asc' }],
       select: contestSelectOption
     })
 
@@ -172,20 +169,14 @@ export class ContestService {
     const contestDetailSelect: Prisma.ContestSelect = {
       ...contestSelectOption,
       description: true,
-      createTime: true
+      createTime: true,
+      invitationCode: true
     }
 
     if (userId) {
-      contestDetailSelect.contestRecord = {
-        where: { userId },
-        select: { userId: true }
-      }
       contestDetailSelect.userContest = {
         where: {
-          userId,
-          role: {
-            in: [ContestRole.Admin, ContestRole.Manager, ContestRole.Reviewer]
-          }
+          userId
         },
         select: { role: true }
       }
@@ -221,15 +212,21 @@ export class ContestService {
         navigate('next')
       ])
 
-      const { invitationCode, contestRecord, userContest, ...contestDetails } =
+      const { invitationCode, userContest, ...contestDetails } =
         contestResult as typeof contestResult & {
-          contestRecord?: { userId: number }[]
           userContest?: { role: ContestRole }[]
         }
 
       const invitationCodeExists = invitationCode != null
-      const isRegistered = !!contestRecord?.length
-      const isPrivilegedRole = !!userContest?.length
+      const isRegistered =
+        userContest?.some((uc) => uc.role === ContestRole.Participant) ?? false
+      const isPrivilegedRole =
+        userContest?.some(
+          (uc) =>
+            uc.role === ContestRole.Admin ||
+            uc.role === ContestRole.Manager ||
+            uc.role === ContestRole.Reviewer
+        ) ?? false
 
       return {
         ...contestDetails,
@@ -275,9 +272,8 @@ export class ContestService {
           invitationCode: true
         }
       }),
-      this.prisma.contestRecord.findFirst({
-        where: { userId, contestId },
-        select: { id: true }
+      this.prisma.userContest.findFirst({
+        where: { contestId, userId, role: ContestRole.Participant }
       })
     ])
 
@@ -408,7 +404,14 @@ export class ContestService {
     const maxScore = sum._sum?.score ?? 0
 
     const contestRecordsPromise = this.prisma.contestRecord.findMany({
-      where: { contestId },
+      where: {
+        contestId,
+        user: {
+          userContest: {
+            some: { contestId }
+          }
+        }
+      },
       select: {
         userId: true,
         user: {
@@ -645,10 +648,14 @@ export class ContestService {
   /**
    * 특정 사용자가 참여하거나 관리하는 모든 대회의 역할(Role) 목록을 조회합니다.
    *
-   * @param {number} userId 사용자 ID
+   * @param {number} [userId] 사용자 ID (비로그인 시 빈 배열 반환)
    * @returns 사용자가 속한 대회 ID와 역할
    */
-  async getContestRoles(userId: number) {
+  async getContestRoles(userId?: number | null) {
+    if (!userId) {
+      return []
+    }
+
     const userContests = await this.prisma.userContest.findMany({
       where: {
         userId

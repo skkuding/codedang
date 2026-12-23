@@ -1,7 +1,6 @@
 resource "aws_db_subnet_group" "db_subnet_group" {
   name = "codedang-db-subnet-group"
-  # TODO: change this to private subnets after migrating testcases from db to s3
-  # After the migration, on-premise iris does not have to access the database
+  # Public subnets: every database client runs in the on-premises cluster.
   subnet_ids = local.vpc.db_subnet_ids
 }
 
@@ -11,28 +10,60 @@ resource "random_password" "postgres_password" {
 
 }
 
+resource "aws_db_parameter_group" "postgres18" {
+  name        = "codedang-postgres18"
+  family      = "postgres18"
+  description = "PostgreSQL 18 target parameters for the blue-green migration"
+
+  parameter {
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
+  }
+
+  parameter {
+    name         = "max_replication_slots"
+    value        = "20"
+    apply_method = "pending-reboot"
+  }
+
+  parameter {
+    name         = "max_logical_replication_workers"
+    value        = "4"
+    apply_method = "pending-reboot"
+  }
+
+  parameter {
+    name         = "max_worker_processes"
+    value        = "16"
+    apply_method = "pending-reboot"
+  }
+}
+
 resource "aws_db_instance" "postgres" {
   identifier = "terraform-20250506182211604800000001"
 
   db_name = "codedang_db"
   engine  = "postgres"
   # Pinned version — check for updates quarterly: https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/
-  engine_version             = "14.22"
+  engine_version             = "18.4"
   auto_minor_version_upgrade = false
-  allocated_storage          = 10
-  max_allocated_storage      = 25
+  allocated_storage          = 30
+  max_allocated_storage      = 100
+  storage_type               = "gp3"
   instance_class             = "db.t4g.small"
+  parameter_group_name       = aws_db_parameter_group.postgres18.name
 
   username = var.postgres_username
   password = random_password.postgres_password.result
   port     = var.postgres_port
 
-  # Temporarily expose database to public for on-premise iris
-  # TODO: remove this after migrating testcase from db to s3
+  # Every client runs in the on-premises cluster and connects over the internet.
+  # The sg_db security group (infra/aws/vpc) admits only the production nodes.
   publicly_accessible = true
 
   vpc_security_group_ids = [local.vpc.security_group_ids["sg_db"]]
-  db_subnet_group_name   = aws_db_subnet_group.db_subnet_group.name #currently using public subnet group
+  db_subnet_group_name   = aws_db_subnet_group.db_subnet_group.name
   availability_zone      = "ap-northeast-2b"
 
   # Backup
@@ -69,6 +100,6 @@ resource "aws_secretsmanager_secret" "database" {
 resource "aws_secretsmanager_secret_version" "database" {
   secret_id = aws_secretsmanager_secret.database.id
   secret_string = jsonencode({
-    url = "postgres://${aws_db_instance.postgres.username}:${random_password.postgres_password.result}@${aws_db_instance.postgres.address}:${aws_db_instance.postgres.port}/skkuding?schema=public"
+    url = local.database_url
   })
 }

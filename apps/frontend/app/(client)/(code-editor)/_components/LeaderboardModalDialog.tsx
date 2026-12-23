@@ -4,20 +4,14 @@ import {
   DialogTrigger,
   DialogTitle
 } from '@/components/shadcn/dialog'
-import InfoIcon from '@/public/icons/info-icon.svg'
-import Image from 'next/image'
+import InfoIcon from '@/public/icons/info.svg'
 
 export function LeaderboardModalDialog() {
   return (
     <div className="flex">
       <Dialog>
         <DialogTrigger asChild>
-          <Image
-            className="cursor-pointer"
-            src={InfoIcon}
-            alt="info"
-            width={24}
-          />
+          <InfoIcon className="size-6 cursor-pointer text-white" />
         </DialogTrigger>
         <DialogContent
           showDarkOverlay={true}

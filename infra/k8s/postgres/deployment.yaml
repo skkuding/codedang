@@ -4,7 +4,8 @@ metadata:
   name: postgres
   namespace: postgres
 spec:
-  replicas: 1
+  # Keep PostgreSQL 16 and its PVC available for rollback during retention.
+  replicas: 0
   selector:
     matchLabels:
       app: postgres
@@ -13,6 +14,9 @@ spec:
       labels:
         app: postgres
     spec:
+      # Stage keeps every non-Longhorn (local-path) volume on skkuding-1.
+      nodeSelector:
+        kubernetes.io/hostname: skkuding-1
       containers:
         - name: postgres
           image: postgres:16.10-alpine

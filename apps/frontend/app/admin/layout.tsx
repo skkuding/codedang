@@ -1,8 +1,8 @@
-import { Separator } from '@/components/shadcn/separator'
 import { auth } from '@/libs/auth'
+import { hasContestAdminRole } from '@/libs/contestRole'
 import { safeFetcherWithAuth } from '@/libs/utils'
 import type { Course } from '@/types/type'
-import { ContestRole, type User, type UserContest } from '@generated/graphql'
+import type { User } from '@generated/graphql'
 import { redirect } from 'next/navigation'
 import { ClientApolloProvider } from './_components/ApolloProvider'
 import { ManagementSidebar } from './_components/ManagementSidebar'
@@ -24,16 +24,7 @@ async function fetchGroupLeaderRole() {
 
 async function fetchContestRoles() {
   try {
-    const response: UserContest[] = await safeFetcherWithAuth
-      .get('contest/role')
-      .json()
-
-    return response.some((userContest) => {
-      return (
-        userContest.role !== ContestRole.Participant &&
-        userContest.role !== ContestRole.Reviewer
-      )
-    })
+    return await hasContestAdminRole()
   } catch (error) {
     console.error('Error fetching contest roles:', error)
   }
@@ -53,27 +44,32 @@ export default async function Layout({
 }: {
   children: React.ReactNode
 }) {
-  const [hasAnyGroupLeaderRole, hasAnyPermissionOnContest, session, user] =
-    await Promise.all([
-      fetchGroupLeaderRole(),
-      fetchContestRoles(),
-      auth(),
-      fetchUserPermissions()
-    ])
-  if (
-    !hasAnyGroupLeaderRole &&
-    !hasAnyPermissionOnContest &&
-    session?.user.role === 'User' &&
-    !user?.canCreateContest &&
-    !user?.canCreateCourse
-  ) {
-    redirect('/')
+  const session = await auth()
+  if (!session) {
+    redirect('/login?redirectUrl=/admin')
+  }
+
+  if (session.user.role === 'User') {
+    const [hasAnyGroupLeaderRole, hasAnyPermissionOnContest, user] =
+      await Promise.all([
+        fetchGroupLeaderRole(),
+        fetchContestRoles(),
+        fetchUserPermissions()
+      ])
+    if (
+      !hasAnyGroupLeaderRole &&
+      !hasAnyPermissionOnContest &&
+      !user?.canCreateContest &&
+      !user?.canCreateCourse
+    ) {
+      redirect('/')
+    }
   }
 
   return (
     <ClientApolloProvider session={session}>
       <div className="flex h-dvh bg-white">
-        <nav className="bg-white p-2 pb-6 text-sm font-medium">
+        <nav className="text-body2_m_14 h-dvh shrink-0 overflow-y-auto bg-white p-2 pb-6 shadow-[8px_0_24px_rgba(0,0,0,0.06)]">
           {/* Todo: Group 기능 추가 시, Public Button 대신 GroupSelect 컴포넌트로 변경 */}
           {/* <GroupSelect /> */}
           {/* <Link href="/" className="ml-6">
@@ -97,9 +93,8 @@ export default async function Layout({
           </Link> */}
           <ManagementSidebar session={session} />
         </nav>
-        <Separator orientation="vertical" />
         {/*NOTE: full width - sidebar width */}
-        <div className="relative w-[calc(100%-15rem)] flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="relative min-w-0 flex-1 overflow-x-auto overflow-y-auto [scrollbar-gutter:stable]">
           {children}
         </div>
       </div>

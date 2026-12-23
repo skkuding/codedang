@@ -67,7 +67,7 @@ const contestWithCount = {
   ...contest,
   // eslint-disable-next-line @typescript-eslint/naming-convention
   _count: {
-    contestRecord: 10
+    userContest: 10
   }
 }
 
@@ -225,7 +225,8 @@ const db = {
     findMany: stub(),
     findUnique: stub(),
     delete: stub(),
-    update: stub()
+    update: stub(),
+    count: stub()
   },
   contest: {
     findFirst: stub(),
@@ -466,7 +467,7 @@ describe('ContestService', () => {
       db.submission.groupBy
         .onFirstCall()
         .resolves([{ userId: 1 }, { userId: 2 }])
-      db.contestRecord.count.resolves(3)
+      db.userContest.count.resolves(3)
       // eslint-disable-next-line @typescript-eslint/naming-convention
       db.contestProblem.aggregate.resolves({ _sum: { score: 100 } })
       db.contestRecord.findMany.resolves([contestRecord])
@@ -538,9 +539,9 @@ describe('ContestService', () => {
       expect(db.$transaction.calledOnce).to.be.true
     })
 
-    it('should throw ForbiddenAccessException if contest started', async () => {
-      const startedContest = { ...contest, startTime: faker.date.past() }
-      db.contest.findUnique.resolves(startedContest)
+    it('should throw ForbiddenAccessException if contest ended', async () => {
+      const endedContest = { ...contest, endTime: faker.date.past() }
+      db.contest.findUnique.resolves(endedContest)
       db.contestRecord.findFirst.resolves(contestRecord)
       db.userContest.findUnique.resolves(userContest)
 

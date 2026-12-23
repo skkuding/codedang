@@ -1,5 +1,6 @@
 'use client'
 
+<<<<<<< HEAD
 import { MajorSearchInput } from '@/components/MajorSearchInput'
 import { UniversitySearchInput } from '@/components/UniversitySearchInput'
 import {
@@ -18,6 +19,11 @@ import randomNameGenerator from 'korean-random-names-generator'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+=======
+import AsteriskGrayIcon from '@/public/icons/asterisk.svg'
+import { valibotResolver } from '@hookform/resolvers/valibot'
+import { useState } from 'react'
+>>>>>>> origin/main
 import { useForm } from 'react-hook-form'
 import { FaEye, FaEyeSlash } from 'react-icons/fa6'
 import { toast } from 'sonner'
@@ -512,6 +518,7 @@ export function SignUpPage() {
                 )}
               </div>
 
+<<<<<<< HEAD
               <div className="flex w-full flex-col gap-1">
                 <label className="text-caption2_m_12">직업</label>
                 <Select
@@ -708,6 +715,13 @@ export function SignUpPage() {
                     {pinError}
                   </p>
                 )}
+=======
+              <div className="flex items-center gap-1">
+                <AsteriskGrayIcon className="text-color-cool-neutral-60 size-3 shrink-0" />
+                <p className="text-caption3_r_13 text-color-cool-neutral-60">
+                  닉네임 미입력시, 코드당이 자동으로 닉네임을 추천해드려요!
+                </p>
+>>>>>>> origin/main
               </div>
             </div>
           </div>

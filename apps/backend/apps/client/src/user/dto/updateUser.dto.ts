@@ -3,7 +3,8 @@ import {
   IsString,
   IsNumberString,
   Matches,
-  IsUrl
+  IsUrl,
+  IsEmpty
 } from 'class-validator'
 
 export class UpdateUserDto {
@@ -30,7 +31,8 @@ export class UpdateUserDto {
 
   @IsOptional()
   @IsNumberString()
-  readonly studentId?: string
+  @IsEmpty({ message: 'studentId cannot be updated' })
+  readonly studentId?: never
 
   @IsOptional()
   @IsString()

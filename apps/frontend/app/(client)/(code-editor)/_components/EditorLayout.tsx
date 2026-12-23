@@ -3,7 +3,13 @@ import { CountdownStatus } from '@/components/CountdownStatus'
 import { HeaderAuthPanel } from '@/components/auth/HeaderAuthPanel'
 import { Skeleton } from '@/components/shadcn/skeleton'
 import { auth } from '@/libs/auth'
-import { fetcher, fetcherWithAuth, hasDueDate, omitString } from '@/libs/utils'
+import {
+  fetcher,
+  fetcherWithAuth,
+  getStatusWithStartEnd,
+  hasDueDate,
+  omitString
+} from '@/libs/utils'
 import codedangLogo from '@/public/logos/codedang-editor.svg'
 import type { Assignment, Contest, Course, ProblemDetail } from '@/types/type'
 import { ErrorBoundary, Suspense } from '@suspensive/react'
@@ -47,7 +53,17 @@ export async function EditorLayout({
       `contest/${contestId}/problem/${problemId}`
     )
     if (!res.ok && (res.status === 403 || res.status === 401)) {
-      redirect(`/contest/${contestId}/finished/problem/${problemId}`)
+      const contest = await fetcher(`contest/${contestId}`).json<{
+        startTime: string
+        endTime: string
+      }>()
+      const status = getStatusWithStartEnd(contest.startTime, contest.endTime)
+
+      if (status !== 'finished') {
+        redirect(`/contest/${contestId}/problem`)
+      } else {
+        redirect(`/contest/${contestId}/finished/problem/${problemId}`)
+      }
     }
 
     const contestProblem = await res.json<GetContestProblemDetailResponse>()
@@ -149,6 +165,7 @@ export async function EditorLayout({
           courseId={courseId}
           assignmentId={assignmentId}
           exerciseId={exerciseId}
+          isExercise={Boolean(exerciseId)}
           enableCopyPaste={(() => {
             if (contest) {
               return contest.enableCopyPaste

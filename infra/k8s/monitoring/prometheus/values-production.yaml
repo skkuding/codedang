@@ -21,6 +21,13 @@ defaultRules:
 prometheus:
   prometheusSpec:
     retention: 90d
+    # local-path does not enforce the PVC size below, so this is what bounds
+    # disk usage. It is a retention threshold, not a hard cap: Prometheus
+    # drops the oldest persisted blocks once the total (WAL and head chunks
+    # included) passes it, so usage can briefly run above it. Whichever of
+    # retention and retentionSize is reached first applies. Size units are
+    # powers of two (20GB = 20GiB).
+    retentionSize: 20GB
     enableRemoteWriteReceiver: true
     storageSpec:
       volumeClaimTemplate:
@@ -31,7 +38,7 @@ prometheus:
             requests:
               storage: 10Gi
   ingress:
-    enabled: true
+    enabled: false
     hosts:
       - prometheus.codedang.com
     paths:
@@ -44,6 +51,23 @@ prometheus:
       - hosts:
           - prometheus.codedang.com
         secretName: prometheus-tls
+
+  route:
+    main:
+      # 공개 노출 제거: 인증 수단이 없어서 외부에서 누구나 접근 가능함
+      enabled: false
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      hostnames:
+        - prometheus.codedang.com
+      parentRefs:
+        - name: main-gateway
+          namespace: kube-system
+          sectionName: https-wildcard
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
 
 alertmanager:
   alertmanagerSpec:

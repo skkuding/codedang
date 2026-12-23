@@ -2,10 +2,9 @@
 
 import { DurationDisplay } from '@/components/DurationDisplay'
 import { capitalizeFirstLetter, cn } from '@/libs/utils'
-import clockIcon from '@/public/icons/clock.svg'
+import ClockIcon from '@/public/icons/clock.svg'
 import dayjs from 'dayjs'
 import duration from 'dayjs/plugin/duration'
-import Image from 'next/image'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInterval } from 'react-use'
@@ -18,6 +17,7 @@ interface CountdownStatusProps {
   showIcon?: boolean
   showTarget?: boolean
   inEditor?: boolean
+  isLoading?: boolean
   textStyle?: string
   startTime?: Date
   baseTime: Date
@@ -29,6 +29,7 @@ export function CountdownStatus({
   showText = false,
   showTarget = true,
   inEditor = false,
+  isLoading = false,
   startTime,
   baseTime,
   target,
@@ -111,6 +112,7 @@ export function CountdownStatus({
       <DurationDisplay
         startTime={startTime}
         endTime={baseTime}
+        isLoading={isLoading}
         title="duration"
       />
     )
@@ -123,7 +125,7 @@ export function CountdownStatus({
         textStyle
       )}
     >
-      {showIcon && <Image src={clockIcon} alt="calendar" width={14} />}
+      {showIcon && <ClockIcon className="text-flowkit-red h-[14px]" />}
       {target && showTarget && capitalizeFirstLetter(target)}
       {target && showTarget ? ' submission ' : 'Submission '}
       {isFinished ? 'has ended' : 'ends in'}

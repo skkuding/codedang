@@ -3,7 +3,7 @@ import { Input } from '@/components/shadcn/input'
 import { cn, fetcher, isHttpError, safeFetcher } from '@/libs/utils'
 import { useRecoverAccountModalStore } from '@/stores/recoverAccountModal'
 import { valibotResolver } from '@hookform/resolvers/valibot'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import * as v from 'valibot'
 
@@ -14,15 +14,22 @@ const schema = v.object({
   email: v.pipe(v.string(), v.email('Invalid email address'))
 })
 
+<<<<<<< HEAD
 interface FindUserIdProps {
   onLogIn: () => void
 }
 
 export function FindUserId({ onLogIn }: FindUserIdProps) {
   const [userId, setUserId] = useState<string>('')
+=======
+export function FindUserId() {
+>>>>>>> origin/main
   const [emailError, setEmailError] = useState<string>('')
   const [wrongEmail, setWrongEmail] = useState<string>('')
+  const [idSent, setIdSent] = useState<boolean>(false)
   const [sentEmail, setSentEmail] = useState<boolean>(false)
+  const [resetPending, setResetPending] = useState(false)
+  const resetInFlight = useRef(false)
   const [inputFocused, setInputFocused] = useState<boolean>(false)
   const { nextModal, setFormData } = useRecoverAccountModalStore(
     (state) => state
@@ -33,7 +40,7 @@ export function FindUserId({ onLogIn }: FindUserIdProps) {
     register,
     trigger,
     getValues,
-    formState: { errors }
+    formState: { errors, isSubmitting }
   } = useForm<FindUserIdInput>({
     resolver: valibotResolver(schema)
   })
@@ -41,40 +48,43 @@ export function FindUserId({ onLogIn }: FindUserIdProps) {
   const onSubmit = async (data: FindUserIdInput) => {
     const { email } = data
     try {
-      const data: { username: string } = await fetcher
+      await fetcher
         .get('user/email', {
           searchParams: { email }
         })
         .json()
-      if (data.username) {
-        setUserId(data.username)
-        setEmailError('')
-      } else {
-        setEmailError('No account confirmed with this email')
-        setWrongEmail(email)
-      }
+      setEmailError('')
+      setIdSent(true)
     } catch {
-      setEmailError('No account confirmed with this email')
+      setEmailError('Request failed. Please try again.')
       setWrongEmail(email)
     }
   }
 
   const resetPassword = async () => {
-    const { email } = getValues()
-    setFormData({
-      email,
-      verificationCode: '',
-      headers: {
-        'email-auth': ''
-      }
-    })
-    await trigger('email')
-
-    if (errors.email || sentEmail) {
+    if (resetInFlight.current || sentEmail) {
       return
     }
+    resetInFlight.current = true
+    setResetPending(true)
+    let email = ''
 
     try {
+      const isValid = await trigger('email')
+
+      if (!isValid) {
+        return
+      }
+
+      email = getValues('email')
+      setFormData({
+        email,
+        verificationCode: '',
+        headers: {
+          'email-auth': ''
+        }
+      })
+
       await safeFetcher.post('email-auth/send-email/password-reset', {
         json: { email }
       })
@@ -82,11 +92,19 @@ export function FindUserId({ onLogIn }: FindUserIdProps) {
       setEmailError('')
       nextModal()
     } catch (error) {
+      setWrongEmail(email)
       if (isHttpError(error) && error.response.status === 401) {
         setEmailError('Email authentication pin is sent to your email address')
+      } else if (isHttpError(error) && error.response.status === 429) {
+        setEmailError(
+          `Too many requests. Please try again later.\n(Once per 60 seconds / 5 per hour / 10 per day)`
+        )
       } else {
         setEmailError('Something went wrong!')
       }
+    } finally {
+      resetInFlight.current = false
+      setResetPending(false)
     }
   }
 
@@ -127,6 +145,7 @@ export function FindUserId({ onLogIn }: FindUserIdProps) {
             Your user ID is{' '}
             <span className="text-primary font-bold">{userId}</span>
           </p>
+<<<<<<< HEAD
         )}
       </div>
 
@@ -134,6 +153,70 @@ export function FindUserId({ onLogIn }: FindUserIdProps) {
         {userId ? (
           <Button onClick={onLogIn} type="button" className="font-semibold">
             Log in
+=======
+          <Input
+            id="email"
+            type="email"
+            className={cn(
+              inputFocused && 'ring-1 focus-visible:ring-1 disabled:ring-0',
+              errors.email || (emailError && getValues('email') === wrongEmail)
+                ? 'ring-red-500 focus-visible:ring-red-500'
+                : 'focus-visible:ring-primary'
+            )}
+            placeholder="Email Address"
+            {...register('email', {
+              onChange: () => trigger('email')
+            })}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => trigger('email')}
+            disabled={idSent}
+          />
+          {errors.email && (
+            <p className="text-xs text-red-500">{errors.email?.message}</p>
+          )}
+          {emailError && getValues('email') === wrongEmail && (
+            <p className="whitespace-pre-line text-xs text-red-500">
+              {emailError}
+            </p>
+          )}
+          {idSent && (
+            <p className="mt-4 text-center text-sm text-gray-700">
+              Your user ID is{' '}
+              <span className="text-primary font-bold">
+                sent to your email if registered
+              </span>
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {idSent ? (
+            <Button
+              onClick={() => showSignIn()}
+              type="button"
+              className="font-semibold"
+            >
+              Log in
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="font-semibold"
+            >
+              Find Your User ID
+            </Button>
+          )}
+          <Button
+            type="button"
+            onClick={resetPassword}
+            disabled={resetPending || sentEmail}
+            className={cn(
+              'border-primary text-primary border bg-white font-semibold hover:bg-blue-100'
+            )}
+          >
+            Reset Password
+>>>>>>> origin/main
           </Button>
         ) : (
           <Button type="submit" className="font-semibold">

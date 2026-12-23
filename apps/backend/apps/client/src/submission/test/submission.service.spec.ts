@@ -1,15 +1,23 @@
 import { HttpModule } from '@nestjs/axios'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
+import { NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { TestingModule } from '@nestjs/testing'
 import { Test } from '@nestjs/testing'
 import type { Contest, User, Assignment } from '@prisma/client'
-import { Language, Role } from '@prisma/client'
+import {
+  ContestRole,
+  Language,
+  Prisma,
+  ResultStatus,
+  Role
+} from '@prisma/client'
 import type { Cache } from 'cache-manager'
 import { expect } from 'chai'
 import { plainToInstance } from 'class-transformer'
 import { TraceService } from 'nestjs-otel'
-import { spy, stub } from 'sinon'
+import { spy, stub, type SinonStub } from 'sinon'
+import { PERCENTAGE_SCALE } from '@libs/constants'
 import {
   ConflictFoundException,
   EntityNotExistException,
@@ -20,6 +28,7 @@ import { Snippet } from '../class/create-submission.dto'
 import { problems } from '../mock/problem.mock'
 import { submissions, submissionDto } from '../mock/submission.mock'
 import { submissionResults } from '../mock/submissionResult.mock'
+import { SubmissionFinalizationService } from '../submission-finalization.service'
 import { SubmissionPublicationService } from '../submission-pub.service'
 import { SubmissionService } from '../submission.service'
 
@@ -28,6 +37,7 @@ const db = {
     findMany: stub(),
     findFirst: stub(),
     findUnique: stub(),
+    findUniqueOrThrow: stub(),
     create: stub(),
     update: stub(),
     count: stub()
@@ -46,9 +56,14 @@ const db = {
     findMany: stub()
   },
   contest: {
+    findUnique: stub(),
     findFirst: stub()
   },
   assignment: {
+    findFirst: stub(),
+    findUnique: stub()
+  },
+  userGroup: {
     findFirst: stub()
   },
   contestProblem: {
@@ -67,19 +82,28 @@ const db = {
     findUnique: stub()
   },
   contestRecord: {
+    upsert: stub(),
     findUnique: stub(),
     update: stub()
   },
+  userContest: {
+    findFirst: stub(),
+    findUnique: stub()
+  },
   assignmentRecord: {
+    upsert: stub(),
     findUnique: stub(),
     update: stub()
   },
   assignmentProblemRecord: {
+    createMany: stub(),
     upsert: stub()
   },
   user: {
     findFirst: stub()
   },
+  $transaction: async <T>(fn: (prisma: typeof db) => Promise<T>): Promise<T> =>
+    fn(db),
   getPaginator: PrismaService.prototype.getPaginator
 }
 
@@ -138,6 +162,7 @@ const USERIP = '127.0.0.1'
 describe('SubmissionService', () => {
   let service: SubmissionService
   let publish: SubmissionPublicationService
+  let finalization: SubmissionFinalizationService
   let cache: Cache
 
   beforeEach(async () => {
@@ -151,6 +176,13 @@ describe('SubmissionService', () => {
         {
           provide: SubmissionPublicationService,
           useFactory: () => ({ publishJudgeRequestMessage: () => [] })
+        },
+        {
+          provide: SubmissionFinalizationService,
+          useFactory: () => ({
+            finalizeSubmission: stub(),
+            applyFinalizationEffects: stub()
+          })
         },
         {
           provide: CACHE_MANAGER,
@@ -170,37 +202,23 @@ describe('SubmissionService', () => {
     publish = module.get<SubmissionPublicationService>(
       SubmissionPublicationService
     )
+    finalization = module.get<SubmissionFinalizationService>(
+      SubmissionFinalizationService
+    )
     cache = module.get<Cache>(CACHE_MANAGER)
+    db.assignmentProblem.findMany.resolves([])
     stub(cache, 'set').resolves()
     stub(cache, 'get').resolves([])
   })
 
   afterEach(() => {
-    db.submission.findMany.resetHistory()
-    db.submission.findFirst.resetHistory()
-    db.submission.findUnique.resetHistory()
-    db.submission.create.resetHistory()
-    db.submission.update.resetHistory()
-    db.submissionResult.create.resetHistory()
-    db.submissionResult.createMany.resetHistory()
-    db.submissionResult.updateMany.resetHistory()
-    db.problem.findFirst.resetHistory()
-    db.problem.findUnique.resetHistory()
-    db.problem.update.resetHistory()
-    db.problemTestcase.findMany.resetHistory()
-    db.contest.findFirst.resetHistory()
-    db.contestProblem.findUnique.resetHistory()
-    db.contestProblem.findFirst.resetHistory()
-    db.assignment.findFirst.resetHistory()
-    db.assignmentProblem.findUnique.resetHistory()
-    db.assignmentProblem.findFirst.resetHistory()
-    db.assignmentProblem.findMany.resetHistory()
-    db.workbookProblem.findUnique.resetHistory()
-    db.contestRecord.findUnique.resetHistory()
-    db.contestRecord.update.resetHistory()
-    db.assignmentRecord.findUnique.resetHistory()
-    db.assignmentRecord.update.resetHistory()
-    db.user.findFirst.resetHistory()
+    for (const model of Object.values(db)) {
+      if (model && typeof model === 'object') {
+        for (const method of Object.values(model) as SinonStub[]) {
+          method.reset()
+        }
+      }
+    }
   })
 
   it('should be defined', () => {
@@ -240,13 +258,16 @@ describe('SubmissionService', () => {
   describe('submitToContest', () => {
     it('should call createSubmission', async () => {
       const createSpy = stub(service, 'createSubmission')
-      db.contest.findFirst.resolves(mockContest)
-      db.contestRecord.findUnique.resolves({
-        contest: {
-          groupId: 1,
-          startTime: new Date(Date.now() - 10000),
-          endTime: new Date(Date.now() + 10000)
-        }
+      db.contest.findFirst.resolves({
+        ...mockContest,
+        startTime: new Date(Date.now() - 10000),
+        endTime: new Date(Date.now() + 10000)
+      })
+      db.userContest.findUnique.resolves({
+        id: 1,
+        userId: submissions[0].userId,
+        contestId: CONTEST_ID,
+        role: 'participant'
       })
       db.contestProblem.findUnique.resolves({ problem: problems[0] })
 
@@ -281,6 +302,7 @@ describe('SubmissionService', () => {
     it('should call createSubmission', async () => {
       const createSpy = stub(service, 'createSubmission')
       db.assignment.findFirst.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves({ isGroupLeader: false })
       db.assignmentRecord.findUnique.resolves({
         id: 1,
         assignment: {
@@ -353,6 +375,10 @@ describe('SubmissionService', () => {
 
   describe('createSubmission', () => {
     it('should create submission', async () => {
+      const judgeableTestcases = [{ id: 1, isHidden: false }]
+      const getJudgeableStub = stub(service, 'getJudgeableTestcases').resolves(
+        judgeableTestcases
+      )
       const createSpy = stub(service, 'createSubmissionResults')
       const publishSpy = stub(publish, 'publishJudgeRequestMessage')
       db.submission.create.resolves(submissions[0])
@@ -365,8 +391,56 @@ describe('SubmissionService', () => {
           userIp: USERIP
         })
       ).to.deep.equal(submissions[0])
-      expect(createSpy.calledOnceWith(submissions[0])).to.be.true
+      expect(getJudgeableStub.calledOnceWith(problems[0].id, false)).to.be.true
+      expect(createSpy.calledOnceWith(submissions[0], judgeableTestcases)).to.be
+        .true
       expect(publishSpy.calledOnce).to.be.true
+    })
+
+    it('should create the submission without testcases when no testcase is judgeable', async () => {
+      const finalizedSubmission = {
+        ...submissions[0],
+        codeSize: 1000,
+        contestId: CONTEST_ID,
+        result: ResultStatus.Accepted,
+        score: new Prisma.Decimal(PERCENTAGE_SCALE)
+      }
+
+      const getJudgeableStub = stub(service, 'getJudgeableTestcases').resolves(
+        []
+      )
+      const createResultsStub = stub(service, 'createSubmissionResults')
+      const createWithoutTestcasesStub = stub(
+        service,
+        'createSubmissionWithoutTestcases'
+      ).resolves(finalizedSubmission)
+      const publishStub = stub(publish, 'publishJudgeRequestMessage')
+
+      const result = await service.createSubmission({
+        submissionDto,
+        problem: problems[0],
+        userId: submissions[0].userId,
+        userIp: USERIP,
+        idOptions: {
+          contestId: CONTEST_ID
+        },
+        judgeOnlyHiddenTestcases: true
+      })
+
+      expect(getJudgeableStub.calledOnceWith(problems[0].id, true)).to.be.true
+      expect(createResultsStub.called).to.be.false
+      expect(db.submission.create.called).to.be.false
+      expect(createWithoutTestcasesStub.calledOnce).to.be.true
+      expect(createWithoutTestcasesStub.firstCall.args[0]).to.deep.include({
+        userId: submissions[0].userId,
+        userIp: USERIP,
+        problemId: problems[0].id
+      })
+      expect(createWithoutTestcasesStub.firstCall.args[1]).to.deep.equal({
+        contestId: CONTEST_ID
+      })
+      expect(publishStub.called).to.be.false
+      expect(result).to.deep.equal(finalizedSubmission)
     })
 
     it('should create submission with contestId', async () => {
@@ -462,6 +536,51 @@ describe('SubmissionService', () => {
       ).to.be.rejectedWith(ConflictFoundException)
       expect(validateSpy.returnValues[0]).to.be.false
       expect(publishSpy.calledOnce).to.be.false
+    })
+  })
+
+  describe('createSubmissionWithoutTestcases', () => {
+    it('should create the submission as Accepted and apply finalization effects without a prior update', async () => {
+      const submissionData = {
+        code: submissions[0].code,
+        language: submissions[0].language,
+        userId: submissions[0].userId,
+        userIp: USERIP,
+        problemId: problems[0].id,
+        codeSize: 1000
+      }
+      const createdSubmission = {
+        ...submissions[0],
+        ...submissionData,
+        contestId: CONTEST_ID,
+        result: ResultStatus.Accepted,
+        score: new Prisma.Decimal(PERCENTAGE_SCALE)
+      }
+
+      db.submission.create.resolves(createdSubmission)
+      const applyEffectsStub =
+        finalization.applyFinalizationEffects as SinonStub
+
+      const result = await service.createSubmissionWithoutTestcases(
+        submissionData,
+        { contestId: CONTEST_ID }
+      )
+
+      expect(
+        db.submission.create.calledOnceWith({
+          data: {
+            ...submissionData,
+            result: ResultStatus.Accepted,
+            score: PERCENTAGE_SCALE,
+            contestId: CONTEST_ID,
+            assignmentId: undefined,
+            workbookId: undefined
+          }
+        })
+      ).to.be.true
+      expect(applyEffectsStub.calledOnceWithExactly(createdSubmission, true)).to
+        .be.true
+      expect(result).to.deep.equal(createdSubmission)
     })
   })
 
@@ -583,9 +702,8 @@ describe('SubmissionService', () => {
         startTime: new Date(Date.now() - 10000),
         endTime: new Date(Date.now() + 10000)
       }
-      db.contestRecord.findUnique.resolves({
-        contest: ongoingContest
-      })
+      db.userContest.findUnique.resolves({})
+      db.contest.findUnique.resolves(ongoingContest)
       db.problem.findFirst.resolves(problems[0])
       db.submission.findFirst.resolves({
         ...submissions[0],
@@ -602,6 +720,35 @@ describe('SubmissionService', () => {
           assignmentId: null
         })
       ).to.be.rejectedWith(ForbiddenAccessException)
+    })
+
+    it('should return submission for group leader without assignment record', async () => {
+      db.assignment.findUnique.resolves({
+        groupId: mockAssignment.groupId,
+        startTime: mockAssignment.startTime,
+        endTime: mockAssignment.endTime,
+        isJudgeResultVisible: mockAssignment.isJudgeResultVisible
+      })
+      db.userGroup.findFirst.resolves({ userId: 1, isGroupLeader: true })
+      db.problem.findFirst.resolves(problems[0])
+      db.submission.findFirst.resolves({
+        ...submissions[0],
+        userId: 2,
+        user: { username: 'student' },
+        submissionResult: []
+      })
+
+      const result = await service.getSubmission({
+        id: submissions[0].id,
+        problemId: problems[0].id,
+        userId: 1,
+        userRole: Role.User,
+        contestId: null,
+        assignmentId: ASSIGNMENT_ID
+      })
+
+      expect(result.username).to.equal('student')
+      expect(db.assignmentRecord.findUnique.called).to.be.false
     })
   })
 
@@ -642,7 +789,8 @@ describe('SubmissionService', () => {
 
     it('should throw exception if user is not registered to contest', async () => {
       db.user.findFirst.resolves(null)
-      db.contestRecord.findUnique.resolves(null)
+      db.contestRecord.findUnique.resolves({})
+      db.userContest.findUnique.resolves(null)
 
       await expect(
         service.getContestSubmissions({
@@ -716,7 +864,9 @@ describe('SubmissionService', () => {
 
     it('should throw exception if user is not registered to assignment', async () => {
       db.user.findFirst.resolves(null)
-      db.assignmentRecord.findUnique.resolves(null)
+      db.assignmentRecord.findUnique.resolves({})
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves(null)
 
       await expect(
         service.getAssignmentSubmissions({
@@ -724,7 +874,7 @@ describe('SubmissionService', () => {
           assignmentId: ASSIGNMENT_ID,
           userId: submissions[0].userId
         })
-      ).to.be.rejectedWith(EntityNotExistException)
+      ).to.be.rejectedWith(ForbiddenAccessException)
     })
 
     it("should throw exception if assignment doesn't have this problem", async () => {
@@ -759,9 +909,9 @@ describe('SubmissionService', () => {
         }
       ]
 
-      db.assignmentRecord.findUnique.resolves({
-        assignment: { isJudgeResultVisible: true }
-      })
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves({ isGroupLeader: false })
+      db.assignmentRecord.findUnique.resolves(null)
       db.assignmentProblem.findMany.resolves(mockAssignmentProblems)
       db.submission.findMany.resolves(mockSubmissions)
 
@@ -780,7 +930,7 @@ describe('SubmissionService', () => {
       expect(result[1].problemId).to.equal(2)
       expect(result[1].submission).to.be.null
 
-      expect(db.assignmentRecord.findUnique.calledOnce).to.be.true
+      expect(db.assignmentRecord.findUnique.called).to.be.false
       expect(db.assignmentProblem.findMany.calledOnce).to.be.true
       expect(db.submission.findMany.calledOnce).to.be.true
     })
@@ -789,9 +939,9 @@ describe('SubmissionService', () => {
       const assignmentId = 1
       const userId = 1
 
-      db.assignmentRecord.findUnique.resolves({
-        assignment: { isJudgeResultVisible: true }
-      })
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves({ isGroupLeader: false })
+      db.assignmentRecord.findUnique.resolves(null)
       db.assignmentProblem.findMany.resolves([])
 
       const result = await service.getAssignmentSubmissionSummary(
@@ -801,7 +951,7 @@ describe('SubmissionService', () => {
 
       expect(result).to.be.an('array').that.is.empty
 
-      expect(db.assignmentRecord.findUnique.calledOnce).to.be.true
+      expect(db.assignmentRecord.findUnique.called).to.be.false
       expect(db.assignmentProblem.findMany.calledOnce).to.be.true
       expect(db.submission.findMany.called).to.be.false
     })
@@ -810,7 +960,9 @@ describe('SubmissionService', () => {
       const assignmentId = 1
       const userId = 1
 
-      db.assignmentRecord.findUnique.resolves(null)
+      db.assignmentRecord.findUnique.resolves({})
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves(null)
 
       await expect(
         service.getAssignmentSubmissionSummary(assignmentId, userId)
@@ -819,8 +971,8 @@ describe('SubmissionService', () => {
         'User not participated in the assignment'
       )
 
-      expect(db.assignmentRecord.findUnique.calledOnce).to.be.true
-      expect(db.assignmentProblem.findMany.called).to.be.true
+      expect(db.assignmentRecord.findUnique.called).to.be.false
+      expect(db.assignmentProblem.findMany.called).to.be.false
     })
 
     it('should handle multiple submissions for the same problem and use the most recent one', async () => {
@@ -845,9 +997,9 @@ describe('SubmissionService', () => {
         }
       ]
 
-      db.assignmentRecord.findUnique.resolves({
-        assignment: { isJudgeResultVisible: true }
-      })
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves({ isGroupLeader: false })
+      db.assignmentRecord.findUnique.resolves(null)
       db.assignmentProblem.findMany.resolves(mockAssignmentProblems)
       db.submission.findMany.resolves(mockSubmissions)
 
@@ -862,6 +1014,373 @@ describe('SubmissionService', () => {
       expect(result[0].submission?.submissionTime).to.deep.equal(newerDate)
     })
   })
+  describe('membership authorization', () => {
+    const userId = submissions[0].userId
+    const problemId = problems[0].id
+    const detail = {
+      id: submissions[0].id,
+      problemId,
+      userId,
+      userRole: Role.User,
+      contestId: null,
+      assignmentId: ASSIGNMENT_ID
+    }
+    const assignmentList = { problemId, userId, assignmentId: ASSIGNMENT_ID }
+    const contestList = { problemId, userId, contestId: CONTEST_ID }
+
+    beforeEach(() => {
+      db.assignment.findFirst.resolves(mockAssignment)
+      db.assignment.findUnique.resolves(mockAssignment)
+      db.userGroup.findFirst.resolves({ isGroupLeader: false })
+      db.userContest.findFirst.resolves(null)
+      db.userContest.findUnique.resolves({ role: 'Participant' })
+      db.contest.findUnique.resolves(mockContest)
+      db.contest.findFirst.resolves(mockContest)
+      db.assignmentRecord.findUnique.resolves(null)
+      db.contestRecord.findUnique.resolves(null)
+      db.problem.findFirst.resolves(problems[0])
+      db.assignmentProblem.findUnique.resolves({ problem: problems[0] })
+      db.assignmentProblem.findFirst.resolves({ assignment: mockAssignment })
+      db.assignmentProblem.findMany.resolves([{ problemId }])
+      db.contestProblem.findFirst.resolves({})
+      db.submission.findFirst.resolves({
+        ...submissions[0],
+        user: { username: 'user' },
+        submissionResult: []
+      })
+      db.submission.findMany.resolves([])
+      db.submission.count.resolves(0)
+    })
+
+    it('rejects assignment detail when the assignment does not exist', async () => {
+      db.assignment.findUnique.resolves(null)
+
+      await expect(service.getSubmission(detail)).to.be.rejectedWith(
+        EntityNotExistException,
+        'Assignment'
+      )
+
+      expect(db.userGroup.findFirst.called).to.be.false
+      expect(db.submission.findFirst.called).to.be.false
+    })
+
+    it('rejects contest detail when the contest does not exist', async () => {
+      db.contest.findUnique.resolves(null)
+
+      await expect(
+        service.getSubmission({
+          ...detail,
+          assignmentId: null,
+          contestId: CONTEST_ID
+        })
+      ).to.be.rejectedWith(EntityNotExistException, 'Contest')
+
+      expect(db.userContest.findUnique.calledOnce).to.be.true
+      expect(db.contest.findUnique.calledOnce).to.be.true
+      expect(db.submission.findFirst.called).to.be.false
+    })
+
+    const reads = [
+      ['assignment detail', () => service.getSubmission(detail)],
+      [
+        'assignment list',
+        () => service.getAssignmentSubmissions(assignmentList)
+      ],
+      [
+        'assignment latest',
+        () =>
+          service.getLatestAssignmentProblemSubmission(
+            problemId,
+            ASSIGNMENT_ID,
+            userId
+          )
+      ],
+      [
+        'assignment summary',
+        () => service.getAssignmentSubmissionSummary(ASSIGNMENT_ID, userId)
+      ],
+      [
+        'contest detail',
+        () =>
+          service.getSubmission({
+            ...detail,
+            assignmentId: null,
+            contestId: CONTEST_ID
+          })
+      ],
+      ['contest list', () => service.getContestSubmissions(contestList)]
+    ] as const
+    for (const [name, run] of reads) {
+      const isAssignment = name.startsWith('assignment')
+      const record = isAssignment ? db.assignmentRecord : db.contestRecord
+      it(`allows ${name} without a record`, async () => {
+        await run()
+        expect(record.findUnique.called).to.be.false
+        expect(record.upsert.called).to.be.false
+        if (isAssignment) {
+          expect(db.userGroup.findFirst.firstCall.args[0].where).to.deep.equal({
+            groupId: mockAssignment.groupId,
+            userId
+          })
+        }
+      })
+      it(`denies ${name} with a stale record but no membership`, async () => {
+        db.userGroup.findFirst.resolves(null)
+        db.userContest.findUnique.resolves(null)
+        record.findUnique.resolves({ id: 1 })
+        await expect(run()).to.be.rejectedWith(
+          isAssignment ? ForbiddenAccessException : EntityNotExistException
+        )
+        expect(db.submission.findFirst.called).to.be.false
+        expect(db.submission.findMany.called).to.be.false
+      })
+    }
+
+    it('returns empty data and null summaries, and distinguishes missing submissions', async () => {
+      expect(
+        (await service.getAssignmentSubmissions(assignmentList)).data
+      ).to.deep.equal([])
+      expect(
+        await service.getAssignmentSubmissionSummary(ASSIGNMENT_ID, userId)
+      ).to.deep.equal([{ problemId, submission: null }])
+      db.submission.findFirst.resolves(null)
+      await expect(
+        service.getLatestAssignmentProblemSubmission(
+          problemId,
+          ASSIGNMENT_ID,
+          userId
+        )
+      ).to.be.rejectedWith(NotFoundException, 'Submission')
+    })
+
+    it('rejects an unrelated assignment problem for an authorized member', async () => {
+      db.assignmentProblem.findFirst.resolves(null)
+      await expect(
+        service.getAssignmentSubmissions(assignmentList)
+      ).to.be.rejectedWith(EntityNotExistException, 'AssignmentProblem')
+      expect(db.submission.findMany.called).to.be.false
+    })
+
+    it('denies assignment submission for a nonmember with a stale record', async () => {
+      db.userGroup.findFirst.resolves(null)
+      db.assignmentRecord.findUnique.resolves({ id: 1 })
+      await expect(
+        service.submitToAssignment({
+          ...assignmentList,
+          submissionDto,
+          userIp: USERIP
+        })
+      ).to.be.rejectedWith(ForbiddenAccessException)
+      expect(db.assignmentRecord.upsert.called).to.be.false
+    })
+
+    for (const userRole of [Role.Admin, Role.SuperAdmin]) {
+      it(`requires membership before the ${userRole} detail exception`, async () => {
+        db.userGroup.findFirst.resolves(null)
+        await expect(
+          service.getSubmission({ ...detail, userRole })
+        ).to.be.rejectedWith(ForbiddenAccessException)
+        db.userContest.findUnique.resolves(null)
+        await expect(
+          service.getSubmission({
+            ...detail,
+            userRole,
+            assignmentId: null,
+            contestId: CONTEST_ID
+          })
+        ).to.be.rejectedWith(EntityNotExistException, 'UserContest')
+      })
+    }
+
+    it('keeps Course leaders limited to their own assignment list', async () => {
+      db.userGroup.findFirst.resolves({ isGroupLeader: true })
+      await service.getAssignmentSubmissions(assignmentList)
+      expect(db.submission.findMany.firstCall.args[0].where.userId).to.equal(
+        userId
+      )
+    })
+
+    it('keeps contest staff access subject to result masking', async () => {
+      db.userContest.findFirst.resolves({ id: 1 })
+      db.userContest.findUnique.resolves(null)
+      db.contest.findUnique.resolves({
+        ...mockContest,
+        isJudgeResultVisible: false
+      })
+      db.submission.findFirst.resolves({
+        ...submissions[0],
+        userId: userId + 1,
+        user: { username: 'other' },
+        submissionResult: []
+      })
+      expect(
+        (
+          await service.getSubmission({
+            ...detail,
+            assignmentId: null,
+            contestId: CONTEST_ID
+          })
+        ).result
+      ).to.equal('Blind')
+      await service.getContestSubmissions(contestList)
+      expect(db.submission.findMany.firstCall.args[0].where.userId).to.be
+        .undefined
+    })
+
+    it('keeps assignment leader access subject to hidden result masking', async () => {
+      db.userGroup.findFirst.resolves({ isGroupLeader: true })
+      db.assignment.findUnique.resolves({
+        ...mockAssignment,
+        isJudgeResultVisible: false
+      })
+      db.submission.findFirst.resolves({
+        ...submissions[0],
+        userId: userId + 1,
+        user: { username: 'other' },
+        submissionResult: [
+          {
+            result: ResultStatus.Accepted,
+            problemTestcase: { isHidden: false }
+          },
+          {
+            result: ResultStatus.WrongAnswer,
+            problemTestcase: { isHidden: true }
+          }
+        ]
+      })
+      const result = await service.getSubmission(detail)
+      expect(result.testcaseResult).to.have.lengthOf(1)
+      expect(result.testcaseResult[0].problemTestcase.isHidden).to.be.false
+      expect(result.result).to.equal(ResultStatus.Accepted)
+    })
+  })
+
+  describe('record persistence', () => {
+    beforeEach(() => {
+      db.userContest.findUnique.resolves({ role: ContestRole.Participant })
+      db.assignmentProblem.findMany.resolves([
+        { problemId: problems[0].id },
+        { problemId: problems[0].id + 1 },
+        { problemId: problems[0].id + 2 }
+      ])
+    })
+
+    const cases = [
+      { kind: 'assignment', role: ContestRole.Participant },
+      ...Object.values(ContestRole).map((role) => ({ kind: 'contest', role }))
+    ]
+    for (const { kind, role } of cases) {
+      for (const hasTestcases of [true, false]) {
+        it(`persists ${kind} submission for ${role} with testcases=${hasTestcases}`, async () => {
+          const idOptions =
+            kind === 'assignment'
+              ? { assignmentId: ASSIGNMENT_ID }
+              : { contestId: CONTEST_ID }
+          const saved = { ...submissions[0], ...idOptions }
+          db.userContest.findUnique.resolves({ role })
+          db.submission.create.resolves(saved)
+          stub(service, 'getJudgeableTestcases').resolves(
+            hasTestcases ? [{ id: 1, isHidden: false }] : []
+          )
+          stub(service, 'createSubmissionResults').resolves()
+          const publishStub = stub(publish, 'publishJudgeRequestMessage')
+          await service.createSubmission({
+            submissionDto,
+            problem: problems[0],
+            userId: saved.userId,
+            userIp: USERIP,
+            idOptions
+          })
+          const parent =
+            kind === 'assignment'
+              ? db.assignmentRecord.upsert
+              : db.contestRecord.upsert
+          const needsRecord =
+            kind === 'assignment' || role === ContestRole.Participant
+          expect(parent.callCount).to.equal(needsRecord ? 1 : 0)
+          if (needsRecord)
+            expect(parent.calledBefore(db.submission.create)).to.be.true
+          if (kind === 'assignment') {
+            expect(
+              db.assignmentProblem.findMany.firstCall.args[0]
+            ).to.deep.equal({
+              where: { assignmentId: ASSIGNMENT_ID },
+              select: { problemId: true }
+            })
+            // Only identifiers are initialized; existing scores and comments are preserved.
+            expect(
+              db.assignmentProblemRecord.createMany.firstCall.args[0]
+            ).to.deep.equal({
+              data: [0, 1, 2].map((offset) => ({
+                assignmentId: ASSIGNMENT_ID,
+                userId: saved.userId,
+                problemId: problems[0].id + offset
+              })),
+              skipDuplicates: true
+            })
+            expect(parent.calledBefore(db.assignmentProblemRecord.createMany))
+              .to.be.true
+            expect(
+              db.assignmentProblemRecord.createMany.calledBefore(
+                db.assignmentProblemRecord.upsert
+              )
+            ).to.be.true
+            expect(
+              db.assignmentProblemRecord.upsert.firstCall.args[0]
+            ).to.deep.equal({
+              where: {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                assignmentId_userId_problemId: {
+                  assignmentId: ASSIGNMENT_ID,
+                  userId: saved.userId,
+                  problemId: saved.problemId
+                }
+              },
+              create: {
+                assignmentId: ASSIGNMENT_ID,
+                userId: saved.userId,
+                problemId: saved.problemId,
+                isSubmitted: true
+              },
+              update: { isSubmitted: true }
+            })
+            expect(
+              db.assignmentProblemRecord.upsert.calledBefore(
+                db.submission.create
+              )
+            ).to.be.true
+          }
+          if (kind === 'contest') {
+            expect(db.assignmentProblem.findMany.called).to.be.false
+            expect(db.assignmentProblemRecord.createMany.called).to.be.false
+          }
+          const afterSave = hasTestcases
+            ? publishStub
+            : (finalization.applyFinalizationEffects as SinonStub)
+          expect(db.submission.create.calledOnce).to.be.true
+          expect(db.submission.create.calledBefore(afterSave)).to.be.true
+          expect(afterSave.calledOnce).to.be.true
+        })
+      }
+    }
+
+    it('does not initialize records when code validation fails', async () => {
+      await expect(
+        service.createSubmission({
+          submissionDto,
+          problem: { ...problems[0], languages: [] },
+          userId: submissions[0].userId,
+          userIp: USERIP,
+          idOptions: { assignmentId: ASSIGNMENT_ID }
+        })
+      ).to.be.rejectedWith(ConflictFoundException)
+      expect(db.assignmentRecord.upsert.called).to.be.false
+      expect(db.assignmentProblemRecord.upsert.called).to.be.false
+      expect(db.assignmentProblemRecord.createMany.called).to.be.false
+      expect(db.submission.create.called).to.be.false
+    })
+  })
+
   // TODO: 기획 문의 / 확정 후 Test DB 기반으로 재작성 예정
   // describe('getContestSubmisssion', () => {
   //   it('should return submission', async () => {

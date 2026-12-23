@@ -347,6 +347,7 @@ export default function Page() {
               </div>
             </section>
 
+<<<<<<< HEAD
             <section className="flex flex-col gap-5">
               <h2 className="text-2xl font-semibold leading-[1.3] tracking-[-0.72px]">
                 이메일 인증
@@ -540,6 +541,23 @@ export default function Page() {
             <DeleteAccountSection />
           </div>
         </div>
+=======
+          {/* Name */}
+          <NameSection realName={realName} />
+          {/* Student ID */}
+          <StudentIdSection />
+          {/* Major */}
+          <MajorSection />
+          {/* Push Notifications */}
+          <PushNotificationSection />
+          {/* Save Button */}
+          <SaveButton
+            saveAble={saveAble}
+            saveAbleUpdateNow={saveAbleUpdateNow}
+            onSubmitClick={onSubmitClick}
+          />
+        </form>
+>>>>>>> origin/main
       </SettingsProvider>
 
       <ConfirmModal

@@ -1,12 +1,13 @@
 import { FetchErrorFallback } from '@/components/FetchErrorFallback'
-import { ErrorBoundary } from '@suspensive/react'
-import { ExerciseAccordion } from '../_components/ExerciseAccordion'
+import { ErrorBoundary, Suspense } from '@suspensive/react'
+import {
+  AssignmentAccordion,
+  AssignmentAccordionSkeleton
+} from '../_components/AssignmentAccordion'
 
-interface ExerciseProps {
-  params: Promise<{ courseId: string }>
-}
-
-export default async function Exercise(props: ExerciseProps) {
+export default async function Exercise(
+  props: PageProps<'/course/[courseId]/exercise'>
+) {
   const { courseId } = await props.params
 
   return (
@@ -14,7 +15,9 @@ export default async function Exercise(props: ExerciseProps) {
       <p className="hidden text-2xl font-semibold lg:flex">Exercise</p>
 
       <ErrorBoundary fallback={FetchErrorFallback}>
-        <ExerciseAccordion courseId={Number(courseId)} />
+        <Suspense fallback={<AssignmentAccordionSkeleton />}>
+          <AssignmentAccordion courseId={Number(courseId)} isExercise />
+        </Suspense>
       </ErrorBoundary>
     </div>
   )

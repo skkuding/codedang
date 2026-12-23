@@ -744,35 +744,59 @@ int main() {
   const courseNotices = await prisma.courseNotice.createManyAndReturn({
     data: [
       {
-        groupId: 1,
-        title: '첫 번째 강의 공지입니다.',
+        groupId: privateGroup1.id,
+        title: '[컴퓨터프로그래밍] 첫 번째 강의 공지입니다.',
         content:
-          '1번 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있지 않습니다.',
-        isPublic: false,
-        isFixed: false
-      },
-      {
-        groupId: 1,
-        title: '두 번째 강의 공지입니다.',
-        content:
-          '1번 강의에 대한 공지사항입니다.\n이 공지는 모든 사용자에게 공개되며 고정되어 있지 않습니다.',
+          '컴퓨터프로그래밍 강의에 대한 공지사항입니다.\n이 공지는 모든 사용자에게 공개되며 고정되어 있지 않습니다.',
         isPublic: true,
         isFixed: false
       },
       {
-        groupId: 1,
-        title: '세 번째 강의 공지입니다.',
+        groupId: privateGroup1.id,
+        title: '[컴퓨터프로그래밍] 두 번째 강의 공지입니다.',
         content:
-          '1번 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있습니다.',
+          '컴퓨터프로그래밍 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있지 않습니다.',
+        isPublic: false,
+        isFixed: false
+      },
+      {
+        groupId: privateGroup1.id,
+        title: '[컴퓨터프로그래밍] 세 번째 강의 공지입니다.',
+        content:
+          '컴퓨터프로그래밍 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있습니다.',
         isPublic: false,
         isFixed: true
       },
       {
-        groupId: 1,
-        title: '네 번째 강의 공지입니다.',
+        groupId: privateGroup1.id,
+        title: '[컴퓨터프로그래밍] 네 번째 강의 공지입니다.',
         content:
-          '1번 강의에 대한 공지사항입니다.\n이 공지는 모든 사용자에게 공개되며 고정되어 있습니다.',
+          '컴퓨터프로그래밍 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있습니다.',
+        isPublic: false,
+        isFixed: true
+      },
+      {
+        groupId: privateGroup2.id,
+        title: '[정보보호개론] 첫 번째 강의 공지입니다.',
+        content:
+          '정보보호개론 강의에 대한 공지사항입니다.\n이 공지는 모든 사용자에게 공개되며 고정되어 있지 않습니다.',
         isPublic: true,
+        isFixed: false
+      },
+      {
+        groupId: privateGroup2.id,
+        title: '[정보보호개론] 두 번째 강의 공지입니다.',
+        content:
+          '정보보호개론 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있지 않습니다.',
+        isPublic: false,
+        isFixed: false
+      },
+      {
+        groupId: privateGroup2.id,
+        title: '[정보보호개론] 세 번째 강의 공지입니다.',
+        content:
+          '정보보호개론 강의에 대한 공지사항입니다.\n이 공지는 해당 강의 수강생들에게만 공개되며 고정되어 있습니다.',
+        isPublic: false,
         isFixed: true
       }
     ]
@@ -780,7 +804,7 @@ int main() {
 
   const students = await prisma.userGroup.findMany({
     where: {
-      groupId: 1
+      groupId: privateGroup1.id
     },
     select: {
       userId: true,
@@ -5025,6 +5049,41 @@ const createContestRecords = async () => {
 
     contestRecords.push(updated)
   }
+
+  // contest 20 (진행중, contestAdmin=Admin) removeUserFromContest 테스트용 참가자 3명
+  const blockTestUsers = [users[1], users[2]] // user02, user03
+  for (const user of blockTestUsers) {
+    const record = await prisma.contestRecord.create({
+      data: { contestId: 20, userId: user.id }
+    })
+    contestRecords.push(record)
+  }
+  const alreadyRemovedUser = users[3] // user04
+  await prisma.contestRecord.create({
+    data: { contestId: 20, userId: alreadyRemovedUser.id }
+  })
+
+  // Ended Contest 테스트용
+  const endedContest = await prisma.contest.findFirstOrThrow({
+    where: { title: 'Long Time Ago Assignment' }
+  })
+  await prisma.userContest.create({
+    data: {
+      userId: contestAdminUser.id,
+      contestId: endedContest.id,
+      role: ContestRole.Admin
+    }
+  })
+  await prisma.contestRecord.create({
+    data: { contestId: endedContest.id, userId: contestReviewerUser.id }
+  })
+  await prisma.userContest.create({
+    data: {
+      userId: contestReviewerUser.id,
+      contestId: endedContest.id,
+      role: ContestRole.Participant
+    }
+  })
 }
 
 const createUserContests = async () => {
@@ -5165,6 +5224,74 @@ const createContestProblemRecords = async () => {
         }
       })
     }
+  }
+
+  // contest 20 blockUserDuringContest 테스트용 first-solver 데이터
+  const contest20 = await prisma.contest.findUnique({
+    where: { id: 20 },
+    select: {
+      contestProblem: {
+        orderBy: { order: 'asc' },
+        select: { id: true, score: true }
+      }
+    }
+  })
+
+  if (!contest20 || contest20.contestProblem.length < 2) {
+    throw new Error('contest20 requires at least two contest problems')
+  }
+  {
+    const [sharedProblem, soloProblem] = contest20.contestProblem
+    const [firstSolverRecord, secondSolverRecord] =
+      await prisma.contestRecord.findMany({
+        where: { contestId: 20 },
+        orderBy: { userId: 'asc' }
+      })
+    const baseTime = new Date('2026-01-01T00:00:00.000Z')
+
+    await prisma.contestProblemRecord.create({
+      data: {
+        contestProblemId: sharedProblem.id,
+        contestRecordId: firstSolverRecord.id,
+        score: sharedProblem.score,
+        finalScore: sharedProblem.score,
+        finishTime: baseTime,
+        isFirstSolver: true
+      }
+    })
+    await prisma.contestProblemRecord.create({
+      data: {
+        contestProblemId: sharedProblem.id,
+        contestRecordId: secondSolverRecord.id,
+        score: sharedProblem.score,
+        finalScore: sharedProblem.score,
+        finishTime: new Date(baseTime.getTime() + 10 * 60_000),
+        isFirstSolver: false
+      }
+    })
+    await prisma.contestProblemFirstSolver.create({
+      data: {
+        contestProblemId: sharedProblem.id,
+        contestRecordId: firstSolverRecord.id
+      }
+    })
+
+    await prisma.contestProblemRecord.create({
+      data: {
+        contestProblemId: soloProblem.id,
+        contestRecordId: firstSolverRecord.id,
+        score: soloProblem.score,
+        finalScore: soloProblem.score,
+        finishTime: baseTime,
+        isFirstSolver: true
+      }
+    })
+    await prisma.contestProblemFirstSolver.create({
+      data: {
+        contestProblemId: soloProblem.id,
+        contestRecordId: firstSolverRecord.id
+      }
+    })
   }
 
   return contestProblemRecords
@@ -5496,6 +5623,22 @@ const createCourseQnA = async () => {
       isResolved: false,
       isPrivate: true, // 비공개 질문
       order: 2 //
+    }
+  })
+
+  // QnA 3 (Problem, Public, Direct Assignment Mapping)
+  await prisma.courseQnA.create({
+    data: {
+      groupId: privateGroup1.id,
+      createdById: users[0].id,
+      assignmentId: ongoingAssignments[0].id,
+      problemId: problems[1].id,
+      category: QnACategory.Problem,
+      title: '2번 문제 과제 연결 질문입니다.',
+      content: '2번 문제의 과제 정보를 함께 확인하고 싶습니다.',
+      isResolved: false,
+      isPrivate: false,
+      order: 3
     }
   })
 

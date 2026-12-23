@@ -23,3 +23,12 @@ onlyBuiltDependencies:
   - protobufjs
   - sharp
   - unrs-resolver
+
+# CodeMirror extensions must share the editor's view instance.
+overrides:
+  '@codemirror/view': 6.38.1
+
+# Backport of vercel/next.js#96161. Drop it when upgrading to Next.js 16.3.0
+# or later.
+patchedDependencies:
+  next@15.5.28: patches/next@15.5.28.patch

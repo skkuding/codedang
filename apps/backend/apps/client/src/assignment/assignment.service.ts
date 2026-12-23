@@ -1,7 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import {
-  ConflictFoundException,
   EntityNotExistException,
   ForbiddenAccessException
 } from '@libs/exception'
@@ -45,6 +44,8 @@ export interface ProblemScore {
 
 @Injectable()
 export class AssignmentService {
+  private readonly logger = new Logger(AssignmentService.name)
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -169,150 +170,6 @@ export class AssignmentService {
       ...assignmentDetails,
       problemCount: _count.assignmentProblem
     }
-  }
-
-  /**
-   * assignmentRecord를 만들어 유저를 특정 assignment에 포함시킵니다.
-   *
-   * @param {number} assignmentId assignment 아이디
-   * @param {number} userId assignment에 포함시킬 유저 아이디
-   * @param {number} groupId assignment가 속한 그룹 아이디
-   * @returns {Promise<AssignmentRecord>} assignmentRecord를 만든 후 그 기록을 반환합니다.
-   * @throws {ConflictFoundException} 아래와 같은 경우 발생합니다.
-   * - 이미 유저가 해당 assignment에 속해 있을 때
-   */
-  async createAssignmentRecord(
-    assignmentId: number,
-    userId: number,
-    groupId: number
-  ) {
-    const assignment = await this.prisma.assignment.findUniqueOrThrow({
-      where: { id: assignmentId, groupId },
-      select: {
-        startTime: true,
-        assignmentProblem: {
-          select: {
-            problemId: true
-          }
-        }
-      }
-    })
-
-    const hasRegistered = await this.prisma.assignmentRecord.findFirst({
-      where: { userId, assignmentId }
-    })
-    if (hasRegistered) {
-      throw new ConflictFoundException('Already participated this assignment')
-    }
-
-    const problemRecordData = assignment.assignmentProblem.map(
-      ({ problemId }) => ({ assignmentId, userId, problemId })
-    )
-
-    return await this.prisma.$transaction(async (prisma) => {
-      const createdAssignmentRecord = await prisma.assignmentRecord.create({
-        data: { assignmentId, userId }
-      })
-
-      await prisma.assignmentProblemRecord.createMany({
-        data: problemRecordData,
-        skipDuplicates: true
-      })
-
-      return createdAssignmentRecord
-    })
-  }
-
-  /**
-   * 특정 그룹의 진행 중인 모든 assignment에 유저를 참여시킵니다.
-   *
-   * @param groupId 그룹 아이디
-   * @param userId 포함시킬 유저 아이디
-   * @returns {Promise<number[]>} 유저가 참여하게 된 모든 assignment의 id를 반환합니다.
-   * @throws {NotFoundException} 아래와 같은 경우 발생합니다.
-   * - 조회된 assignment가 없을 때
-   */
-  async participateAllOngoingAssignments(groupId: number, userId: number) {
-    const assignments = await this.prisma.assignment.findMany({
-      where: {
-        groupId
-      },
-      select: {
-        id: true,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        _count: {
-          select: {
-            assignmentRecord: {
-              where: { userId }
-            }
-          }
-        }
-      }
-    })
-
-    if (!assignments.length) {
-      throw new NotFoundException('Assignment')
-    }
-
-    const notParticipatedAssignmentIds = assignments
-      .filter((assignment) => !assignment._count.assignmentRecord)
-      .map((assignment) => assignment.id)
-
-    await Promise.all(
-      notParticipatedAssignmentIds.map((assignmentId) =>
-        this.createAssignmentRecord(assignmentId, userId, groupId)
-      )
-    )
-
-    return notParticipatedAssignmentIds
-  }
-
-  /**
-   * 아직 시작하지 않은 assignment에서 유저를 제외합니다
-   *
-   * @param assignmentId assignment 아이디
-   * @param userId 제외할 유저 아이디
-   * @param groupId assignment가 속한 그룹 아이디
-   * @returns {Promise<AssignmentRecord>} 제거된 assignmentRecord을 반환합니다.
-   * @throws {EntityNotExistException} 아래와 같은 경우 발생합니다.
-   * - assignment가 존재하지 않을 때
-   * - 유저가 assignment에 참여하지 않아 assignmentRecord가 존재하지 않을 때
-   * @throws {ForbiddenAccessException} 아래와 같은 경우 발생합니다.
-   * - 이미 assignment가 시작했거나 끝났을 때
-   */
-  async deleteAssignmentRecord(
-    assignmentId: number,
-    userId: number,
-    groupId: number
-  ) {
-    const [assignment, assignmentRecord] = await Promise.all([
-      this.prisma.assignment.findUnique({
-        where: { id: assignmentId, groupId }
-      }),
-      this.prisma.assignmentRecord.findFirst({
-        where: { userId, assignmentId }
-      })
-    ])
-
-    if (!assignment) {
-      throw new EntityNotExistException('Assignment')
-    }
-
-    if (!assignmentRecord) {
-      throw new EntityNotExistException('AssignmentRecord')
-    }
-
-    const now = new Date()
-    if (now >= assignment.startTime) {
-      throw new ForbiddenAccessException(
-        'Cannot unregister ongoing or ended assignment'
-      )
-    }
-
-    return await this.prisma.assignmentRecord.delete({
-      // eslint-disable-next-line @typescript-eslint/naming-convention
-      where: { assignmentId_userId: { assignmentId, userId } }
-    })
   }
 
   /**
@@ -514,7 +371,7 @@ export class AssignmentService {
         map[record.problemId] = {
           finalScore: assignment.isFinalScoreVisible ? record.finalScore : null,
           isSubmitted: record.isSubmitted,
-          comment: record.comment
+          comment: assignment.isFinalScoreVisible ? record.comment : null
         }
         return map
       },
@@ -523,7 +380,7 @@ export class AssignmentService {
         {
           finalScore: Prisma.Decimal | null
           isSubmitted: boolean
-          comment: string
+          comment: string | null
         }
       >
     )
@@ -563,13 +420,14 @@ export class AssignmentService {
    * 한 그룹에서 특정 유저의 모든 assignment 결과를 요약해 가져옵니다.
    * 요약한 내용에는 assignment 아이디, 문제/제출 수, 문제 별 점수의 총합, 최종 점수가 포함됩니다.
    * assignment의 isFinalScoreVisible가 false일 때 userAssignmentFinalScore는 null이 됩니다.
+   * 정상적인 Course Member라면 AssignmentRecord가 존재해야 하지만, 과거 데이터나
+   * 예외적인 흐름으로 인해 없을 수도 있습니다. 이 경우 요청을 실패시키지 않고
+   * 해당 assignment만 결과에서 제외합니다.
    *
    * @param groupId 가져올 assignment가 속한 그룹 아이디
    * @param userId 유저 아이디
    * @param isExercise exercise를 가져올지 여부
    * @returns 한 그룹에서 특정 유저의 assignment 별 결과를 요약해 반환합니다.
-   * @throws {ForbiddenAccessException} 아래와 같은 경우 발생합니다.
-   * - 조회한 assignment에 유저가 포함되지 않았을 때
    */
   async getMyAssignmentsSummary(
     groupId: number,
@@ -625,14 +483,27 @@ export class AssignmentService {
       return []
     }
 
+    // Course 접근 권한은 GroupMemberGuard/UserGroup에서 검증한다. AssignmentRecord는
+    // 정상적으로는 항상 존재해야 하지만, 누락된 경우에도 403/500으로 실패시키지 않고
+    // 해당 assignment만 결과에서 제외한다. 다만 원칙적으로 없어서는 안 되는 상태이므로
+    // 서버에서 감지할 수 있도록 로그를 남긴다.
+    const participatingAssignments = assignments.filter(
+      (assignment) => assignment.assignmentRecord.length > 0
+    )
+
+    const missingRecordAssignmentIds = assignments
+      .filter((assignment) => assignment.assignmentRecord.length === 0)
+      .map((assignment) => assignment.id)
+
+    if (missingRecordAssignmentIds.length > 0) {
+      this.logger.warn(
+        `getMyAssignmentsSummary - AssignmentRecord missing (userId=${userId}, groupId=${groupId}, assignmentIds=[${missingRecordAssignmentIds.join(', ')}])`
+      )
+    }
+
     // 각 assignment의  problem 별 점수 총합
-    const assignmentPerfectScoresMap = assignments.reduce(
+    const assignmentPerfectScoresMap = participatingAssignments.reduce(
       (map, { id, assignmentProblem, assignmentRecord }) => {
-        if (!assignmentRecord.length) {
-          throw new ForbiddenAccessException(
-            'User not participated in the assignment'
-          )
-        }
         assignmentRecord[0].finalScore =
           assignmentRecord[0].assignmentProblemRecord.reduce(
             (sum, { finalScore }) =>
@@ -649,7 +520,7 @@ export class AssignmentService {
       {}
     )
 
-    return assignments.map((assignment) => {
+    return participatingAssignments.map((assignment) => {
       if (assignment.autoFinalizeScore) {
         assignment.assignmentRecord[0].finalScore =
           assignment.assignmentRecord[0].score

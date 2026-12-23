@@ -3,7 +3,7 @@
 import { CautionDialog } from '@/app/admin/_components/CautionDialog'
 import { UPLOAD_IMAGE } from '@/graphql/problem/mutations'
 import { cn } from '@/libs/utils'
-import imageUpload from '@/public/icons/image-upload.svg'
+import ImageUploadIcon from '@/public/icons/image-upload.svg'
 import { useMutation } from '@apollo/client'
 import Image from 'next/image'
 import React, { useCallback, useRef, useState } from 'react'
@@ -95,16 +95,15 @@ export function PosterUploadForm({
           <div className="text-center text-[11px] font-normal">Loading...</div>
         ) : (
           <div className="flex shrink-0 rounded-xl">
+            field.value ? (
             <Image
-              src={field.value || imageUpload}
+              src={field.value}
               alt="Contest Poster"
               width={234}
               height={312}
-              className={cn(
-                'object-contain',
-                field.value ? 'h-[312px] w-[234px]' : 'h-full w-full'
-              )}
+              className="h-[312px] w-[234px] object-contain"
             />
+            ) : null
           </div>
         )}
         {!field.value && !isLoading && (

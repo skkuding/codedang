@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/joho/godotenv"
+
 	instrumentation "github.com/skkuding/codedang/apps/plag/src"
-	"github.com/skkuding/codedang/apps/plag/src/connector"
-	"github.com/skkuding/codedang/apps/plag/src/connector/rabbitmq"
+	"github.com/skkuding/codedang/apps/plag/src/connector/mq"
 	"github.com/skkuding/codedang/apps/plag/src/handler"
 	"github.com/skkuding/codedang/apps/plag/src/loader"
 	"github.com/skkuding/codedang/apps/plag/src/router"
@@ -39,9 +40,10 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	godotenv.Load()
+
 	env := Env(utils.Getenv("APP_ENV", "stage"))
 	logProvider := logger.NewLogger(logger.Console, env == Production)
-
 	ctx := context.Background()
 	if env == "stage" {
 		logProvider.Log(logger.INFO, "Running in stage mode")
@@ -53,22 +55,16 @@ func main() {
 		}()
 	}
 
-	disableInstrumentation := utils.Getenv("DISABLE_INSTRUMENTATION", "false") == "true"
-	if !disableInstrumentation {
-		otelExporterUrl := utils.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT_URL", "")
-		if otelExporterUrl != "" {
-			// TODO: ServiceName, ServiceVersion을 환경변수를 통해 동적으로 로드
-			shutdown, err := instrumentation.Init(ctx, "PLAG", "1.0.0", otelExporterUrl)
-			if err != nil {
-				logProvider.Log(logger.ERROR, fmt.Sprintf("Failed to initialize instrumentation: %v", err))
-			}
-			defer shutdown(ctx)
-
-			instrumentation.GetMemoryMeter(otel.Meter("memory-metrics"))
-			instrumentation.GetCPUMeter(otel.Meter("cpu-metrics"), 15*time.Second)
-		} else {
-			logProvider.Log(logger.INFO, "Cannot find OTEL_EXPORTER_OTLP_ENDPOINT_URL")
+	// Go SDK는 OTEL_SDK_DISABLED를 읽지 않아 앱에서 직접 확인한다
+	if utils.Getenv("OTEL_SDK_DISABLED", "false") != "true" {
+		shutdown, err := instrumentation.Init(ctx, "plag")
+		if err != nil {
+			logProvider.Log(logger.ERROR, fmt.Sprintf("Failed to initialize instrumentation: %v", err))
 		}
+		defer shutdown(ctx)
+
+		instrumentation.GetMemoryMeter(otel.Meter("memory-metrics"))
+		instrumentation.GetCPUMeter(otel.Meter("cpu-metrics"), 15*time.Second)
 	}
 	defaultTracer := otel.Tracer("default")
 
@@ -98,36 +94,8 @@ func main() {
 
 	logProvider.Log(logger.INFO, "Server Started")
 
-	// amqps://skku:1234@broker-id.mq.us-west-2.amazonaws.com:5671
-	var uri string
-	if utils.Getenv("RABBITMQ_SSL", "") != "" {
-		uri = "amqps://"
-	} else {
-		uri = "amqp://"
-	}
-	uri +=
-		utils.MustGetenvOrElseThrow("RABBITMQ_DEFAULT_USER", logProvider) + ":" +
-			utils.MustGetenvOrElseThrow("RABBITMQ_DEFAULT_PASS", logProvider) + "@" +
-			utils.MustGetenvOrElseThrow("RABBITMQ_HOST", logProvider) + ":" +
-			utils.MustGetenvOrElseThrow("RABBITMQ_PORT", logProvider) + "/" +
-			utils.MustGetenvOrElseThrow("RABBITMQ_DEFAULT_VHOST", logProvider)
-
-	go connector.Factory(
-		connector.RABBIT_MQ,
-		connector.Providers{Router: routeProvider, Logger: logProvider},
-		rabbitmq.ConsumerConfig{
-			AmqpURI:        uri,
-			ConnectionName: utils.MustGetenvOrElseThrow("CHECK_CONSUMER_CONNECTION_NAME", logProvider),
-			QueueName:      utils.MustGetenvOrElseThrow("CHECK_QUEUE_NAME", logProvider), // 큐 네임 설정
-			Ctag:           utils.MustGetenvOrElseThrow("CHECK_TAG", logProvider),
-		},
-		rabbitmq.ProducerConfig{
-			AmqpURI:        uri,
-			ConnectionName: utils.MustGetenvOrElseThrow("CHECK_PRODUCER_CONNECTION_NAME", logProvider),
-			ExchangeName:   utils.MustGetenvOrElseThrow("CHECK_EXCHANGE_NAME", logProvider),
-			RoutingKey:     utils.MustGetenvOrElseThrow("CHECK_RESULT_ROUTING_KEY", logProvider),
-		},
-	).Connect(context.Background())
+	mqConnector := mq.NewConnector(routeProvider, logProvider)
+	go mqConnector.Connect(ctx)
 
 	select {}
 }

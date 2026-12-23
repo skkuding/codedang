@@ -1,6 +1,4 @@
-FROM golang:1.24-alpine AS build
-
-RUN apk update && apk add --no-cache go
+FROM golang:1.27.3-alpine AS build
 
 WORKDIR /app
 
@@ -11,6 +9,8 @@ COPY *.go /app
 RUN go build -o pod-manager
 
 FROM alpine:3.21.3
+
+RUN apk add --no-cache ca-certificates
 
 WORKDIR /app
 COPY --from=build /app/pod-manager /app/pod-manager

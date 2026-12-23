@@ -5,21 +5,15 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@/components/shadcn/dialog'
-import compileIcon from '@/public/icons/compile-version.svg'
+import CompileVersionIcon from '@/public/icons/file-with-info.svg'
 import { FileText } from 'lucide-react'
-import Image from 'next/image'
 
 export function ReferenceDialog() {
   return (
     <div className="flex px-6">
       <Dialog>
         <DialogTrigger asChild>
-          <Image
-            className="cursor-pointer"
-            src={compileIcon}
-            alt="compile"
-            width={24}
-          />
+          <CompileVersionIcon className="size-6 cursor-pointer text-white" />
         </DialogTrigger>
         <DialogContent
           showDarkOverlay={true}

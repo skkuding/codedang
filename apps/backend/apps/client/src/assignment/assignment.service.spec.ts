@@ -1,13 +1,8 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { ConfigService } from '@nestjs/config'
 import { Test, type TestingModule } from '@nestjs/testing'
-import { Prisma, type AssignmentRecord } from '@prisma/client'
 import { expect } from 'chai'
-import {
-  ConflictFoundException,
-  EntityNotExistException,
-  ForbiddenAccessException
-} from '@libs/exception'
+import { EntityNotExistException } from '@libs/exception'
 import {
   PrismaService,
   PrismaTestService,
@@ -128,114 +123,104 @@ describe('AssignmentService', () => {
     })
   })
 
-  describe('createAssignmentRecord', () => {
-    let assignmentRecordId = -1
+  describe('getMyAssignmentsSummary', () => {
     const groupId = 1
+    // Seed data contains many pre-existing isExercise:false assignments for groupId 1.
+    // Using isExercise:true isolates these tests from that shared fixture,
+    // since no seeded assignment sets isExercise to true.
+    const isExercise = true
 
-    it('should throw error when the assignment does not exist', async () => {
-      await expect(
-        service.createAssignmentRecord(999, user01Id, groupId)
-      ).to.be.rejectedWith(Prisma.PrismaClientKnownRequestError)
-    })
-
-    it('should throw error when user is participated in assignment again', async () => {
-      await expect(
-        service.createAssignmentRecord(assignmentId, user01Id, groupId)
-      ).to.be.rejectedWith(ConflictFoundException)
-    })
-    it('should register to a assignment successfully on finished assignment', async () => {
-      const assignmentRecord = await service.createAssignmentRecord(
-        8,
-        user01Id,
-        groupId
-      )
-      assignmentRecordId = assignmentRecord.id
-      expect(
-        await transaction.assignmentRecord.findUnique({
-          where: { id: assignmentRecordId }
-        })
-      ).to.deep.equals(assignmentRecord)
-    })
-
-    it('should throw error when assignment is upcoming', async () => {
-      await expect(
-        service.createAssignmentRecord(15, user01Id, groupId)
-      ).to.be.rejectedWith(ConflictFoundException)
-    })
-
-    it('should register to a assignment successfully on ', async () => {
-      const assignmentRecord = await service.createAssignmentRecord(
-        2,
-        user01Id,
-        groupId
-      )
-      assignmentRecordId = assignmentRecord.id
-      expect(
-        await transaction.assignmentRecord.findUnique({
-          where: { id: assignmentRecordId }
-        })
-      ).to.deep.equals(assignmentRecord)
-    })
-  })
-
-  describe('deleteAssignmentRecord', () => {
-    let assignmentRecord: AssignmentRecord | { id: number } = { id: -1 }
-    const groupId = 1
-
-    afterEach(async () => {
-      try {
-        await transaction.assignmentRecord.delete({
-          where: { id: assignmentRecord.id }
-        })
-      } catch (error) {
-        if (
-          !(
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2025'
-          )
-        ) {
-          throw error
-        }
-      }
-    })
-
-    it('should return deleted assignment record', async () => {
-      const newlyRegisteringAssignmentId = 16
-      assignmentRecord = await transaction.assignmentRecord.create({
+    it('should return a normal summary (not throw) for a course member whose AssignmentRecord is still in its initial zero state', async () => {
+      const now = new Date()
+      const newAssignment = await transaction.assignment.create({
         data: {
-          assignmentId: newlyRegisteringAssignmentId,
-          userId: user01Id,
-          acceptedProblemNum: 0,
-          score: 0,
-          totalPenalty: 0
+          title: 'Freshly duplicated assignment',
+          description: 'no submissions yet',
+          groupId,
+          startTime: new Date(now.getTime() - 1000),
+          endTime: new Date(now.getTime() + 100000),
+          isVisible: true,
+          isExercise
+        }
+      })
+      await transaction.assignmentRecord.create({
+        data: {
+          assignmentId: newAssignment.id,
+          userId: user01Id
         }
       })
 
-      expect(
-        await service.deleteAssignmentRecord(
-          newlyRegisteringAssignmentId,
-          user01Id,
-          groupId
-        )
-      ).to.deep.equal(assignmentRecord)
+      const summary = await service.getMyAssignmentsSummary(
+        groupId,
+        user01Id,
+        isExercise
+      )
+
+      const entry = summary.find((s) => s.id === newAssignment.id)
+      expect(entry).to.exist
+      expect(entry?.problemCount).to.equal(0)
+      expect(entry?.submittedCount).to.equal(0)
+      expect(entry?.assignmentPerfectScore).to.equal(0)
+      expect(entry?.userAssignmentFinalScore).to.equal(null)
     })
 
-    it('should throw error when assignment does not exist', async () => {
-      await expect(
-        service.deleteAssignmentRecord(999, user01Id, groupId)
-      ).to.be.rejectedWith(EntityNotExistException)
+    it('should use the record score as the final score when autoFinalizeScore is true', async () => {
+      const now = new Date()
+      const newAssignment = await transaction.assignment.create({
+        data: {
+          title: 'Auto-finalized assignment',
+          description: 'score is finalized automatically',
+          groupId,
+          startTime: new Date(now.getTime() - 1000),
+          endTime: new Date(now.getTime() + 100000),
+          isVisible: true,
+          isExercise,
+          autoFinalizeScore: true,
+          isFinalScoreVisible: true
+        }
+      })
+      await transaction.assignmentRecord.create({
+        data: {
+          assignmentId: newAssignment.id,
+          userId: user01Id,
+          score: 42
+        }
+      })
+
+      const summary = await service.getMyAssignmentsSummary(
+        groupId,
+        user01Id,
+        isExercise
+      )
+
+      const entry = summary.find((s) => s.id === newAssignment.id)
+      expect(entry).to.exist
+      expect(entry?.userAssignmentFinalScore?.toNumber()).to.equal(42)
     })
 
-    it('should throw error when assignment record does not exist', async () => {
-      await expect(
-        service.deleteAssignmentRecord(16, user01Id, groupId)
-      ).to.be.rejectedWith(EntityNotExistException)
-    })
+    it('should omit an assignment (not throw ForbiddenAccessException, not throw TypeError) when the course member has no AssignmentRecord for it', async () => {
+      const now = new Date()
+      const unregisteredAssignment = await transaction.assignment.create({
+        data: {
+          title: 'Assignment the user never registered for',
+          description: 'no AssignmentRecord exists for user01Id',
+          groupId,
+          startTime: new Date(now.getTime() - 1000),
+          endTime: new Date(now.getTime() + 100000),
+          isVisible: true,
+          isExercise
+        }
+      })
+      // Intentionally no transaction.assignmentRecord.create() for user01Id here.
 
-    it('should throw error when assignment is ongoing', async () => {
-      await expect(
-        service.deleteAssignmentRecord(assignmentId, user01Id, groupId)
-      ).to.be.rejectedWith(ForbiddenAccessException)
+      const summary = await service.getMyAssignmentsSummary(
+        groupId,
+        user01Id,
+        isExercise
+      )
+
+      const entry = summary.find((s) => s.id === unregisteredAssignment.id)
+      expect(entry).to.not.exist
     })
   })
 })

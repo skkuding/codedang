@@ -5,12 +5,15 @@ metadata:
   namespace: plag
 data:
   APP_ENV: 'stage' # Running in 'stage' to match consistency with iris
+  DATABASE_CONNECTION_LIMIT: '225'
   CHECK_RESULT_BUCKET_NAME: 'codedang-plag-checks'
   RABBITMQ_HOST: 'rabbitmq.rabbitmq.svc.cluster.local'
   RABBITMQ_PORT: '5671'
   RABBITMQ_SSL: 'true'
   RABBITMQ_DEFAULT_VHOST: 'vh'
+  # TODO: 표준 환경변수 키(OTEL_EXPORTER_OTLP_ENDPOINT)로 변경 예정
   OTEL_EXPORTER_OTLP_ENDPOINT_URL: 'simplest-collector.monitoring-otel.svc.cluster.local:4317'
+  OTEL_EXPORTER_OTLP_ENDPOINT: 'http://simplest-collector.monitoring-otel.svc.cluster.local:4317'
   CHECK_CONSUMER_CONNECTION_NAME: 'plag-consumer'
   CHECK_QUEUE_NAME: 'plag.q.check.request'
   CHECK_TAG: 'check-consumer'

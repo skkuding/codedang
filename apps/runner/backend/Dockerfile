@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine AS build
+FROM golang:1.27.3-alpine AS build
 
 WORKDIR /code
 COPY go.mod go.sum /code/
@@ -8,6 +8,11 @@ COPY *.go /code/
 RUN go build -o /code/server
 
 FROM ubuntu:24.04 AS runtime
+
+# golang-go below is the toolchain for user submissions, not a TLS client.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN apt update && apt install -y \
     wget \
@@ -23,12 +28,13 @@ RUN apt update && apt install -y \
     libsystemd-dev
 
 # Install isolate (https://github.com/ioi/isolate)
-RUN wget -P /tmp https://github.com/ioi/isolate/archive/master.tar.gz \
-    && tar -xzvf /tmp/master.tar.gz -C /tmp \
-    && make -C /tmp/isolate-master isolate default.cf \
+RUN wget -P /tmp https://github.com/ioi/isolate/archive/refs/tags/v2.2.1.tar.gz \
+    && tar -xzvf /tmp/v2.2.1.tar.gz -C /tmp \
+    && make -C /tmp/isolate-2.2.1 isolate default.cf \
     && mkdir -p /usr/local/etc \
-    && cp /tmp/isolate-master/default.cf /usr/local/etc/isolate \
-    && install /tmp/isolate-master/isolate /usr/local/bin/isolate \
+    && cp /tmp/isolate-2.2.1/default.cf /usr/local/etc/isolate \
+    && install /tmp/isolate-2.2.1/isolate /usr/local/bin/isolate \
+    && rm -rf /tmp/v2.2.1.tar.gz /tmp/isolate-2.2.1 \
     && isolate --init
 
 # Create a sandbox directory

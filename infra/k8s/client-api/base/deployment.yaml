@@ -23,6 +23,31 @@ spec:
             requests:
               cpu: 0.2
               memory: 200Mi
+          startupProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 4000
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 4000
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: 4000
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command: ['sh', '-c', 'sleep 5']
           envFrom:
             - configMapRef:
                 name: client-api-env
@@ -34,10 +59,6 @@ spec:
                 name: oauth-credentials
             - secretRef:
                 name: security-keys
-          volumeMounts:
-            - name: rabbitmq-ca-cert
-              mountPath: /etc/ssl/rabbitmq
-              readOnly: true
           env:
             - name: RABBITMQ_DEFAULT_USER
               valueFrom:
@@ -54,10 +75,17 @@ spec:
                 secretKeyRef:
                   name: redis-credentials
                   key: password
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: 'deployment.environment.name=$(APP_ENV)'
+          volumeMounts:
+            - name: rabbitmq-ca
+              mountPath: /etc/codedang/certs
+              readOnly: true
+
       volumes:
-        - name: rabbitmq-ca-cert
-          secret:
-            secretName: rabbitmq-ca-cert
+        - name: rabbitmq-ca
+          configMap:
+            name: rabbitmq-ca-cert
             items:
               - key: ca.crt
                 path: ca.crt

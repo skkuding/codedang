@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.10.0"
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -17,4 +19,8 @@ terraform {
 
 provider "aws" {
   region = "ap-northeast-2"
+}
+
+module "cluster_nodes" {
+  source = "../modules/cluster-nodes"
 }
