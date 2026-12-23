@@ -1,9 +1,8 @@
 import { EditorLayout } from '@/app/(client)/(code-editor)/_components/EditorLayout'
 
-export default async function layout(props: {
-  params: Promise<{ problemId: string; assignmentId: string; courseId: string }>
-  children: React.ReactNode
-}) {
+export default async function layout(
+  props: LayoutProps<'/course/[courseId]/assignment/[assignmentId]/problem/[problemId]'>
+) {
   const { children } = props
   const { problemId, assignmentId, courseId } = await props.params
 

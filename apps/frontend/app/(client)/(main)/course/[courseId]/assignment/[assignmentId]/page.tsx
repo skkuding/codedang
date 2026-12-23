@@ -16,14 +16,9 @@ import { ProblemCard } from '../../_components/ProblemCard'
 import { columns, problemColumns } from './_components/Columns'
 import { TotalScoreLabel } from './_components/TotalScoreLabel'
 
-interface AssignmentDetailProps {
-  params: Promise<{
-    assignmentId: number
-    courseId: number
-  }>
-}
-
-export default function AssignmentDetail(props: AssignmentDetailProps) {
+export default function AssignmentDetail(
+  props: PageProps<'/course/[courseId]/assignment/[assignmentId]'>
+) {
   const params = use(props.params)
   const assignmentId = Number(params.assignmentId)
   const courseId = Number(params.courseId)

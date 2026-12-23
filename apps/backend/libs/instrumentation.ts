@@ -1,4 +1,9 @@
-import { Logger } from '@nestjs/common'
+import {
+  Injectable,
+  Logger,
+  Module,
+  type OnApplicationShutdown
+} from '@nestjs/common'
 import {
   CompositePropagator,
   W3CBaggagePropagator,
@@ -11,6 +16,7 @@ import { AmqplibInstrumentation } from '@opentelemetry/instrumentation-amqplib'
 import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { PinoInstrumentation } from '@opentelemetry/instrumentation-pino'
+import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node'
 import { containerDetector } from '@opentelemetry/resource-detector-container'
 import {
   envDetector,
@@ -66,7 +72,8 @@ class Instrumentation {
       new ExpressInstrumentation(),
       new PrismaInstrumentation(),
       new PinoInstrumentation(),
-      new AmqplibInstrumentation()
+      new AmqplibInstrumentation(),
+      new RuntimeNodeInstrumentation()
     ]
 
     // nestjs-otel apiMetrics도 HttpInstrumentation과 같은 이름으로 기록하므로 한쪽만 남긴다
@@ -109,7 +116,23 @@ class Instrumentation {
   }
 }
 
-process.on('SIGTERM', () => Instrumentation.shutdown())
+/**
+ * OTEL SDK 정리를 NestJS의 종료 훅에 연결합니다.
+ * 종료 경로는 `app.enableShutdownHooks()` 하나이며, HTTP 서버가 닫힌 뒤
+ * `onApplicationShutdown`에서 남은 텔레메트리를 flush합니다.
+ * @class InstrumentationShutdownService
+ */
+@Injectable()
+export class InstrumentationShutdownService implements OnApplicationShutdown {
+  async onApplicationShutdown(): Promise<void> {
+    await Instrumentation.shutdown()
+  }
+}
+
+@Module({
+  providers: [InstrumentationShutdownService]
+})
+export class InstrumentationModule {}
 
 export default Instrumentation
 

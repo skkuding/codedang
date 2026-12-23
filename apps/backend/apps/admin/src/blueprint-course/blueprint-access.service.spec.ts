@@ -73,6 +73,26 @@ describe('BlueprintAccessService', () => {
         ForbiddenAccessException
       )
     })
+
+    it('should check the permission of the requested user only', async () => {
+      db.user.findUnique
+        .withArgs({
+          where: { id: creatorId },
+          select: { canCreateCourse: true }
+        })
+        .resolves({ canCreateCourse: true })
+      db.user.findUnique
+        .withArgs({
+          where: { id: student.id },
+          select: { canCreateCourse: true }
+        })
+        .resolves({ canCreateCourse: false })
+
+      await expect(service.assertCanCreateCourse(creatorId)).to.be.fulfilled
+      await expect(
+        service.assertCanCreateCourse(student.id)
+      ).to.be.rejectedWith(ForbiddenAccessException)
+    })
   })
 
   describe('isBlueprintLeader', () => {
