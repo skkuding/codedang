@@ -2,7 +2,9 @@ import { ForbiddenException, Injectable } from '@nestjs/common'
 import {
   CollaboratorRole,
   CollaboratorStatus,
+  MandeuldangRunStatus,
   Role,
+  TestFileType,
   ToolType
 } from '@prisma/client'
 import type { FileUpload } from 'graphql-upload/processRequest.mjs'
@@ -139,22 +141,85 @@ export class FileService {
 
     await this.storageService.deleteObject(tool.filePath, 'mandeuldang')
 
-    if (toolType === ToolType.Generator) {
-      const testcaseFiles = await this.storageService.listObjects(
-        `${problemId}/`,
-        'testcase'
+    return this.prisma.mandeuldangTool.delete({
+      where: { id: tool.id }
+    })
+  }
+
+  async deleteMandeuldangTestcase(
+    problemId: number,
+    fileType: TestFileType,
+    userId: number,
+    userRole: Role
+  ): Promise<boolean> {
+    await this.verifyToolAccess(problemId, userId, userRole)
+
+    const activeRequest = await this.prisma.mandeuldangRunRequest.findFirst({
+      where: {
+        problemId,
+        status: {
+          in: [MandeuldangRunStatus.Pending, MandeuldangRunStatus.Running]
+        }
+      },
+      select: { id: true }
+    })
+
+    if (activeRequest) {
+      throw new UnprocessableDataException(
+        'Cannot delete testcases while a tool is running'
       )
-
-      const keys = testcaseFiles.flatMap((file) => (file.Key ? [file.Key] : []))
-
-      await this.storageService.deleteObjects(keys, 'testcase')
     }
-    await this.prisma.$transaction([
-      this.prisma.mandeuldangTool.delete({ where: { id: tool.id } }),
-      ...(toolType === ToolType.Generator
-        ? [this.prisma.mandeuldangTestFile.deleteMany({ where: { problemId } })]
-        : [])
-    ])
-    return tool
+
+    // INPUT 삭제 시 연결된 OUTPUT도 함께 삭제
+    const fileTypes =
+      fileType === TestFileType.IN
+        ? [TestFileType.IN, TestFileType.OUT]
+        : [TestFileType.OUT]
+
+    const files = await this.prisma.mandeuldangTestFile.findMany({
+      where: {
+        problemId,
+        fileType: { in: fileTypes }
+      },
+      select: {
+        id: true,
+        baseName: true,
+        fileType: true,
+        filePath: true
+      }
+    })
+
+    if (files.length === 0) {
+      return true
+    }
+
+    const keys = files.map((file) => {
+      const testcaseId = Number(file.baseName)
+      const ext = file.fileType === TestFileType.IN ? 'in' : 'out'
+
+      if (
+        !Number.isSafeInteger(testcaseId) ||
+        testcaseId <= 0 ||
+        String(testcaseId) !== file.baseName ||
+        file.filePath !== `${problemId}/${testcaseId}.${ext}`
+      ) {
+        throw new UnprocessableDataException('Invalid testcase file path')
+      }
+
+      return file.filePath
+    })
+
+    await this.storageService.deleteObjects(keys, 'testcase')
+
+    await this.prisma.mandeuldangTestFile.deleteMany({
+      where: {
+        problemId,
+        id: {
+          in: files.map((file) => file.id)
+        }
+      }
+    })
+
+    return true
   }
 }

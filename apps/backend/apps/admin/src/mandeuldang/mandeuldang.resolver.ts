@@ -1,6 +1,6 @@
 import { Args, Context, Int, Mutation, Resolver } from '@nestjs/graphql'
 import { UseDisableAdminGuard, type AuthenticatedRequest } from '@libs/auth'
-import { ToolType } from '@admin/@generated'
+import { TestFileType, ToolType } from '@admin/@generated'
 import {
   MandeuldangProblem,
   MandeuldangRunRequest,
@@ -38,6 +38,21 @@ export class MandeuldangResolver {
     return this.mandeuldangService.deleteMandeuldangTool(
       problemId,
       toolType,
+      req.user.id,
+      req.user.role
+    )
+  }
+
+  @Mutation(() => Boolean)
+  async deleteMandeuldangTestcase(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('problemId', { type: () => Int }) problemId: number,
+    @Args('fileType', { type: () => TestFileType })
+    fileType: TestFileType
+  ) {
+    return this.mandeuldangService.deleteMandeuldangTestcase(
+      problemId,
+      fileType,
       req.user.id,
       req.user.role
     )

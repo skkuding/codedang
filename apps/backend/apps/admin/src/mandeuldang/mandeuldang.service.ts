@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { ToolType, type Role } from '@prisma/client'
+import { type Role, type TestFileType, ToolType } from '@prisma/client'
 import type { FileUpload } from 'graphql-upload/processRequest.mjs'
 import { FileService } from './file/file.service'
 import { MandeuldangPublicationService } from './mandeuldang-pub.service'
@@ -36,6 +36,20 @@ export class MandeuldangService {
     return this.fileService.deleteMandeuldangToolFile(
       problemId,
       toolType,
+      userId,
+      userRole
+    )
+  }
+
+  async deleteMandeuldangTestcase(
+    problemId: number,
+    fileType: TestFileType,
+    userId: number,
+    userRole: Role
+  ) {
+    return this.fileService.deleteMandeuldangTestcase(
+      problemId,
+      fileType,
       userId,
       userRole
     )
