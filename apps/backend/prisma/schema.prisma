@@ -116,10 +116,8 @@ model UserOAuth {
   accessTokenExpiresTime  DateTime? @map("access_token_expires_time")
   refreshTokenExpiresTime DateTime? @map("refresh_token_expires_time")
 
-  connectedTime DateTime  @default(now()) @map("connected_time")
-  revokedTime   DateTime? @map("revoked_time")
-  createTime    DateTime  @default(now()) @map("create_time")
-  updateTime    DateTime  @updatedAt @map("update_time")
+  createTime DateTime @default(now()) @map("create_time")
+  updateTime DateTime @updatedAt @map("update_time")
 
   @@id([id, provider])
   @@unique([userId, provider])
