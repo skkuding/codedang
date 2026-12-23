@@ -1,0 +1,46 @@
+meta {
+  name: Update Blueprint Course - Empty Optional Fields
+  type: graphql
+  seq: 19
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation {
+    updateBlueprintCourse(
+      blueprintCourseId: {{blueprintCourseId}}
+      input: { email: "", website: "", office: "", phoneNum: "" }
+    ) { id email website office phoneNum }
+  }
+}
+
+script:pre-request {
+  const id = Number(bru.getEnvVar("blueprintCourseId") || bru.getVar("blueprintCourseId"));
+  if (!Number.isInteger(id) || id < 1) {
+    throw new Error("Run Get Blueprint Courses with an accessible Blueprint or set blueprintCourseId.");
+  }
+  bru.setVar("blueprintCourseId", id);
+}
+
+tests {
+  test("Accepts empty optional fields and preserves their values", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.errors).to.equal(undefined);
+    const course = body.data.updateBlueprintCourse;
+    expect(Number(course.id)).to.equal(Number(bru.getVar("blueprintCourseId")));
+    for (const field of ["email", "website", "office", "phoneNum"]) {
+      expect(course[field], field).to.equal("");
+    }
+  });
+}
+
+docs {
+  Optional fields accept null (clear) and empty strings, consistent with creation.
+  Updates an accessible Blueprint as the seeded instructor, matching the existing course form.
+}
