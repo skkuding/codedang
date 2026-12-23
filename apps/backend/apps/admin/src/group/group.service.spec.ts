@@ -164,8 +164,13 @@ const db = {
     createMany: stub()
   },
   assignmentProblemRecord: {
-    createMany: stub()
+    createMany: stub(),
+    groupBy: stub()
   },
+  submission: {
+    count: stub()
+  },
+  $queryRaw: stub(),
   getPaginator: PrismaService.prototype.getPaginator,
   $transaction: stub().callsFake(async (input) => {
     if (Array.isArray(input)) {
@@ -335,9 +340,17 @@ describe('GroupService', () => {
     beforeEach(() => {
       db.userGroup.findUnique.reset()
       db.courseInfo.findUnique.reset()
-      db.assignment.findFirst.reset()
+      db.assignment.findMany.reset()
+      db.submission.count.reset()
+      db.assignmentProblemRecord.groupBy.reset()
+      db.$queryRaw.reset()
+      db.$transaction.resetHistory()
       db.group.delete.reset()
       db.userGroup.findUnique.resolves({ isGroupLeader: true })
+      db.assignment.findMany.resolves([{ id: 3 }, { id: 4 }])
+      db.submission.count.resolves(0)
+      db.assignmentProblemRecord.groupBy.resolves([])
+      db.$queryRaw.resolves([])
       db.group.delete.resolves(deletedGroup)
     })
 
@@ -371,7 +384,9 @@ describe('GroupService', () => {
       const res = await service.deleteGroup(groupId, GroupType.Course, leader)
 
       expect(res).to.equal(deletedGroup)
-      expect(db.assignment.findFirst.called).to.be.false
+      expect(db.$transaction.called).to.be.false
+      expect(db.$queryRaw.called).to.be.false
+      expect(db.assignment.findMany.called).to.be.false
       expect(db.group.delete.firstCall.args[0]).to.deep.equal({
         where: { id: groupId },
         include: { courseInfo: true }
@@ -383,13 +398,13 @@ describe('GroupService', () => {
 
       await service.deleteGroup(groupId, GroupType.Course, leader)
 
-      expect(db.assignment.findFirst.called).to.be.false
+      expect(db.$transaction.called).to.be.false
+      expect(db.$queryRaw.called).to.be.false
       expect(db.group.delete.calledOnce).to.be.true
     })
 
-    it('should delete a blueprint section that has no learning records', async () => {
+    it('should lock, check and delete a blueprint section in one transaction', async () => {
       db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
-      db.assignment.findFirst.resolves(null)
 
       const res = await service.deleteGroup(groupId, GroupType.Course, leader)
 
@@ -398,67 +413,87 @@ describe('GroupService', () => {
         where: { groupId },
         select: { blueprintCourseId: true }
       })
-      expect(db.assignment.findFirst.calledBefore(db.group.delete)).to.be.true
-      expect(db.group.delete.calledOnce).to.be.true
-    })
-
-    it('should look for any submission, submitted record or comment of any user in the section assignments', async () => {
-      db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
-      db.assignment.findFirst.resolves(null)
-
-      await service.deleteGroup(groupId, GroupType.Course, leader)
-
-      // 작성자(학생/교수·조교)로 거르지 않고, finalScore는 조건에 넣지 않습니다.
-      expect(db.assignment.findFirst.firstCall.args[0]).to.deep.equal({
-        where: {
-          groupId,
-          OR: [
-            { submission: { some: {} } },
-            {
-              assignmentRecord: {
-                some: {
-                  assignmentProblemRecord: {
-                    some: {
-                      OR: [{ isSubmitted: true }, { comment: { not: '' } }]
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
+      expect(db.$transaction.calledOnce).to.be.true
+      // Group 잠금 → Assignment·AssignmentProblem·AssignmentProblemRecord 잠금 순서
+      expect(db.$queryRaw.callCount).to.equal(4)
+      expect(db.$queryRaw.firstCall.args[0].join('?')).to.include(
+        'FROM "group" WHERE id = ? FOR UPDATE'
+      )
+      expect(db.$queryRaw.firstCall.args[1]).to.equal(groupId)
+      expect(
+        db.$queryRaw.firstCall.calledBefore(db.assignment.findMany.firstCall)
+      ).to.be.true
+      expect(db.assignment.findMany.firstCall.args[0]).to.deep.equal({
+        where: { groupId },
         select: { id: true }
+      })
+      expect(db.assignmentProblemRecord.groupBy.calledBefore(db.group.delete))
+        .to.be.true
+      expect(db.group.delete.firstCall.args[0]).to.deep.equal({
+        where: { id: groupId },
+        include: { courseInfo: true }
       })
     })
 
-    it('should not treat finalScore as a learning record', async () => {
+    it('should treat submissions and submitted, scored or commented records of any user as learning records', async () => {
       db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
-      db.assignment.findFirst.resolves(null)
 
       await service.deleteGroup(groupId, GroupType.Course, leader)
 
+      expect(db.submission.count.firstCall.args[0]).to.deep.equal({
+        where: { assignmentId: { in: [3, 4] } }
+      })
+      // 작성자(학생/교수·조교)로 거르지 않고, 자동 확정된 0점을 포함해 finalScore가 있으면 학습 기록입니다.
       expect(
-        JSON.stringify(db.assignment.findFirst.firstCall.args[0])
-      ).to.not.include('finalScore')
-      expect(db.group.delete.calledOnce).to.be.true
+        db.assignmentProblemRecord.groupBy.firstCall.args[0]
+      ).to.deep.equal({
+        by: ['userId'],
+        where: {
+          assignmentId: { in: [3, 4] },
+          OR: [
+            { isSubmitted: true },
+            { finalScore: { not: null } },
+            { comment: { not: '' } }
+          ]
+        }
+      })
     })
 
-    it('should throw ConflictFoundException and not delete a blueprint section that has learning records', async () => {
+    it('should throw ConflictFoundException and not delete a blueprint section that has a finalized record', async () => {
       db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
-      db.assignment.findFirst.resolves({ id: 3 })
+      db.assignmentProblemRecord.groupBy.resolves([{ userId: 5 }])
 
       await expect(
         service.deleteGroup(groupId, GroupType.Course, leader)
-      ).to.be.rejectedWith(
-        ConflictFoundException,
-        'Cannot delete a section that has learning records'
-      )
+      ).to.be.rejectedWith(ConflictFoundException, 'Learning records exist')
       expect(db.group.delete.called).to.be.false
+    })
+
+    it('should throw ConflictFoundException and not delete a blueprint section that has submissions', async () => {
+      db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
+      db.submission.count.resolves(1)
+
+      await expect(
+        service.deleteGroup(groupId, GroupType.Course, leader)
+      ).to.be.rejectedWith(ConflictFoundException, 'Learning records exist')
+      expect(db.group.delete.called).to.be.false
+    })
+
+    it('should delete a blueprint section without assignments after locking the group only', async () => {
+      db.courseInfo.findUnique.resolves({ blueprintCourseId: 7 })
+      db.assignment.findMany.resolves([])
+
+      await service.deleteGroup(groupId, GroupType.Course, leader)
+
+      expect(db.$queryRaw.calledOnce).to.be.true
+      expect(db.submission.count.called).to.be.false
+      expect(db.group.delete.calledOnce).to.be.true
     })
 
     it('should not check course info for a non-course group', async () => {
       await service.deleteGroup(groupId, GroupType.Study, leader)
 
+      expect(db.$transaction.called).to.be.false
       expect(db.courseInfo.findUnique.called).to.be.false
       expect(db.group.delete.firstCall.args[0]).to.deep.equal({
         where: { id: groupId },
