@@ -471,6 +471,20 @@ describe('BlueprintCourseService', () => {
       )
     })
 
+    it('should sync empty optional fields to all sections', async () => {
+      allowLeader()
+      const data = { email: '', website: '', office: '', phoneNum: '' }
+
+      await service.updateBlueprintCourse(blueprintCourseId, data, user)
+
+      expect(db.blueprintCourse.update.firstCall.args[0].data).to.deep.equal(
+        data
+      )
+      expect(db.courseInfo.updateMany.firstCall.args[0].data).to.deep.equal(
+        data
+      )
+    })
+
     it('should sync every common field and allow values equal to the current ones', async () => {
       allowLeader()
       const { courseTitle, ...common } = input
@@ -680,12 +694,18 @@ describe('UpdateBlueprintCourseInput', () => {
       expect(await validateInput({ [field]: null })).to.be.empty
     })
 
-    for (const invalid of ['', '   ', '\t']) {
-      it(`should reject ${field} = ${JSON.stringify(invalid)}`, async () => {
-        expect(await failedProperties({ [field]: invalid })).to.deep.equal([
-          field
-        ])
+    for (const value of ['', '   ', '\t']) {
+      it(`should allow ${field} = ${JSON.stringify(value)}`, async () => {
+        const instance = plainToInstance(UpdateBlueprintCourseInput, {
+          [field]: value
+        })
+        expect(await validate(instance)).to.be.empty
+        expect(instance[field]).to.equal(value)
       })
     }
+
+    it(`should reject non-string ${field}`, async () => {
+      expect(await failedProperties({ [field]: 123 })).to.deep.equal([field])
+    })
   }
 })

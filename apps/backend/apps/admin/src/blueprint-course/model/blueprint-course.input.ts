@@ -80,7 +80,7 @@ const isProvided = (_: object, value: unknown) => value !== undefined
  * - 필수 필드(courseTitle, courseNum, semester, week, professor):
  *   생략하면 변경하지 않고, null·빈 문자열·공백만 있는 문자열은 거부합니다.
  * - 선택 필드(email, website, office, phoneNum):
- *   생략하면 변경하지 않고, null이면 값을 지우며, 빈 문자열·공백만 있는 문자열은 거부합니다.
+ *   생략하면 변경하지 않고, null이면 값을 지우며, 빈 문자열·공백만 있는 문자열도 허용합니다.
  * - 모든 필드를 생략한 입력({})은 서비스에서 거부합니다.
  *
  * GraphQL에서 필수 필드를 non-null로 선언하면 생략할 수 없으므로 모두 nullable로 두고,
@@ -125,28 +125,20 @@ export class UpdateBlueprintCourseInput {
   @Field(() => String, { nullable: true })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @Matches(NOT_BLANK, { message: 'email must not be blank' })
   email?: string | null
 
   @Field(() => String, { nullable: true })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @Matches(NOT_BLANK, { message: 'website must not be blank' })
   website?: string | null
 
   @Field(() => String, { nullable: true })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @Matches(NOT_BLANK, { message: 'office must not be blank' })
   office?: string | null
 
   @Field(() => String, { nullable: true })
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @Matches(NOT_BLANK, { message: 'phoneNum must not be blank' })
   phoneNum?: string | null
 }
