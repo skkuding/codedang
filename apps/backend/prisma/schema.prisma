@@ -106,12 +106,23 @@ model User {
 }
 
 model UserOAuth {
-  id         String // social ID (OAuth 서비스로부터 제공받는 id)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId     Int      @map("user_id")
-  provider   Provider
-  createTime DateTime @default(now()) @map("create_time")
-  updateTime DateTime @updatedAt @map("update_time")
+  id     String // social ID (OAuth 서비스로부터 제공받는 id)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId Int    @map("user_id")
+
+  provider                Provider
+  accessToken             String?   @map("access_token")
+  refreshToken            String?   @map("refresh_token")
+  idToken                 String?   @map("id_token")
+  tokenType               String?   @map("token_type")
+  scope                   String?
+  accessTokenExpiresTime  DateTime? @map("access_token_expires_time")
+  refreshTokenExpiresTime DateTime? @map("refresh_token_expires_time")
+
+  connectedTime DateTime  @default(now()) @map("connected_time")
+  revokedTime   DateTime? @map("revoked_time")
+  createTime    DateTime  @default(now()) @map("create_time")
+  updateTime    DateTime  @updatedAt @map("update_time")
 
   @@id([id, provider])
   @@unique([userId, provider])
