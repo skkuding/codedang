@@ -8,9 +8,9 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-export default async function Page(props: {
-  params: Promise<{ courseId: string }>
-}) {
+export default async function Page(
+  props: PageProps<'/admin/course/[courseId]/notice'>
+) {
   const { courseId } = await props.params
 
   return (

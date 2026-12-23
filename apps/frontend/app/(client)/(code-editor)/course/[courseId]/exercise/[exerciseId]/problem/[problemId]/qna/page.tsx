@@ -4,9 +4,9 @@ import { FetchErrorFallback } from '@/components/FetchErrorFallback'
 import { TanstackQueryErrorBoundary } from '@/components/TanstackQueryErrorBoundary'
 import { Suspense } from 'react'
 
-export default async function QnaPage(props: {
-  params: Promise<{ courseId: string; exerciseId: string; problemId: string }>
-}) {
+export default async function QnaPage(
+  props: PageProps<'/course/[courseId]/exercise/[exerciseId]/problem/[problemId]/qna'>
+) {
   const { courseId, exerciseId, problemId } = await props.params
 
   return (
