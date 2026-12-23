@@ -2,13 +2,13 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService, type JwtVerifyOptions } from '@nestjs/jwt'
+import type KeyvRedis from '@keyv/redis'
 import {
   JobType,
   type Provider,
   type User,
   type UserProfile
 } from '@prisma/client'
-import type KeyvRedis from '@keyv/redis'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
 import { hash } from 'argon2'
 import { Cache } from 'cache-manager'
@@ -996,7 +996,6 @@ export class UserService {
     const updateData = {
       password: encryptedNewPassword,
       nickname: updateUserDto.nickname,
-      studentId: updateUserDto.studentId,
       college: updateUserDto.college,
       major: updateUserDto.major,
       userProfile: {

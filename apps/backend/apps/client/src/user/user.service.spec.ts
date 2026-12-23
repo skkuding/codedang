@@ -869,19 +869,25 @@ describe('UserService', () => {
         where: { id: ID },
         data: {
           password: undefined,
+          nickname: undefined,
           college: updateUserDto.college,
           major: updateUserDto.major,
           userProfile: {
-            update: { realName: updateUserDto.realName }
+            update: {
+              realName: updateUserDto.realName,
+              profileImageUrl: undefined
+            }
           }
         },
         select: {
+          nickname: true,
           studentId: true,
           college: true,
           major: true,
           userProfile: {
             select: {
-              realName: true
+              realName: true,
+              profileImageUrl: true
             }
           }
         }
