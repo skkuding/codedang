@@ -17,6 +17,7 @@ import {
 } from '@libs/auth'
 import { CacheConfigService } from '@libs/cache'
 import { AdminExceptionFilter, apolloErrorFormatter } from '@libs/exception'
+import { HealthModule } from '@libs/health'
 import {
   InstrumentationModule,
   openTelemetryModuleOption
@@ -77,6 +78,7 @@ import { WorkbookModule } from './workbook/workbook.module'
     RolesModule,
     PrismaModule,
     AdminInternalModule,
+    HealthModule,
     ContestModule,
     AssignmentModule,
     WorkbookModule,

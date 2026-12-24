@@ -1,6 +1,17 @@
 # Sentry
 
-sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림)을 Terraform으로 관리합니다.
+sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림, 업타임 모니터)을 Terraform으로 관리합니다.
+
+## 알림
+
+| 알림 | 프로덕션 | 스테이지 |
+| --- | --- | --- |
+| 서비스 접속 장애 (업타임) | Discord 프로덕션 채널 + `codedang` 팀 메일 | Discord 스테이지 채널 |
+| 사용자 제보 | Discord 프로덕션 채널 + `codedang` 팀 메일 | Discord 스테이지 채널 |
+| 화면 오류 (처음 생긴 것, 다시 생긴 것) | 이슈 담당자 메일 (담당자가 없으면 조직의 활성 멤버 전체) | 없음 |
+
+- Discord 채널은 Alertmanager가 쓰는 채널과 같습니다. 채널 ID는 Discord 개발자 모드에서 채널을 우클릭해 "ID 복사"로 얻습니다.
+- 업타임과 제보 메일은 Sentry `codedang` 팀 멤버에게 갑니다. 받는 사람을 바꾸려면 Sentry 화면에서 팀 멤버를 바꾸세요.
 
 ## 실행 전 준비
 
@@ -15,6 +26,9 @@ sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림)을 Terrafo
 - **`terraform` Internal Integration과 토큰**
 - **Discord·GitHub 연동 설치**: Terraform에서는 설치된 연동을 조회만 할 수 있습니다.
 - **소스맵 업로드용 CI 토큰, 장애 진단 에이전트용 읽기 전용 토큰**
+  - CI 토큰은 Organization Auth Token으로 발급해 GitHub 저장소 secret `SENTRY_AUTH_TOKEN`에 넣습니다. 스테이지·프로덕션 배포 때 프론트 이미지를 빌드하면서 소스맵을 올리는 데 씁니다.
+  - 에이전트 토큰은 `ai-agent` Internal Integration(Project · Issue & Event · Organization Read)에서 클러스터마다 발급해 `infra/k8s/ai-agent/overlays/*/sentry-token.yaml`에 둡니다.
+    - Sentry는 Project Read만으로도 Seer 자동 실행 설정과 모바일 빌드 검사 설정을 바꿀 수 있게 열어 둡니다. 이름·알림 같은 나머지 설정은 바꿀 수 없습니다.
 
 ## Output
 
