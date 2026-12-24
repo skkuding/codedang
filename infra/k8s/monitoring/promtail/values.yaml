@@ -71,9 +71,21 @@ config:
           labels:
             job: systemd-journal
           matches: >-
+            _SYSTEMD_UNIT=init.scope
             _SYSTEMD_UNIT=kubelet.service
             _SYSTEMD_UNIT=containerd.service
             _SYSTEMD_UNIT=systemd-logind.service
+            _SYSTEMD_UNIT=systemd-oomd.service
+            _SYSTEMD_UNIT=unattended-upgrades.service
+            _SYSTEMD_UNIT=apt-daily-upgrade.service
+            _SYSTEMD_UNIT=iscsid.service
+            _SYSTEMD_UNIT=multipathd.service
+            _SYSTEMD_UNIT=smartmontools.service
+            _SYSTEMD_UNIT=rasdaemon.service
+            _SYSTEMD_UNIT=NetworkManager.service
+            _SYSTEMD_UNIT=systemd-networkd.service
+            _SYSTEMD_UNIT=chrony.service
+            _SYSTEMD_UNIT=systemd-timesyncd.service
         relabel_configs:
           - source_labels: ['__journal__systemd_unit']
             target_label: unit
@@ -83,6 +95,13 @@ config:
             target_label: transport
           - source_labels: ['__journal_priority_keyword']
             target_label: level
+        # init.scope (PID 1) logs a start/stop line for every container scope,
+        # pod slice and volume mount; keep only service-level lifecycle lines.
+        pipeline_stages:
+          - match:
+              selector: '{unit="init.scope"} |~ "cri-containerd-[0-9a-f]+\\.scope|kubepods-[a-z0-9_-]+\\.slice|(run-containerd|var-lib-kubelet|var-lib-containerd)-[^ ]+\\.mount"'
+              action: drop
+              drop_counter_reason: container_lifecycle
 
       - job_name: systemd-journal-kernel
         journal:
