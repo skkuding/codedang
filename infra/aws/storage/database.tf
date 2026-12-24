@@ -1,7 +1,6 @@
 resource "aws_db_subnet_group" "db_subnet_group" {
   name = "codedang-db-subnet-group"
-  # TODO: change this to private subnets after migrating testcases from db to s3
-  # After the migration, on-premise iris does not have to access the database
+  # Public subnets: every database client runs in the on-premises cluster.
   subnet_ids = local.vpc.db_subnet_ids
 }
 
@@ -59,12 +58,12 @@ resource "aws_db_instance" "postgres" {
   password = random_password.postgres_password.result
   port     = var.postgres_port
 
-  # Temporarily expose database to public for on-premise iris
-  # TODO: remove this after migrating testcase from db to s3
+  # Every client runs in the on-premises cluster and connects over the internet.
+  # The sg_db security group (infra/aws/vpc) admits only the production nodes.
   publicly_accessible = true
 
   vpc_security_group_ids = [local.vpc.security_group_ids["sg_db"]]
-  db_subnet_group_name   = aws_db_subnet_group.db_subnet_group.name #currently using public subnet group
+  db_subnet_group_name   = aws_db_subnet_group.db_subnet_group.name
   availability_zone      = "ap-northeast-2b"
 
   # Backup

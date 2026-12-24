@@ -25,6 +25,7 @@
       "@libs/cache": ["./libs/cache/src/index.ts"],
       "@libs/auth": ["./libs/auth/src/index.ts"],
       "@libs/internal": ["./libs/internal/src/index.ts"],
+      "@libs/health": ["./libs/health/src/index.ts"],
       "@libs/exception": ["./libs/exception/src/index.ts"],
       "@libs/pipe": ["./libs/pipe/src/index.ts"],
       "@libs/constants": ["./libs/constants/src/index.ts"],

@@ -22,7 +22,9 @@ import { ImportProblemDialog } from '../../../_components/ImportProblemDialog'
 import { WeekComboBox } from '../../../_components/WeekComboBox'
 import type { AssignmentProblem } from '../../../_libs/type'
 
-export default function Page(props: { params: Promise<{ courseId: string }> }) {
+export default function Page(
+  props: PageProps<'/admin/course/[courseId]/exercise/create'>
+) {
   const params = use(props.params)
   const { courseId } = params
   const [problems, setProblems] = useState<AssignmentProblem[]>([])

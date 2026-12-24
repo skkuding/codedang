@@ -14,9 +14,9 @@ import {
   SubmissionTableFallback
 } from './_components/SubmissionTable'
 
-export default function Page(props: {
-  params: Promise<{ contestId: string; userId: string }>
-}) {
+export default function Page(
+  props: PageProps<'/admin/contest/[contestId]/participant/[userId]'>
+) {
   const params = use(props.params)
   const contestId = Number(params.contestId)
   const userId = Number(params.userId)

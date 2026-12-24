@@ -19,11 +19,9 @@ import { ErrorBoundary } from '@suspensive/react'
 import { useState, use } from 'react'
 import { FaEye } from 'react-icons/fa'
 
-interface InformationProps {
-  params: Promise<{ courseId: string; exerciseId: string }>
-}
-
-export default function Information(props: InformationProps) {
+export default function Information(
+  props: PageProps<'/admin/course/[courseId]/exercise/[exerciseId]'>
+) {
   const params = use(props.params)
   const assignmentData = useQuery(GET_ASSIGNMENT, {
     variables: {

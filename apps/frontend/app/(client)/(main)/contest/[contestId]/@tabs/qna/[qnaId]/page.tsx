@@ -5,13 +5,6 @@ import { QnaContentArea } from './_components/QnaContentArea'
 import { QnaDetailDeleteButton } from './_components/QnaDetailDeleteButton'
 import { ErrorPage } from './_components/QnaErrorPage'
 
-type PageProps = {
-  params: Promise<{
-    contestId: string
-    qnaId: string
-  }>
-}
-
 interface ContestRole {
   contestId: number
   role: Role
@@ -19,9 +12,11 @@ interface ContestRole {
 
 type Role = 'Admin' | 'Manager' | 'Participant' | 'Reviewer'
 
-export default async function QnaDetailPage({ params }: PageProps) {
+export default async function QnaDetailPage(
+  props: PageProps<'/contest/[contestId]/qna/[qnaId]'>
+) {
   // Get data
-  const { contestId, qnaId } = await params
+  const { contestId, qnaId } = await props.params
 
   const ContestData: { startTime: Date; endTime: Date } = await fetcherWithAuth
     .get(`contest/${contestId}`)
