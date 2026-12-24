@@ -11,14 +11,8 @@ import {
   SelectValue
 } from '@/components/shadcn/select'
 import PlusLineIcon from '@/public/icons/plus-line.svg'
-import { useRef, useState, type ReactNode } from 'react'
-
-interface StatementCardProps {
-  title: string
-  description: string
-  children: ReactNode
-  showAddButton?: boolean
-}
+import { useRef, useState } from 'react'
+import { SectionCard } from './SectionCard'
 
 interface MarkDownInputProps {
   label: string
@@ -30,33 +24,6 @@ interface LimitSelectProps {
   label: string
   options: readonly number[]
   defaultValue: string
-}
-
-function StatementFieldCard({
-  title,
-  description,
-  children,
-  showAddButton = false
-}: StatementCardProps) {
-  return (
-    <div className="flex flex-col gap-5 rounded-2xl bg-white px-6 py-7">
-      <div className="flex justify-between">
-        <div className="flex flex-col gap-1">
-          <span className="text-head5_sb_24">{title}</span>
-          <span className="text-body1_m_16 text-color-cool-neutral-40">
-            {description}
-          </span>
-        </div>
-        {showAddButton && (
-          <Button size="middle" variant="lined" className="flex gap-1">
-            <PlusLineIcon className="text-primary size-4" />
-            <span>추가하기</span>
-          </Button>
-        )}
-      </div>
-      {children}
-    </div>
-  )
 }
 
 function MarkDownInput({ label, placeholder }: MarkDownInputProps) {
@@ -159,12 +126,26 @@ function LimitSelect({ id, label, options, defaultValue }: LimitSelectProps) {
 }
 
 export function StatementPage() {
+  const [sampleCount, setSampleCount] = useState(1)
+  function addSamples() {
+    setSampleCount(sampleCount + 1)
+  }
+
   return (
     <div className="mb-14 flex flex-col gap-3">
-      <StatementFieldCard
+      <SectionCard
         title="기본 정보"
         description="특수 채점 방식에 대한 구체적인 설명을 기입해주세요."
+        actions={<div />}
       >
+        <div className="flex flex-col gap-[6px]">
+          <span className="text-sub3_sb_16">제목</span>
+          <Input
+            placeholder="예시) 최단 경로 찾기"
+            className="text-body1_m_16 h-[46px]"
+            maxLength={50}
+          />
+        </div>
         <div className="flex flex-1 justify-between gap-4">
           <LimitSelect
             id="statement-time-limit"
@@ -179,11 +160,12 @@ export function StatementPage() {
             defaultValue="256"
           />
         </div>
-      </StatementFieldCard>
+      </SectionCard>
 
-      <StatementFieldCard
+      <SectionCard
         title="문제 본문"
         description="특수 채점 방식에 대한 구체적인 설명을 기입해주세요. (최대 200자)"
+        actions={<div />}
       >
         <TextEditor
           placeholder="문제 본문을 입력해주세요."
@@ -205,28 +187,45 @@ export function StatementPage() {
             }
           />
         </div>
-      </StatementFieldCard>
+      </SectionCard>
 
-      <StatementFieldCard
+      <SectionCard
         title="예제 데이터 (Samples)"
         description="업로드 된 Generator 파일 토대로 Input 테스트케이스 생성을 실행합니다"
-        showAddButton={true}
+        actions={
+          <Button
+            size="middle"
+            variant="lined"
+            className="flex gap-1"
+            onClick={() => addSamples()}
+          >
+            <PlusLineIcon className="text-primary size-4" />
+            <span>추가하기</span>
+          </Button>
+        }
       >
-        <div className="jutify-start text-color-cool-neutral-30 flex gap-2">
-          <MarkDownInput
-            label="입력 예제 #1"
-            placeholder={
-              'Input TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
-            }
-          />
-          <MarkDownInput
-            label="출력 예제 #1"
-            placeholder={
-              'Output TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
-            }
-          />
+        <div className="flex flex-col gap-6">
+          {Array.from({ length: sampleCount }, (_, idx) => (
+            <div
+              key={idx}
+              className="jutify-start text-color-cool-neutral-30 flex gap-2"
+            >
+              <MarkDownInput
+                label="입력 예제 #1"
+                placeholder={
+                  'Input TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
+                }
+              />
+              <MarkDownInput
+                label="출력 예제 #1"
+                placeholder={
+                  'Output TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
+                }
+              />
+            </div>
+          ))}
         </div>
-      </StatementFieldCard>
+      </SectionCard>
     </div>
   )
 }
