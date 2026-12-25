@@ -1,0 +1,42 @@
+meta {
+  name: Get Blueprint Cluster
+  type: graphql
+  seq: 4
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query GetBlueprintCluster($blueprintId: Int!, $clusterId: Int!) {
+    getBlueprintCluster(blueprintId: $blueprintId, clusterId: $clusterId) {
+      id
+      averageSimilarity
+      strength
+      submissionClusterInfos {
+        submissionId
+        clusterId
+        user {
+          username
+          studentId
+        }
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "blueprintId": 1,
+    "clusterId": 1
+  }
+}
+
+docs {
+  # Get Blueprint Cluster
+
+  Blueprint 검사 결과의 클러스터를 조회합니다. Blueprint leader만 사용할 수 있습니다.
+}

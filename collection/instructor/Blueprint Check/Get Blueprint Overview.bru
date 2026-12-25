@@ -1,0 +1,70 @@
+meta {
+  name: Get Blueprint Overview
+  type: graphql
+  seq: 3
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query OverviewBlueprintCheckByRequestId(
+    $checkId: Int!,
+    $blueprintId: Int!,
+    $take: Int!,
+    $cursor: Int
+  ) {
+    overviewBlueprintCheckByRequestId(
+      checkId: $checkId,
+      blueprintId: $blueprintId,
+      take: $take,
+      cursor: $cursor
+    ) {
+      id
+      firstCheckSubmission {
+        id
+        user {
+          username
+          studentId
+        }
+      }
+      secondCheckSubmission {
+        id
+        user {
+          username
+          studentId
+        }
+      }
+      averageSimilarity
+      maxSimilarity
+      maxLength
+      longestMatch
+      firstSimilarity
+      secondSimilarity
+      clusterId
+      cluster {
+        averageSimilarity
+        strength
+      }
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "checkId": 1,
+    "blueprintId": 1,
+    "take": 10,
+    "cursor": null
+  }
+}
+
+docs {
+  # Get Blueprint Overview
+
+  완료된 검사 결과의 요약을 조회합니다.
+  대상 과제가 모두 이 Blueprint의 사본인 요청만 조회할 수 있고, Blueprint leader만 사용할 수 있습니다.
+}

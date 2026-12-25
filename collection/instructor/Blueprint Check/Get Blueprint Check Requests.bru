@@ -1,0 +1,52 @@
+meta {
+  name: Get Blueprint Check Requests
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query GetBlueprintCheckRequests(
+    $problemId: Int!,
+    $blueprintAssignmentId: Int!,
+    $blueprintId: Int!
+  ) {
+    getBlueprintCheckRequests(
+      problemId: $problemId,
+      blueprintAssignmentId: $blueprintAssignmentId,
+      blueprintId: $blueprintId
+    ) {
+      id
+      userId
+      language
+      enableMerging
+      minTokens
+      useJplagClustering
+      assignments {
+        assignmentId
+      }
+      createTime
+      result
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "problemId": 1,
+    "blueprintAssignmentId": 1,
+    "blueprintId": 1
+  }
+}
+
+docs {
+  # Get Blueprint Check Requests
+
+  대상 과제가 모두 이 Blueprint 과제의 사본인 검사 요청을 최신순으로 조회합니다.
+  일부 Section만 검사한 요청도 포함됩니다. Blueprint leader만 사용할 수 있습니다.
+}

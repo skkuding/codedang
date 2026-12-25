@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException
+} from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CheckResultStatus, Language, Prisma, Role } from '@prisma/client'
 import { expect } from 'chai'
@@ -430,6 +434,301 @@ describe('CheckService group scope', () => {
     })
     expect(remaining.map(({ id }) => id)).to.deep.equal([untouched.id])
   })
+})
+
+describe('CheckService blueprint check reads', () => {
+  const blueprintQueries: [
+    string,
+    (service: CheckService) => Promise<unknown>
+  ][] = [
+    [
+      'getBlueprintCheckRequests',
+      (service) =>
+        service.getBlueprintCheckRequests({
+          user: leader,
+          problemId: 1,
+          blueprintAssignmentId: 5,
+          blueprintId: 7
+        })
+    ],
+    [
+      'getBlueprintCheckResultsById',
+      (service) =>
+        service.getBlueprintCheckResultsById({
+          user: leader,
+          checkId: 1,
+          blueprintId: 7,
+          take: 10,
+          cursor: null
+        })
+    ],
+    [
+      'getBlueprintCluster',
+      (service) =>
+        service.getBlueprintCluster({
+          user: leader,
+          blueprintId: 7,
+          clusterId: 1
+        })
+    ],
+    [
+      'getBlueprintDetails',
+      (service) =>
+        service.getBlueprintDetails({
+          user: leader,
+          blueprintId: 7,
+          resultId: 1
+        })
+    ]
+  ]
+
+  for (const [name, query] of blueprintQueries) {
+    it(`${name} rejects a non-leader before reading any data`, async () => {
+      const access = {
+        assertBlueprintLeader: stub().rejects(
+          new ForbiddenAccessException('Only blueprint leader')
+        )
+      }
+      // any Prisma access would throw a TypeError instead
+      const service = new CheckService(
+        {} as PrismaService,
+        {} as CheckPublicationService,
+        access as unknown as BlueprintAccessService
+      )
+      await expect(query(service)).to.be.rejectedWith(ForbiddenAccessException)
+      expect(access.assertBlueprintLeader.calledOnceWithExactly(leader, 7)).to
+        .be.true
+    })
+  }
+})
+
+describe('CheckService blueprint scope', () => {
+  let service: CheckService
+  let prisma: PrismaTestService
+  let transaction: FlatTransactionClient
+  let blueprintId: number
+  let otherBlueprintId: number
+  let blueprintAssignmentId: number
+  let copyOne: number
+  let copyTwo: number
+  let siblingCopy: number
+  let otherCopy: number
+  let plainAssignment: number
+
+  before(async () => {
+    const module = await Test.createTestingModule({
+      providers: [
+        CheckService,
+        BlueprintAccessService,
+        PrismaTestService,
+        { provide: PrismaService, useExisting: PrismaTestService },
+        { provide: CheckPublicationService, useValue: {} }
+      ]
+    }).compile()
+    service = module.get(CheckService)
+    prisma = module.get(PrismaTestService)
+  })
+
+  beforeEach(async () => {
+    transaction = await prisma.$begin()
+    const client = Object.assign(transaction, {
+      getPaginator: prisma.getPaginator
+    }) as unknown as PrismaService
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(service as any).prisma = client
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(service as any).blueprintAccess = new BlueprintAccessService(client)
+
+    const createBlueprint = async () =>
+      (
+        await transaction.blueprintCourse.create({
+          data: {
+            courseTitle: 'title',
+            courseNum: 'num',
+            semester: '2026 Fall',
+            professor: 'professor',
+            createdById: leader.id
+          }
+        })
+      ).id
+    const createBlueprintAssignment = async (blueprintCourseId: number) =>
+      (
+        await transaction.blueprintAssignment.create({
+          data: { blueprintCourseId, title: 'title', description: '' }
+        })
+      ).id
+    const createAssignment = async (groupId: number, linkedTo: number | null) =>
+      (
+        await transaction.assignment.create({
+          data: {
+            groupId,
+            blueprintAssignmentId: linkedTo,
+            title: 'title',
+            description: '',
+            startTime: new Date(0),
+            endTime: new Date(1)
+          }
+        })
+      ).id
+
+    blueprintId = await createBlueprint()
+    otherBlueprintId = await createBlueprint()
+    blueprintAssignmentId = await createBlueprintAssignment(blueprintId)
+    copyOne = await createAssignment(1, blueprintAssignmentId)
+    copyTwo = await createAssignment(2, blueprintAssignmentId)
+    siblingCopy = await createAssignment(
+      1,
+      await createBlueprintAssignment(blueprintId)
+    )
+    otherCopy = await createAssignment(
+      1,
+      await createBlueprintAssignment(otherBlueprintId)
+    )
+    plainAssignment = await createAssignment(1, null)
+  })
+
+  afterEach(async () => {
+    await transaction.$rollback()
+  })
+
+  after(async () => {
+    await prisma.$disconnect()
+  })
+
+  const createRequest = async (
+    assignmentIds: number[],
+    { problemId = 1, createTime = new Date() } = {}
+  ) =>
+    (
+      await transaction.checkRequest.create({
+        data: {
+          ...checkInput,
+          problemId,
+          createTime,
+          result: CheckResultStatus.Completed,
+          assignments: {
+            create: assignmentIds.map((assignmentId) => ({ assignmentId }))
+          }
+        }
+      })
+    ).id
+
+  const createResult = async (requestId: number) => {
+    const cluster = await transaction.plagiarismCluster.create({
+      data: { averageSimilarity: 0.9, strength: 0.5 }
+    })
+    const result = await transaction.checkResult.create({
+      data: {
+        requestId,
+        clusterId: cluster.id,
+        averageSimilarity: 0.9,
+        maxSimilarity: 1,
+        maxLength: 10,
+        longestMatch: 5,
+        matches: [],
+        firstSimilarity: 0.8,
+        secondSimilarity: 1
+      }
+    })
+    return { resultId: result.id, clusterId: cluster.id }
+  }
+
+  const readResults = (
+    checkId: number,
+    { resultId, clusterId }: { resultId: number; clusterId: number },
+    scopeId: number
+  ) => [
+    () =>
+      service.getBlueprintCheckResultsById({
+        user: leader,
+        checkId,
+        blueprintId: scopeId,
+        take: 10,
+        cursor: null
+      }),
+    () =>
+      service.getBlueprintCluster({
+        user: leader,
+        blueprintId: scopeId,
+        clusterId
+      }),
+    () =>
+      service.getBlueprintDetails({
+        user: leader,
+        blueprintId: scopeId,
+        resultId
+      })
+  ]
+
+  it('lists only requests made entirely of copies, newest first', async () => {
+    const oneSection = await createRequest([copyOne], {
+      createTime: new Date('2026-01-01')
+    })
+    const allSections = await createRequest([copyOne, copyTwo], {
+      createTime: new Date('2026-01-02')
+    })
+    await createRequest([copyOne, plainAssignment])
+    await createRequest([copyOne, siblingCopy])
+    await createRequest([copyOne, otherCopy])
+    await createRequest([])
+    await createRequest([copyOne], { problemId: 2 })
+
+    const requests = await service.getBlueprintCheckRequests({
+      user: leader,
+      problemId: 1,
+      blueprintAssignmentId,
+      blueprintId
+    })
+    expect(requests.map(({ id }) => id)).to.deep.equal([
+      allSections,
+      oneSection
+    ])
+  })
+
+  it('rejects a blueprint assignment of another blueprint', async () => {
+    await expect(
+      service.getBlueprintCheckRequests({
+        user: leader,
+        problemId: 1,
+        blueprintAssignmentId,
+        blueprintId: otherBlueprintId
+      })
+    ).to.be.rejectedWith(EntityNotExistException)
+  })
+
+  it('reads the results of a request spanning several sections', async () => {
+    const checkId = await createRequest([copyOne, copyTwo])
+    const ids = await createResult(checkId)
+    const [summary, cluster, details] = readResults(checkId, ids, blueprintId)
+
+    expect(await summary()).to.have.nested.property('[0].id', ids.resultId)
+    expect(await cluster()).to.have.property('id', ids.clusterId)
+    expect(await details()).to.have.property('requestId', checkId)
+  })
+
+  for (const [reason, targets, scope] of [
+    ['another blueprint asks', () => [copyOne], () => otherBlueprintId],
+    [
+      'it also covers another blueprint',
+      () => [copyOne, otherCopy],
+      () => blueprintId
+    ],
+    [
+      'it also covers a plain assignment',
+      () => [copyOne, plainAssignment],
+      () => blueprintId
+    ]
+  ] as const) {
+    it(`hides the results of a request when ${reason}`, async () => {
+      const checkId = await createRequest(targets())
+      const ids = await createResult(checkId)
+      const [summary, cluster, details] = readResults(checkId, ids, scope())
+
+      await expect(summary()).to.be.rejectedWith(EntityNotExistException)
+      await expect(cluster()).to.be.rejectedWith(NotFoundException)
+      await expect(details()).to.be.rejectedWith(NotFoundException)
+    })
+  }
 })
 
 describe('CheckPublicationService assignment targets', () => {

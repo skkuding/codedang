@@ -434,24 +434,24 @@ export class CheckService {
     }
   }
 
-  @Span()
-  async getCheckRequests({
-    problemId,
-    assignmentId,
-    groupId
-  }: {
-    problemId: number
-    assignmentId: number
-    groupId: number
-  }) {
+  private blueprintCheckRequestScope(
+    blueprintId: number
+  ): Prisma.CheckRequestWhereInput {
+    return {
+      assignments: {
+        some: {},
+        every: {
+          assignment: {
+            blueprintAssignment: { blueprintCourseId: blueprintId }
+          }
+        }
+      }
+    }
+  }
+
+  private async findCheckRequests(where: Prisma.CheckRequestWhereInput) {
     return await this.prisma.checkRequest.findMany({
-      where: {
-        problemId,
-        AND: [
-          this.checkRequestScope(groupId),
-          { assignments: { some: { assignmentId } } }
-        ]
-      },
+      where,
       select: {
         id: true,
         userId: true,
@@ -470,56 +470,65 @@ export class CheckService {
   }
 
   @Span()
+  async getCheckRequests({
+    problemId,
+    assignmentId,
+    groupId
+  }: {
+    problemId: number
+    assignmentId: number
+    groupId: number
+  }) {
+    return await this.findCheckRequests({
+      problemId,
+      AND: [
+        this.checkRequestScope(groupId),
+        { assignments: { some: { assignmentId } } }
+      ]
+    })
+  }
+
+  /**
+   * Blueprint 과제의 problem에 대해 요청된 표절 검사 요청을 조회합니다.
+   * 대상 과제가 모두 해당 Blueprint 과제의 사본인 요청만 반환하며, 일부 Section만 검사한 요청도 포함합니다.
+   *
+   * @throws {ForbiddenAccessException} Blueprint leader가 아닐 때 발생합니다.
+   * @throws {EntityNotExistException} Blueprint 강좌 또는 그 강좌의 Blueprint 과제가 없을 때 발생합니다.
+   */
+  @Span()
   async getBlueprintCheckRequests({
+    user,
     problemId,
     blueprintAssignmentId,
     blueprintId
   }: {
+    user: AuthenticatedUser
     problemId: number
     blueprintAssignmentId: number
     blueprintId: number
   }) {
+    await this.blueprintAccess.assertBlueprintLeader(user, blueprintId)
+
     const blueprintAssignment = await this.prisma.blueprintAssignment.findFirst(
       {
         where: {
           id: blueprintAssignmentId,
           blueprintCourseId: blueprintId
         },
-        select: {
-          assignment: {
-            select: { id: true }
-          }
-        }
+        select: { id: true }
       }
     )
-
     if (!blueprintAssignment) {
       throw new EntityNotExistException('BlueprintAssignment')
     }
-    if (blueprintAssignment.assignment.length === 0) {
-      throw new EntityNotExistException('Linked Assignment')
-    }
 
-    const assignmentIds = blueprintAssignment.assignment.map(({ id }) => id)
-
-    return await this.prisma.checkRequest.findMany({
-      where: {
-        problemId,
-        assignments: {}
-      },
-      select: {
-        id: true,
-        userId: true,
-        assignments: { select: { assignmentId: true } },
-        language: true,
-        enableMerging: true,
-        minTokens: true,
-        useJplagClustering: true,
-        createTime: true,
-        result: true
-      },
-      orderBy: {
-        createTime: 'desc'
+    return await this.findCheckRequests({
+      problemId,
+      assignments: {
+        some: {},
+        every: {
+          assignment: { blueprintAssignment: { id: blueprintAssignmentId } }
+        }
       }
     })
   }
@@ -549,10 +558,60 @@ export class CheckService {
     take: number
     cursor: number | null
   }) {
+    return await this.findCheckResults({
+      checkId,
+      scope: this.checkRequestScope(groupId),
+      take,
+      cursor
+    })
+  }
+
+  /**
+   * Blueprint 기준으로 `getCheckResultsById`와 같은 요약을 가져옵니다.
+   *
+   * @throws {ForbiddenAccessException} Blueprint leader가 아닐 때 발생합니다.
+   * @throws {EntityNotExistException} 검사 대상이 모두 이 Blueprint의 사본 과제인 요청이 없거나,
+   * 검사가 완료되지 않았을 때 발생합니다.
+   */
+  @Span()
+  async getBlueprintCheckResultsById({
+    user,
+    checkId,
+    blueprintId,
+    take,
+    cursor
+  }: {
+    user: AuthenticatedUser
+    checkId: number
+    blueprintId: number
+    take: number
+    cursor: number | null
+  }) {
+    await this.blueprintAccess.assertBlueprintLeader(user, blueprintId)
+
+    return await this.findCheckResults({
+      checkId,
+      scope: this.blueprintCheckRequestScope(blueprintId),
+      take,
+      cursor
+    })
+  }
+
+  private async findCheckResults({
+    checkId,
+    scope,
+    take,
+    cursor
+  }: {
+    checkId: number
+    scope: Prisma.CheckRequestWhereInput
+    take: number
+    cursor: number | null
+  }) {
     const request = await this.prisma.checkRequest.findFirst({
       where: {
         id: checkId,
-        ...this.checkRequestScope(groupId)
+        ...scope
       },
       select: {
         result: true
@@ -697,10 +756,47 @@ export class CheckService {
     groupId: number
     clusterId: number
   }) {
+    return await this.findCluster({
+      clusterId,
+      scope: this.checkRequestScope(groupId)
+    })
+  }
+
+  /**
+   * Blueprint 기준으로 `getCluster`와 같은 클러스터를 조회합니다.
+   *
+   * @throws {ForbiddenAccessException} Blueprint leader가 아닐 때 발생합니다.
+   * @throws {NotFoundException} 이 Blueprint의 검사 결과에 속한 클러스터가 없을 때 발생합니다.
+   */
+  @Span()
+  async getBlueprintCluster({
+    user,
+    blueprintId,
+    clusterId
+  }: {
+    user: AuthenticatedUser
+    blueprintId: number
+    clusterId: number
+  }) {
+    await this.blueprintAccess.assertBlueprintLeader(user, blueprintId)
+
+    return await this.findCluster({
+      clusterId,
+      scope: this.blueprintCheckRequestScope(blueprintId)
+    })
+  }
+
+  private async findCluster({
+    clusterId,
+    scope
+  }: {
+    clusterId: number
+    scope: Prisma.CheckRequestWhereInput
+  }) {
     const cluster = await this.prisma.plagiarismCluster.findFirst({
       where: {
         id: clusterId,
-        CheckResult: { some: { request: this.checkRequestScope(groupId) } }
+        CheckResult: { some: { request: scope } }
       },
       select: {
         id: true,
@@ -753,10 +849,47 @@ export class CheckService {
     groupId: number
     resultId: number
   }) {
+    return await this.findDetails({
+      resultId,
+      scope: this.checkRequestScope(groupId)
+    })
+  }
+
+  /**
+   * Blueprint 기준으로 `getDetails`와 같은 상세 결과를 조회합니다.
+   *
+   * @throws {ForbiddenAccessException} Blueprint leader가 아닐 때 발생합니다.
+   * @throws {NotFoundException} 이 Blueprint의 검사 결과가 아닐 때 발생합니다.
+   */
+  @Span()
+  async getBlueprintDetails({
+    user,
+    blueprintId,
+    resultId
+  }: {
+    user: AuthenticatedUser
+    blueprintId: number
+    resultId: number
+  }) {
+    await this.blueprintAccess.assertBlueprintLeader(user, blueprintId)
+
+    return await this.findDetails({
+      resultId,
+      scope: this.blueprintCheckRequestScope(blueprintId)
+    })
+  }
+
+  private async findDetails({
+    resultId,
+    scope
+  }: {
+    resultId: number
+    scope: Prisma.CheckRequestWhereInput
+  }) {
     const result = await this.prisma.checkResult.findFirst({
       where: {
         id: resultId,
-        request: this.checkRequestScope(groupId)
+        request: scope
       },
       select: {
         requestId: true,

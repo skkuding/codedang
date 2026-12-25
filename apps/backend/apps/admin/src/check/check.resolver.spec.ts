@@ -29,7 +29,11 @@ const checkService = {
   getCheckResultsById: stub(),
   getCheckResultsByAssignmentProblemId: stub(),
   getCluster: stub(),
-  getDetails: stub()
+  getDetails: stub(),
+  getBlueprintCheckRequests: stub(),
+  getBlueprintCheckResultsById: stub(),
+  getBlueprintCluster: stub(),
+  getBlueprintDetails: stub()
 }
 
 describe('CheckResolver', () => {
@@ -106,5 +110,54 @@ describe('CheckResolver', () => {
         resolver.checkBlueprintAssignmentSubmissions(req, checkInput, 3, 5, 7)
       ).to.be.rejectedWith(ForbiddenAccessException)
     })
+  })
+
+  describe('blueprint check queries', () => {
+    const queries = [
+      {
+        query: 'getBlueprintCheckRequests',
+        method: 'getBlueprintCheckRequests',
+        call: () => resolver.getBlueprintCheckRequests(req, 3, 5, 7),
+        input: { user, problemId: 3, blueprintAssignmentId: 5, blueprintId: 7 }
+      },
+      {
+        query: 'overviewBlueprintCheckByRequestId',
+        method: 'getBlueprintCheckResultsById',
+        call: () =>
+          resolver.overviewBlueprintCheckByRequestId(req, 3, 7, 10, null),
+        input: { user, checkId: 3, blueprintId: 7, take: 10, cursor: null }
+      },
+      {
+        query: 'getBlueprintCluster',
+        method: 'getBlueprintCluster',
+        call: () => resolver.getBlueprintCluster(req, 7, 3),
+        input: { user, blueprintId: 7, clusterId: 3 }
+      },
+      {
+        query: 'getBlueprintCheckResultDetails',
+        method: 'getBlueprintDetails',
+        call: () => resolver.getBlueprintCheckResultDetails(req, 7, 3),
+        input: { user, blueprintId: 7, resultId: 3 }
+      }
+    ] as const
+
+    for (const { query, method, call, input } of queries) {
+      it(`${query} delegates the blueprint scope and authenticated user`, async () => {
+        const result = {}
+        checkService[method].resolves(result)
+
+        expect(await call()).to.equal(result)
+        expect(checkService[method].calledOnceWithExactly(input)).to.be.true
+      })
+
+      it(`${query} skips the group leader guard`, () => {
+        expect(
+          new Reflector().getAllAndOverride(GROUP_LEADER_NOT_NEEDED_KEY, [
+            CheckResolver.prototype[query],
+            CheckResolver
+          ])
+        ).to.equal(true)
+      })
+    }
   })
 })

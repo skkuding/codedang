@@ -1,0 +1,61 @@
+meta {
+  name: Request Blueprint Check
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  mutation CheckBlueprintAssignmentSubmissions(
+    $input: CreatePlagiarismCheckInput!,
+    $problemId: Int!,
+    $blueprintAssignmentId: Int!,
+    $blueprintId: Int!
+  ) {
+    checkBlueprintAssignmentSubmissions(
+      input: $input,
+      problemId: $problemId,
+      blueprintAssignmentId: $blueprintAssignmentId,
+      blueprintId: $blueprintId
+    ) {
+      id
+      problemId
+      userId
+      language
+      enableMerging
+      minTokens
+      useJplagClustering
+      assignments {
+        assignmentId
+      }
+      createTime
+      result
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "input": {
+      "language": "Java",
+      "enableMerging": false,
+      "minTokens": 2,
+      "useJplagClustering": true
+    },
+    "problemId": 1,
+    "blueprintAssignmentId": 1,
+    "blueprintId": 1
+  }
+}
+
+docs {
+  # Request Blueprint Check
+
+  Blueprint 과제에 연결된 모든 사본 과제(Section)를 묶어 표절 검사를 요청합니다.
+  Blueprint leader만 사용할 수 있고, 모든 사본 과제의 dueTime이 지나야 합니다.
+}

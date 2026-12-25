@@ -106,8 +106,18 @@ export class CheckResolver {
     })
   }
 
+  /**
+   * Blueprint 과제와 Problem에 대해 요청된 표절 검사 요청을 조회합니다.
+   *
+   * @param {number} problemId 문제 아이디
+   * @param {number} blueprintAssignmentId Blueprint 과제 아이디
+   * @param {number} blueprintId Blueprint 강좌 아이디
+   * @returns {CheckRequest[]} 최신순 표절 검사 요청 목록
+   */
   @Query(() => [CheckRequest])
-  async getBluerprintCheckRequests(
+  @UseDisableGroupLeaderGuard()
+  async getBlueprintCheckRequests(
+    @Context('req') req: AuthenticatedRequest,
     @Args('problemId', { type: () => Int }) problemId: number,
     @Args('blueprintAssignmentId', { type: () => Int }, IDValidationPipe)
     blueprintAssignmentId: number,
@@ -115,6 +125,7 @@ export class CheckResolver {
     blueprintId: number
   ) {
     return await this.checkService.getBlueprintCheckRequests({
+      user: req.user,
       problemId,
       blueprintAssignmentId,
       blueprintId
@@ -217,6 +228,64 @@ export class CheckResolver {
   ): Promise<GetCheckResultDetailOutput> {
     return await this.checkService.getDetails({
       groupId,
+      resultId
+    })
+  }
+
+  /** `overviewCheckByRequestId`의 Blueprint 버전입니다. */
+  @Query(() => [GetCheckResultSummaryOutput])
+  @UseDisableGroupLeaderGuard()
+  async overviewBlueprintCheckByRequestId(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('checkId', { type: () => Int }) checkId: number,
+    @Args('blueprintId', { type: () => Int }, IDValidationPipe)
+    blueprintId: number,
+    @Args(
+      'take',
+      { type: () => Int, defaultValue: 50 },
+      new RequiredIntPipe('take')
+    )
+    take: number,
+    @Args('cursor', { nullable: true, type: () => Int }, CursorValidationPipe)
+    cursor: number | null
+  ): Promise<GetCheckResultSummaryOutput[]> {
+    return await this.checkService.getBlueprintCheckResultsById({
+      user: req.user,
+      checkId,
+      blueprintId,
+      take,
+      cursor
+    })
+  }
+
+  /** `getCluster`의 Blueprint 버전입니다. */
+  @Query(() => GetClusterOutput)
+  @UseDisableGroupLeaderGuard()
+  async getBlueprintCluster(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('blueprintId', { type: () => Int }, IDValidationPipe)
+    blueprintId: number,
+    @Args('clusterId', { type: () => Int }) clusterId: number
+  ): Promise<GetClusterOutput> {
+    return await this.checkService.getBlueprintCluster({
+      user: req.user,
+      blueprintId,
+      clusterId
+    })
+  }
+
+  /** `getCheckResultDetails`의 Blueprint 버전입니다. */
+  @Query(() => GetCheckResultDetailOutput)
+  @UseDisableGroupLeaderGuard()
+  async getBlueprintCheckResultDetails(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('blueprintId', { type: () => Int }, IDValidationPipe)
+    blueprintId: number,
+    @Args('resultId', { type: () => Int }) resultId: number
+  ): Promise<GetCheckResultDetailOutput> {
+    return await this.checkService.getBlueprintDetails({
+      user: req.user,
+      blueprintId,
       resultId
     })
   }

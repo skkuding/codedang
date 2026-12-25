@@ -1,0 +1,73 @@
+meta {
+  name: Get Blueprint Check Result Detail
+  type: graphql
+  seq: 5
+}
+
+post {
+  url: {{gqlUrl}}
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query GetBlueprintCheckResultDetails($blueprintId: Int!, $resultId: Int!) {
+    getBlueprintCheckResultDetails(blueprintId: $blueprintId, resultId: $resultId) {
+      requestId
+      firstCheckSubmission {
+        id
+        user {
+          username
+          studentId
+        }
+      }
+      secondCheckSubmission {
+        id
+        user {
+          username
+          studentId
+        }
+      }
+      averageSimilarity
+      maxSimilarity
+      maxLength
+      longestMatch
+      matches {
+        startInFirst {
+          line
+          column
+        }
+        endInFirst {
+          line
+          column
+        }
+        startInSecond {
+          line
+          column
+        }
+        endInSecond {
+          line
+          column
+        }
+        lengthOfFirst
+        lengthOfSecond
+      }
+      firstSimilarity
+      secondSimilarity
+      clusterId
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "blueprintId": 1,
+    "resultId": 1
+  }
+}
+
+docs {
+  # Get Blueprint Check Result Detail
+
+  제출물 한 쌍의 비교 결과를 자세히 조회합니다. Blueprint leader만 사용할 수 있습니다.
+}
