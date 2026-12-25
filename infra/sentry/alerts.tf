@@ -140,8 +140,9 @@ resource "sentry_alert" "feedback" {
     {
       logic_type = "all"
       conditions = [
-        # Sentry's issue category for user feedback.
-        { issue_category = { value = 6 } },
+        # Sentry's issue category for user feedback. Sentry stores
+        # include = false (exclude the category) when it is omitted.
+        { issue_category = { value = 6, include = true } },
       ]
       actions = local.alert_actions[each.key]
     },
