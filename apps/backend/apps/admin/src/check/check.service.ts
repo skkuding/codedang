@@ -469,6 +469,61 @@ export class CheckService {
     })
   }
 
+  @Span()
+  async getBlueprintCheckRequests({
+    problemId,
+    blueprintAssignmentId,
+    blueprintId
+  }: {
+    problemId: number
+    blueprintAssignmentId: number
+    blueprintId: number
+  }) {
+    const blueprintAssignment = await this.prisma.blueprintAssignment.findFirst(
+      {
+        where: {
+          id: blueprintAssignmentId,
+          blueprintCourseId: blueprintId
+        },
+        select: {
+          assignment: {
+            select: { id: true }
+          }
+        }
+      }
+    )
+
+    if (!blueprintAssignment) {
+      throw new EntityNotExistException('BlueprintAssignment')
+    }
+    if (blueprintAssignment.assignment.length === 0) {
+      throw new EntityNotExistException('Linked Assignment')
+    }
+
+    const assignmentIds = blueprintAssignment.assignment.map(({ id }) => id)
+
+    return await this.prisma.checkRequest.findMany({
+      where: {
+        problemId,
+        assignments: {}
+      },
+      select: {
+        id: true,
+        userId: true,
+        assignments: { select: { assignmentId: true } },
+        language: true,
+        enableMerging: true,
+        minTokens: true,
+        useJplagClustering: true,
+        createTime: true,
+        result: true
+      },
+      orderBy: {
+        createTime: 'desc'
+      }
+    })
+  }
+
   /**
    * 완료된 표절 검사의 결과 일부를 요약하여 가져옵니다.
    *

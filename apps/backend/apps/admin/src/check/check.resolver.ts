@@ -106,6 +106,21 @@ export class CheckResolver {
     })
   }
 
+  @Query(() => [CheckRequest])
+  async getBluerprintCheckRequests(
+    @Args('problemId', { type: () => Int }) problemId: number,
+    @Args('blueprintAssignmentId', { type: () => Int }, IDValidationPipe)
+    blueprintAssignmentId: number,
+    @Args('blueprintId', { type: () => Int }, IDValidationPipe)
+    blueprintId: number
+  ) {
+    return await this.checkService.getBlueprintCheckRequests({
+      problemId,
+      blueprintAssignmentId,
+      blueprintId
+    })
+  }
+
   /**
    * 완료된 표절 검사 요청의 결과를 조회합니다.
    *
