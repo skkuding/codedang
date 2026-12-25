@@ -118,6 +118,9 @@ const db = {
   },
   group: {
     findMany: stub()
+  },
+  userOAuth: {
+    create: stub()
   }
 }
 
@@ -717,6 +720,107 @@ describe('UserService', () => {
         service.signUp(authRequestObject, signUpDto)
       ).to.be.rejectedWith(UnprocessableDataException)
       expect(createUserSpy.calledOnce).to.be.false
+    })
+
+    it('should pass OAuth token metadata to createUserOAuth when oauthToken is provided', async () => {
+      const validDto = {
+        ...signUpDto,
+        username: user.username,
+        oauthToken: 'signed-oauth-token'
+      }
+      const expiresAt = new Date('2027-01-01T00:00:00.000Z')
+      const tokenData = {
+        accessToken: 'oauth-access-token',
+        refreshToken: null,
+        scope: 'profile email',
+        accessTokenExpiresTime: expiresAt
+      }
+      db.user.findUnique.resolves(null)
+      const verifyAsyncStub = stub(
+        service['jwtService'],
+        'verifyAsync'
+      ).resolves({
+        oauthId: 'kakao-123',
+        provider: Provider.kakao,
+        ...tokenData
+      })
+      const createUserOAuthStub = stub(service, 'createUserOAuth').resolves({
+        id: 'kakao-123',
+        userId: user.id,
+        provider: Provider.kakao,
+        ...tokenData
+      })
+
+      await service.signUp(authRequestObject, validDto)
+
+      expect(verifyAsyncStub.calledOnce).to.be.true
+      expect(
+        createUserOAuthStub.calledOnceWithExactly(
+          user.id,
+          Provider.kakao,
+          'kakao-123',
+          tokenData
+        )
+      ).to.be.true
+    })
+  })
+
+  describe('createUserOAuth', () => {
+    beforeEach(() => {
+      db.userOAuth.create.resetHistory()
+    })
+
+    it('creates userOAuth with only required fields when tokenData is omitted', async () => {
+      db.userOAuth.create.resolves({
+        id: 'oauth-1',
+        userId: user.id,
+        provider: Provider.github
+      })
+
+      await service.createUserOAuth(user.id, Provider.github, 'oauth-1')
+
+      expect(db.userOAuth.create.calledOnce).to.be.true
+      expect(db.userOAuth.create.firstCall.args[0]).to.deep.equal({
+        data: {
+          id: 'oauth-1',
+          userId: user.id,
+          provider: Provider.github
+        }
+      })
+    })
+
+    it('persists provided token metadata including null values and omits undefined fields', async () => {
+      const accessTokenExpiresTime = new Date('2027-01-01T00:00:00.000Z')
+      const refreshTokenExpiresTime = new Date('2027-02-01T00:00:00.000Z')
+      db.userOAuth.create.resolves({
+        id: 'oauth-2',
+        userId: user.id,
+        provider: Provider.kakao
+      })
+
+      await service.createUserOAuth(user.id, Provider.kakao, 'oauth-2', {
+        accessToken: 'acc',
+        refreshToken: null,
+        idToken: undefined,
+        tokenType: 'bearer',
+        scope: 'profile',
+        accessTokenExpiresTime,
+        refreshTokenExpiresTime
+      })
+
+      expect(db.userOAuth.create.firstCall.args[0]).to.deep.equal({
+        data: {
+          id: 'oauth-2',
+          userId: user.id,
+          provider: Provider.kakao,
+          accessToken: 'acc',
+          refreshToken: null,
+          tokenType: 'bearer',
+          scope: 'profile',
+          accessTokenExpiresTime,
+          refreshTokenExpiresTime
+        }
+      })
     })
   })
 
