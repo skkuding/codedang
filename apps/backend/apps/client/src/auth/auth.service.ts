@@ -175,7 +175,9 @@ export class AuthService {
   }
 
   async socialLink(userId: number, dto: SocialLinkDto) {
-    const { oauthId, provider } = await this.verifyOAuthToken(dto.oauthToken)
+    const { oauthId, provider, ...tokenData } = await this.verifyOAuthToken(
+      dto.oauthToken
+    )
 
     const existingProvider = await this.prisma.userOAuth.findUnique({
       where: {
@@ -201,7 +203,7 @@ export class AuthService {
     if (existingOAuth)
       throw new DuplicateFoundException(`${provider} OAuth account`)
 
-    await this.userService.createUserOAuth(userId, provider, oauthId)
+    await this.userService.createUserOAuth(userId, provider, oauthId, tokenData)
   }
 
   async socialUnlink(userId: number, provider: Provider) {
