@@ -265,7 +265,8 @@ export function ManagementSidebar({ session }: ManagementSidebarProps) {
                 }}
               />
               {item.path === '/admin/course' &&
-                pathname.startsWith('/admin/course') && (
+                pathname.startsWith('/admin/course') &&
+                !/^\/admin\/course\/blueprint(?:\/|$)/.test(pathname) && (
                   <div
                     className={cn(
                       'mt-4 flex flex-col gap-3 pl-4 text-left',

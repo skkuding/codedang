@@ -7,13 +7,15 @@ describe('Blueprint create URLs', () => {
     (kind) => {
       expect(
         blueprintCreateHref(51, kind, { cursor: 190, take: 2, page: 2 })
-      ).toBe(`/admin/blueprint/51/${kind}/create?cursor=190&take=2&page=2`)
+      ).toBe(
+        `/admin/course/blueprint/51/${kind}/create?cursor=190&take=2&page=2`
+      )
     }
   )
 
   it('omits default page parameters', () => {
     expect(
       blueprintCreateHref(51, 'assignment', { cursor: null, take: 10, page: 1 })
-    ).toBe('/admin/blueprint/51/assignment/create')
+    ).toBe('/admin/course/blueprint/51/assignment/create')
   })
 })

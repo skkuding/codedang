@@ -49,7 +49,7 @@ export function BlueprintWorkspace({
   const source = useBlueprintDataSource()
   const editId =
     kind !== 'notice' && pathname.endsWith('/edit')
-      ? parseBlueprintId(pathname.split('/')[5] ?? '')
+      ? parseBlueprintId(pathname.split('/')[6] ?? '')
       : null
   const information = useBlueprintRead(
     blueprintKeys.course(blueprintId),
@@ -82,7 +82,7 @@ export function BlueprintWorkspace({
       detail={
         editId === null &&
         kind === 'assignment' &&
-        parseBlueprintId(pathname.split('/')[5] ?? '') !== null
+        parseBlueprintId(pathname.split('/')[6] ?? '') !== null
       }
       listHref={
         editId !== null && kind !== 'notice'

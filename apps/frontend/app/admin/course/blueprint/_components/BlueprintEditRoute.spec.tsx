@@ -108,7 +108,7 @@ describe('Blueprint editing read boundary', () => {
       screen.getByRole('button', { name: 'Back to Master Information' })
     )
     expect(navigation.push).toHaveBeenCalledWith(
-      '/admin/blueprint/51/assignment/101?cursor=190&take=2&page=2'
+      '/admin/course/blueprint/51/assignment/101?cursor=190&take=2&page=2'
     )
     expect(screen.getByText(/Blueprint editing is not connected/)).toBeTruthy()
   })
@@ -364,7 +364,7 @@ describe('Blueprint editing read boundary', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/51/assignment/102?cursor=190&take=2&page=2'
+      '/admin/course/blueprint/51/assignment/102?cursor=190&take=2&page=2'
     )
   })
 })

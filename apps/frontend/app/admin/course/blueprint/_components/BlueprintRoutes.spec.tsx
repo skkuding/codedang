@@ -31,7 +31,7 @@ import {
 import { BlueprintWorkspace } from './BlueprintWorkspace'
 
 const navigation = vi.hoisted(() => ({
-  pathname: '/admin/blueprint/31/assignment',
+  pathname: '/admin/course/blueprint/31/assignment',
   search: '',
   push: vi.fn()
 }))
@@ -47,6 +47,9 @@ vi.mock('@/public/icons/arrow-bottom-thin.svg', () => ({
 }))
 vi.mock('@/public/icons/arrow-top.svg', () => ({ default: () => null }))
 vi.mock('@/public/icons/blueprint-detail-back.svg', () => ({
+  default: () => null
+}))
+vi.mock('@/public/icons/blueprint-create-back.svg', () => ({
   default: () => null
 }))
 
@@ -138,7 +141,7 @@ function renderRoutes(source?: BlueprintDataSource, initialDetail?: number) {
       )
     const workspace = (
       <BlueprintWorkspace blueprintId={31}>
-        {navigation.pathname.split('/')[4] === 'notice' ? (
+        {navigation.pathname.split('/')[5] === 'notice' ? (
           <NoticeStateProbe />
         ) : (
           assignmentContent
@@ -168,7 +171,7 @@ function renderRoutes(source?: BlueprintDataSource, initialDetail?: number) {
 }
 
 beforeEach(() => {
-  navigation.pathname = '/admin/blueprint/31/assignment'
+  navigation.pathname = '/admin/course/blueprint/31/assignment'
   navigation.search = ''
   navigation.push.mockReset()
 })
@@ -179,6 +182,40 @@ afterEach(() => {
 })
 
 describe('Blueprint routed workspace', () => {
+  it.each(['assignment', 'exercise'] as const)(
+    'reads %s create and edit modes below the static Course Blueprint prefix',
+    (kind) => {
+      const id = kind === 'exercise' ? 191 : 91
+      navigation.pathname = `/admin/course/blueprint/31/${kind}/create`
+      navigation.search = '?cursor=60&take=2&page=3'
+      const routes = renderRoutes()
+      expect(
+        screen.getByRole('heading', { name: `CREATE ${kind.toUpperCase()}` })
+      ).toBeTruthy()
+      expect(
+        screen
+          .getByRole('link', {
+            name: `Back to ${kind === 'exercise' ? 'Exercises' : 'Assignments'}`
+          })
+          .getAttribute('href')
+      ).toBe(`/admin/course/blueprint/31/${kind}?cursor=60&take=2&page=3`)
+
+      routes.navigate(
+        `/admin/course/blueprint/31/${kind}/${id}/edit`,
+        navigation.search,
+        id
+      )
+      expect(
+        screen.getByRole('heading', { name: `EDIT ${kind.toUpperCase()}` })
+      ).toBeTruthy()
+      expect(
+        screen
+          .getByRole('link', { name: 'Back to Master Information' })
+          .getAttribute('href')
+      ).toBe(`/admin/course/blueprint/31/${kind}/${id}?cursor=60&take=2&page=3`)
+    }
+  )
+
   it('renders unavailable information without a source and retains a usable detail Back link', () => {
     navigation.search = '?cursor=60&take=20&page=3'
     const routes = renderRoutes()
@@ -190,12 +227,16 @@ describe('Blueprint routed workspace', () => {
     ).toBeTruthy()
     expect(screen.queryByText(/Adapter course|Route assignment/)).toBeNull()
 
-    routes.navigate('/admin/blueprint/31/assignment/91', navigation.search, 91)
+    routes.navigate(
+      '/admin/course/blueprint/31/assignment/91',
+      navigation.search,
+      91
+    )
     expect(
       screen
         .getByRole('link', { name: 'Back to Assignments' })
         .getAttribute('href')
-    ).toBe('/admin/blueprint/31/assignment?cursor=60&take=20&page=3')
+    ).toBe('/admin/course/blueprint/31/assignment?cursor=60&take=20&page=3')
     expect(
       screen
         .getByRole('link', { name: 'Back to Course List' })
@@ -229,14 +270,14 @@ describe('Blueprint routed workspace', () => {
     expect(screen.getByLabelText('Page 3')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/31/assignment?cursor=91&take=20&page=4'
+      '/admin/course/blueprint/31/assignment?cursor=91&take=20&page=4'
     )
   })
 
   it.each(['assignment', 'exercise'] as const)(
     'changes the %s page size from a cursor page to the first page and clears list state',
     async (kind) => {
-      navigation.pathname = `/admin/blueprint/31/${kind}`
+      navigation.pathname = `/admin/course/blueprint/31/${kind}`
       navigation.search = '?cursor=60&take=2&page=3'
       const source = createSource()
       const routes = renderRoutes(source)
@@ -255,10 +296,10 @@ describe('Blueprint routed workspace', () => {
       )
       fireEvent.click(await screen.findByRole('option', { name: '20' }))
       expect(navigation.push).toHaveBeenLastCalledWith(
-        `/admin/blueprint/31/${kind}?take=20`
+        `/admin/course/blueprint/31/${kind}?take=20`
       )
 
-      routes.navigate(`/admin/blueprint/31/${kind}`, '?take=20')
+      routes.navigate(`/admin/course/blueprint/31/${kind}`, '?take=20')
       await screen.findByRole('button', { name: title })
       expect(source.readAssignments).toHaveBeenLastCalledWith(
         expect.objectContaining({ cursor: null, take: 20, page: 1 })
@@ -296,24 +337,28 @@ describe('Blueprint routed workspace', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Route assignment' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/31/assignment/91?cursor=60&take=20&page=3'
+      '/admin/course/blueprint/31/assignment/91?cursor=60&take=20&page=3'
     )
 
-    routes.navigate('/admin/blueprint/31/assignment/91', navigation.search, 91)
+    routes.navigate(
+      '/admin/course/blueprint/31/assignment/91',
+      navigation.search,
+      91
+    )
     expect(
       await screen.findByText('Adapter-provided instructions')
     ).toBeTruthy()
     expect(source.readAssignment).toHaveBeenCalledWith(31, 91)
     expect(
       screen.getByRole('link', { name: 'Notice' }).getAttribute('href')
-    ).toBe('/admin/blueprint/31/notice')
+    ).toBe('/admin/course/blueprint/31/notice')
     expect(screen.queryByLabelText('Search this page')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Back to Assignments' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/31/assignment?cursor=60&take=20&page=3'
+      '/admin/course/blueprint/31/assignment?cursor=60&take=20&page=3'
     )
 
-    routes.navigate('/admin/blueprint/31/assignment', navigation.search)
+    routes.navigate('/admin/course/blueprint/31/assignment', navigation.search)
     await screen.findByRole('button', { name: 'Route assignment' })
     expect(
       screen.getByLabelText<HTMLInputElement>('Search this page').value
@@ -340,7 +385,7 @@ describe('Blueprint routed workspace', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Select Route assignment' })
     )
-    routes.navigate('/admin/blueprint/31/exercise')
+    routes.navigate('/admin/course/blueprint/31/exercise')
     await screen.findByRole('button', { name: 'Route exercise' })
     expect(
       screen
@@ -350,7 +395,7 @@ describe('Blueprint routed workspace', () => {
     expect(
       screen.getByLabelText<HTMLInputElement>('Search this page').value
     ).toBe('')
-    routes.navigate('/admin/blueprint/31/assignment')
+    routes.navigate('/admin/course/blueprint/31/assignment')
     await screen.findByRole('button', { name: 'Route assignment' })
     expect(
       screen
@@ -370,7 +415,7 @@ describe('Blueprint routed workspace', () => {
       target: { value: 'assignment search' }
     })
     const readCount = source.readAssignments.mock.calls.length
-    routes.navigate('/admin/blueprint/31/notice')
+    routes.navigate('/admin/course/blueprint/31/notice')
     expect(screen.getByRole('heading', { name: 'NOTICE' })).toBeTruthy()
     expect(screen.getByLabelText<HTMLInputElement>('Notice search').value).toBe(
       ''
@@ -378,12 +423,12 @@ describe('Blueprint routed workspace', () => {
     fireEvent.change(screen.getByLabelText('Notice search'), {
       target: { value: 'notice search' }
     })
-    routes.navigate('/admin/blueprint/31/notice', '?cursor=91&page=2')
+    routes.navigate('/admin/course/blueprint/31/notice', '?cursor=91&page=2')
     expect(screen.getByLabelText<HTMLInputElement>('Notice search').value).toBe(
       ''
     )
     expect(source.readAssignments).toHaveBeenCalledTimes(readCount)
-    routes.navigate('/admin/blueprint/31/assignment')
+    routes.navigate('/admin/course/blueprint/31/assignment')
     await screen.findByRole('button', { name: 'Route assignment' })
     expect(
       screen.getByLabelText<HTMLInputElement>('Search this page').value
@@ -399,7 +444,7 @@ describe('Blueprint routed workspace', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Select Route assignment' })
     )
-    routes.navigate('/admin/blueprint/31/assignment', '?page=2')
+    routes.navigate('/admin/course/blueprint/31/assignment', '?page=2')
     await screen.findByRole('button', { name: 'Route assignment' })
     expect(
       screen.getByLabelText<HTMLInputElement>('Search this page').value
@@ -444,7 +489,7 @@ describe('Blueprint routed workspace', () => {
       expect(
         screen.queryByRole('button', { name: 'Route assignment' })
       ).toBeNull()
-      routes.navigate('/admin/blueprint/31/assignment/91', '', 91)
+      routes.navigate('/admin/course/blueprint/31/assignment/91', '', 91)
       expect(await screen.findByText(text)).toBeTruthy()
       expect(
         screen.getByRole('button', { name: 'Back to Assignments' })
