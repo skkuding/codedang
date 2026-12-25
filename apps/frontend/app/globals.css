@@ -433,6 +433,8 @@ body {
   @media (width >= 1400px) {
     max-width: 1400px;
   }
+}
+
 /*
   Sentry bug report widget (feedbackIntegration in instrumentation-client.ts).
   It renders in a shadow DOM that Tailwind classes cannot reach, so it is
