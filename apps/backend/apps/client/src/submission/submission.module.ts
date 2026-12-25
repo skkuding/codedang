@@ -1,8 +1,6 @@
 import { HttpModule } from '@nestjs/axios'
 import { Module } from '@nestjs/common'
-import { APP_GUARD } from '@nestjs/core'
 import { AMQPModule } from '@libs/amqp'
-import { GroupMemberGuard, RolesModule } from '@libs/auth'
 import { ProblemModule } from '@client/problem/problem.module'
 import { SubmissionFinalizationService } from './submission-finalization.service'
 import { SubmissionPublicationService } from './submission-pub.service'
@@ -15,7 +13,7 @@ import {
 import { SubmissionService } from './submission.service'
 
 @Module({
-  imports: [HttpModule, AMQPModule, RolesModule, ProblemModule],
+  imports: [HttpModule, AMQPModule, ProblemModule],
   controllers: [
     SubmissionController,
     ContestSubmissionController,
@@ -25,8 +23,7 @@ import { SubmissionService } from './submission.service'
     SubmissionService,
     SubmissionPublicationService,
     SubmissionSubscriptionService,
-    SubmissionFinalizationService,
-    { provide: APP_GUARD, useClass: GroupMemberGuard }
+    SubmissionFinalizationService
   ]
 })
 export class SubmissionModule {}
