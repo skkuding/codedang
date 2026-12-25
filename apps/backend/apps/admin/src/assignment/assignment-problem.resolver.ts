@@ -11,8 +11,8 @@ import {
 import { UseGroupLeaderGuard } from '@libs/auth'
 import { GroupIDPipe, RequiredIntPipe } from '@libs/pipe'
 import { AssignmentProblem } from '@admin/@generated'
+import { ProblemLoader } from '@admin/problem/loaders/problem.loader'
 import { ProblemWithIsVisible } from '@admin/problem/model/problem.output'
-import { ProblemService } from '@admin/problem/services'
 import { AssignmentProblemService } from './assignment-problem.service'
 import { AssignmentProblemUpdateInput } from './model/assignment-problem.input'
 
@@ -21,7 +21,7 @@ import { AssignmentProblemUpdateInput } from './model/assignment-problem.input'
 export class AssignmentProblemResolver {
   constructor(
     private readonly assignmentProblemService: AssignmentProblemService,
-    private readonly problemService: ProblemService
+    private readonly problemLoader: ProblemLoader
   ) {}
 
   @Query(() => [AssignmentProblem], { name: 'getAssignmentProblems' })
@@ -78,6 +78,6 @@ export class AssignmentProblemResolver {
 
   @ResolveField('problem', () => ProblemWithIsVisible)
   async getProblem(@Parent() assignmentProblem: AssignmentProblem) {
-    return await this.problemService.getProblemById(assignmentProblem.problemId)
+    return await this.problemLoader.load(assignmentProblem.problemId)
   }
 }

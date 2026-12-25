@@ -8,18 +8,19 @@ import {
   Args
 } from '@nestjs/graphql'
 import { ProblemTag, Tag } from '@generated'
+import { TagLoader } from '../loaders/tag.loader'
 import { TagService } from '../services'
 
 @Resolver(() => ProblemTag)
 export class ProblemTagResolver {
   private readonly logger = new Logger(ProblemTagResolver.name)
 
-  constructor(private readonly tagService: TagService) {}
+  constructor(private readonly tagLoader: TagLoader) {}
 
   @ResolveField('tag', () => Tag)
   async getTag(@Parent() problemTag: ProblemTag) {
     try {
-      return await this.tagService.getTag(problemTag.tagId)
+      return await this.tagLoader.load(problemTag.tagId)
     } catch (error) {
       this.logger.error(error)
       throw new InternalServerErrorException()

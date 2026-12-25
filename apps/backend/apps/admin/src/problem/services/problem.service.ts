@@ -457,6 +457,17 @@ export class ProblemService {
     return this.changeVisibleLockTimeToIsVisible(problem)
   }
 
+  async getProblemsByIds(ids: readonly number[]) {
+    const problems = await this.prisma.problem.findMany({
+      where: {
+        id: { in: [...ids] }
+      }
+    })
+    return this.changeVisibleLockTimeToIsVisible(
+      problems
+    ) as ProblemWithIsVisible[]
+  }
+
   async updateProblem(
     input: UpdateProblemInput,
     userRole: Role,

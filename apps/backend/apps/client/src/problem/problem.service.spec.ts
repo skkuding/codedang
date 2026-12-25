@@ -296,6 +296,73 @@ describe('ProblemService', () => {
         })
       )
     })
+
+    describe('hasPassed', () => {
+      const passedProblem = { ...mockProblems[0], id: 101 }
+      const failedProblem = { ...mockProblems[0], id: 102 }
+      const notSubmittedProblem = { ...mockProblems[0], id: 103 }
+
+      beforeEach(() => {
+        db.problem.findMany.resolves([
+          passedProblem,
+          failedProblem,
+          notSubmittedProblem
+        ])
+        db.tag.findMany.resolves([mockTag])
+        db.submission.findMany.resetHistory()
+      })
+
+      afterEach(() => {
+        db.submission.findMany.reset()
+      })
+
+      it('should return hasPassed true, false, or null per problem for a signed-in user', async () => {
+        db.submission.findMany.resolves([
+          { problemId: 101, result: ResultStatus.WrongAnswer },
+          { problemId: 101, result: ResultStatus.Accepted },
+          { problemId: 102, result: ResultStatus.WrongAnswer },
+          { problemId: 102, result: ResultStatus.TimeLimitExceeded }
+        ])
+
+        const result = await service.getProblems({
+          userId,
+          cursor: 1,
+          take: 3
+        })
+
+        expect(
+          result.data.map(({ id, hasPassed }) => ({ id, hasPassed }))
+        ).to.deep.equal([
+          { id: 101, hasPassed: true },
+          { id: 102, hasPassed: false },
+          { id: 103, hasPassed: null }
+        ])
+      })
+
+      it('should fetch submissions of all problems with a single query', async () => {
+        db.submission.findMany.resolves([])
+
+        await service.getProblems({ userId, cursor: 1, take: 3 })
+
+        expect(db.submission.findMany.callCount).to.equal(1)
+        expect(db.submission.findMany.firstCall.args[0].where).to.deep.equal({
+          problemId: { in: [101, 102, 103] },
+          userId
+        })
+      })
+
+      it('should not query submissions and return hasPassed null when not signed in', async () => {
+        const result = await service.getProblems({
+          userId: null,
+          cursor: 1,
+          take: 3
+        })
+
+        expect(db.submission.findMany.called).to.be.false
+        expect(result.data.every(({ hasPassed }) => hasPassed === null)).to.be
+          .true
+      })
+    })
   })
 
   describe('getProblem', () => {
