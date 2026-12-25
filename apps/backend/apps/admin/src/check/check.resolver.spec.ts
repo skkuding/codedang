@@ -112,6 +112,24 @@ describe('CheckResolver', () => {
     })
   })
 
+  describe('group check queries', () => {
+    for (const query of [
+      'getCheckRequests',
+      'overviewCheckByRequestId',
+      'getCluster',
+      'getCheckResultDetails'
+    ] as const) {
+      it(`${query} keeps the group leader guard`, () => {
+        expect(
+          new Reflector().getAllAndOverride(GROUP_LEADER_NOT_NEEDED_KEY, [
+            CheckResolver.prototype[query],
+            CheckResolver
+          ])
+        ).to.not.equal(true)
+      })
+    }
+  })
+
   describe('blueprint check queries', () => {
     const queries = [
       {

@@ -454,6 +454,7 @@ export class CheckService {
       where,
       select: {
         id: true,
+        problemId: true,
         userId: true,
         assignments: { select: { assignmentId: true } },
         language: true,

@@ -683,6 +683,27 @@ describe('CheckService blueprint scope', () => {
       allSections,
       oneSection
     ])
+    // CheckRequest.problemId is non-null in the GraphQL schema
+    expect(requests.map(({ problemId }) => problemId)).to.deep.equal([1, 1])
+  })
+
+  it('lists nothing for a blueprint assignment without copies', async () => {
+    const { id } = await transaction.blueprintAssignment.create({
+      data: {
+        blueprintCourseId: blueprintId,
+        title: 'title',
+        description: ''
+      }
+    })
+
+    expect(
+      await service.getBlueprintCheckRequests({
+        user: leader,
+        problemId: 1,
+        blueprintAssignmentId: id,
+        blueprintId
+      })
+    ).to.deep.equal([])
   })
 
   it('rejects a blueprint assignment of another blueprint', async () => {
@@ -717,7 +738,8 @@ describe('CheckService blueprint scope', () => {
       'it also covers a plain assignment',
       () => [copyOne, plainAssignment],
       () => blueprintId
-    ]
+    ],
+    ['it has no assignments', () => [], () => blueprintId]
   ] as const) {
     it(`hides the results of a request when ${reason}`, async () => {
       const checkId = await createRequest(targets())
