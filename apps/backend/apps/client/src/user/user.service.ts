@@ -32,7 +32,10 @@ import {
 } from '@libs/exception'
 import { runInBackground } from '@libs/logger'
 import { PrismaService } from '@libs/prisma'
-import type { OAuthTokenPayload } from '@client/auth/interface/social-user.interface'
+import type {
+  OAuthTokenMetadata,
+  OAuthTokenPayload
+} from '@client/auth/interface/social-user.interface'
 import { EmailService } from '@client/email/email.service'
 import { GroupService } from '@client/group/group.service'
 import type { EmailAuthenticationPinDto } from './dto/email-auth-pin.dto'
@@ -631,12 +634,12 @@ export class UserService {
 
     if (signUpDto.oauthToken) {
       try {
-        const { oauthId, provider } =
+        const { oauthId, provider, ...tokenData } =
           await this.jwtService.verifyAsync<OAuthTokenPayload>(
             signUpDto.oauthToken,
             { secret: this.config.get('JWT_SECRET') }
           )
-        await this.createUserOAuth(user.id, provider, oauthId)
+        await this.createUserOAuth(user.id, provider, oauthId, tokenData)
       } catch (error) {
         this.logger.warn(
           error,
@@ -707,14 +710,37 @@ export class UserService {
    * @param {number} userId Codedang 사용자 Id
    * @param {Provider} provider 소셜 플랫폼 종류 (예: kakao, github)
    * @param {string} oauthId 소셜 플랫폼에서 제공하는 사용자 고유 Id
+   * @param {OAuthTokenMetadata} [tokenData] 선택적 OAuth 토큰 및 메타데이터
    * @returns {Promise<UserOAuth>} 생성된 소셜 연동 정보 userOAuth 객체를 반환합니다.
    */
-  async createUserOAuth(userId: number, provider: Provider, oauthId: string) {
+  async createUserOAuth(
+    userId: number,
+    provider: Provider,
+    oauthId: string,
+    tokenData: OAuthTokenMetadata = {}
+  ) {
     const userOAuth = await this.prisma.userOAuth.create({
       data: {
         id: oauthId,
         userId,
-        provider
+        provider,
+        ...(tokenData.accessToken !== undefined && {
+          accessToken: tokenData.accessToken
+        }),
+        ...(tokenData.refreshToken !== undefined && {
+          refreshToken: tokenData.refreshToken
+        }),
+        ...(tokenData.idToken !== undefined && { idToken: tokenData.idToken }),
+        ...(tokenData.tokenType !== undefined && {
+          tokenType: tokenData.tokenType
+        }),
+        ...(tokenData.scope !== undefined && { scope: tokenData.scope }),
+        ...(tokenData.accessTokenExpiresTime !== undefined && {
+          accessTokenExpiresTime: tokenData.accessTokenExpiresTime
+        }),
+        ...(tokenData.refreshTokenExpiresTime !== undefined && {
+          refreshTokenExpiresTime: tokenData.refreshTokenExpiresTime
+        })
       }
     })
     this.logger.debug(userOAuth, 'createUserOAuth')
