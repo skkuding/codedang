@@ -1,5 +1,9 @@
 'use client'
 
+<<<<<<< HEAD
+import { LogInPage } from '@/components/auth/LogInPage/LogInPage'
+import { Suspense } from 'react'
+=======
 import { AuthModal } from '@/components/auth/AuthModal'
 import {
   Dialog,
@@ -44,27 +48,12 @@ export default function LoginPage() {
       }
     }
   }, [session, router, searchParams])
+>>>>>>> origin/main
 
+export default function Page() {
   return (
-    <Dialog open={currentModal !== ''} onOpenChange={hideModal}>
-      <DialogContent
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-        }}
-        onInteractOutside={(e) => {
-          e.preventDefault()
-        }}
-        onEscapeKeyDown={(e) => {
-          e.preventDefault()
-        }}
-        hideCloseButton={true}
-        className="!h-[620px] !w-[380px] rounded-[10px]"
-      >
-        <DialogHeader className="hidden">
-          <DialogTitle />
-        </DialogHeader>
-        <AuthModal />
-      </DialogContent>
-    </Dialog>
+    <Suspense>
+      <LogInPage />
+    </Suspense>
   )
 }

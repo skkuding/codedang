@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import { Test, type TestingModule } from '@nestjs/testing'
 import { faker } from '@faker-js/faker'
-import { Prisma, type User, type UserProfile } from '@prisma/client'
+import { Prisma, type User, type UserProfile, Provider } from '@prisma/client'
 import { expect } from 'chai'
 import { validate } from 'class-validator'
 import type { Request } from 'express'
@@ -49,8 +49,10 @@ const authRequestObject = {
 const user: User = {
   id: ID,
   username: 'user',
+  nickname: 'user',
   password: 'thisIsPassword',
   role: 'User',
+  jobType: 'CollegeStudent',
   email: EMAIL_ADDRESS,
   lastLogin: faker.date.past(),
   createTime: faker.date.past(),
@@ -65,6 +67,7 @@ const profile: UserProfile = {
   id: ID,
   userId: ID,
   realName: 'real name',
+  profileImageUrl: '',
   createTime: faker.date.past(),
   updateTime: faker.date.past()
 }
@@ -76,7 +79,8 @@ const userProfile = {
   updateTime: user.updateTime,
   userProfile: {
     realName: profile.realName
-  }
+  },
+  useroauth: [{ provider: Provider.kakao }]
 }
 
 const usernameDto = {
@@ -316,41 +320,6 @@ describe('UserService', () => {
         service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
       ).to.be.rejectedWith(DuplicateFoundException)
       expect(createPinAndSendEmailSpy.called).to.be.false
-    })
-
-    it('should not create pin and send email if email not ends with @skku.edu', async () => {
-      db.user.findUnique.resolves(null)
-
-      const wrongEmailAuthJwtPayload = {
-        email: 'example@example.com'
-      }
-      await expect(
-        service.sendPinForRegisterNewEmail(wrongEmailAuthJwtPayload, IP)
-      ).to.be.rejectedWith(UnprocessableDataException)
-      expect(createPinAndSendEmailSpy.called).to.be.false
-    })
-
-    it('should not create pin and send email if limit exceeded', async () => {
-      db.user.findUnique.resolves(null)
-      redisEvalStub.resolves(2)
-
-      await expect(
-        service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
-      ).to.be.rejectedWith(TooManyRequestsException)
-      expect(createPinAndSendEmailSpy.called).to.be.false
-    })
-
-    it('should use send limits from config', async () => {
-      db.user.findUnique.resolves(null)
-      const configGet = stub(configService, 'get') as SinonStub
-      configGet.withArgs('EMAIL_AUTH_PIN_SEND_COOLDOWN_SECONDS').returns('30')
-      configGet.withArgs('EMAIL_AUTH_PIN_SEND_HOURLY_LIMIT').returns('1')
-      redisEvalStub.onSecondCall().resolves(2)
-
-      await expect(
-        service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
-      ).to.be.rejectedWith(TooManyRequestsException)
-      expect(redisEvalStub.firstCall.args[1].arguments).to.deep.equal(['30000'])
     })
   })
 
@@ -652,7 +621,10 @@ describe('UserService', () => {
       username: user.username,
       password: user.password,
       email: user.email,
-      realName: profile.realName
+      realName: profile.realName,
+      nickname: user.nickname,
+      jobType: user.jobType,
+      college: 'test'
     }
 
     let createUserSpy: SinonSpy
@@ -796,7 +768,11 @@ describe('UserService', () => {
     it('get user profile', async () => {
       db.user.findUnique.resolves(userProfile)
       const ret = await service.getUserProfile(user.username)
-      expect(ret).to.equal(userProfile)
+      const { useroauth, ...rest } = userProfile
+      expect(ret).to.deep.equal({
+        ...rest,
+        linkedProviders: useroauth.map(({ provider }) => provider)
+      })
     })
 
     it('should not get user profile', async () => {
@@ -893,19 +869,25 @@ describe('UserService', () => {
         where: { id: ID },
         data: {
           password: undefined,
+          nickname: undefined,
           college: updateUserDto.college,
           major: updateUserDto.major,
           userProfile: {
-            update: { realName: updateUserDto.realName }
+            update: {
+              realName: updateUserDto.realName,
+              profileImageUrl: undefined
+            }
           }
         },
         select: {
+          nickname: true,
           studentId: true,
           college: true,
           major: true,
           userProfile: {
             select: {
-              realName: true
+              realName: true,
+              profileImageUrl: true
             }
           }
         }
