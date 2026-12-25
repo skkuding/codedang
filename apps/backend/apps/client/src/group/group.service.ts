@@ -1560,7 +1560,7 @@ export class CourseService {
       throw new ForbiddenAccessException('Not a member of this course')
     }
 
-    if (problemId && assignmentId) {
+    if (problemId != null && assignmentId != null) {
       const assignmentProblem = await this.prisma.assignmentProblem.findUnique({
         where: {
           // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -1593,7 +1593,7 @@ export class CourseService {
           group: { connect: { id: group.id } },
           order: newOrder,
           readBy: [userId],
-          ...(problemId && assignmentId
+          ...(problemId != null && assignmentId != null
             ? {
                 category: QnACategory.Problem,
                 problem: { connect: { id: problemId } },
