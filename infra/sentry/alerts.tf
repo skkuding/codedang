@@ -147,3 +147,34 @@ resource "sentry_alert" "feedback" {
     },
   ]
 }
+
+# Notifies when a server stops sending check-ins, stops again, and recovers.
+resource "sentry_alert" "node_heartbeat" {
+  for_each = local.alert_destinations
+
+  organization = data.sentry_organization.skkuding.slug
+  name         = "[${local.environment_labels[each.key]}] 서버 신호 끊김"
+
+  monitor_ids = [
+    for node, m in sentry_cron_monitor.node : m.id
+    if local.heartbeat_monitors[node].environment == each.key
+  ]
+  # Each monitor has one issue that is resolved on recovery and regressed on
+  # the next miss. Throttling would drop a recovery or recurrence that follows
+  # within the window.
+  frequency_minutes = 0
+  environment       = each.key
+
+  trigger_conditions = [
+    { first_seen_event = {} },
+    { regression_event = {} },
+    { issue_resolved_trigger = {} },
+  ]
+
+  action_filters = [
+    {
+      logic_type = "any"
+      actions    = local.alert_actions[each.key]
+    },
+  ]
+}

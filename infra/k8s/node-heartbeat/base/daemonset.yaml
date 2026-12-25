@@ -1,0 +1,79 @@
+# Sends a Sentry cron check-in every minute from each server. Sentry alerts
+# when a server's check-ins stop, which in-cluster alerts cannot do when the
+# whole cluster goes down. The monitors and alerts live in
+# infra/sentry/heartbeat.tf.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-heartbeat
+  namespace: node-heartbeat
+  labels:
+    app.kubernetes.io/name: node-heartbeat
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: node-heartbeat
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: node-heartbeat
+
+    spec:
+      automountServiceAccountToken: false
+      # Eviction under resource pressure would look like a dead server.
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 5
+
+      # Runs on every server whatever its taints, so a missing check-in means
+      # the server itself is unreachable.
+      tolerations:
+        - operator: Exists
+
+      containers:
+        - name: heartbeat
+          image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+          imagePullPolicy: IfNotPresent
+
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: SENTRY_ENVIRONMENT
+              # Note: This value is overridden in overlays
+              value: production
+            # Output infra_crons_url of infra/sentry, with ___MONITOR_SLUG___
+            # replaced by the monitor slug of heartbeat.tf. The key only
+            # identifies the project and is not a secret.
+            - name: HEARTBEAT_URL
+              value: https://o4510317578092544.ingest.us.sentry.io/api/__PROJECT_ID__/cron/node-$(NODE_NAME)/__PUBLIC_KEY__/?status=ok&environment=$(SENTRY_ENVIRONMENT)
+
+          command: ['/bin/sh', '-c']
+          args:
+            - |
+              while true; do
+                curl -fsS -o /dev/null --max-time 10 --retry 2 "$HEARTBEAT_URL"
+                sleep 60
+              done
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ['ALL']
+            seccompProfile:
+              type: RuntimeDefault
+
+          resources:
+            requests:
+              cpu: 1m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+
+  updateStrategy:
+    type: RollingUpdate
