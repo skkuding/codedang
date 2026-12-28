@@ -975,7 +975,6 @@ export class SubmissionService {
       )
     }
 
-    // Published problems always have judge limits; this narrows the types for the judge payload.
     const { timeLimit, memoryLimit } = problem
     if (timeLimit == null || memoryLimit == null) {
       throw new UnprocessableDataException(

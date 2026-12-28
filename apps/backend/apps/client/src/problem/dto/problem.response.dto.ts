@@ -11,7 +11,6 @@ import { Exclude, Expose } from 'class-transformer'
 export class ProblemResponseDto {
   id: number
   title: string
-  // Non-null because only published problems are returned (see ensurePublishedProblemContent).
   description: string
   inputDescription: string
   outputDescription: string

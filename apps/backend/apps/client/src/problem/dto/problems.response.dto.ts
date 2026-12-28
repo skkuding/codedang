@@ -10,7 +10,6 @@ class Problem {
   id: number
   title: string
   engTitle: string | null
-  // Non-null because only published problems are listed.
   difficulty: Level
   submissionCount: number
   acceptedRate: number

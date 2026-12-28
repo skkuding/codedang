@@ -29,14 +29,12 @@ const resolveMyRole = (
   },
   userId: number
 ): `${CollaboratorRole}` | null => {
-  // The creator is always the Owner, even without a collaborator row.
   if (problem.createdById === userId) {
     return CollaboratorRole.Owner
   }
   const myCollaborator = problem.mandeuldangCollaborators.find(
     (collaborator) => collaborator.userId === userId
   )
-  // Pending or rejected collaborators have no role.
   return myCollaborator?.status === CollaboratorStatus.Approved
     ? myCollaborator.role
     : null

@@ -72,7 +72,6 @@ export class SubmissionPublicationService {
       throw new EntityNotExistException('Problem')
     }
 
-    // Judge limits are validated before the submission is created; this narrows the types.
     const { timeLimit, memoryLimit } = problem
     if (timeLimit == null || memoryLimit == null) {
       throw new UnprocessableDataException(

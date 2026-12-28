@@ -333,8 +333,6 @@ export class SubmissionService {
     if (problem.status !== ProblemStatus.Published) {
       throw new EntityNotExistException('Problem')
     }
-    // Validate before marking the record as submitted, so a failed submission
-    // does not leave the problem marked as submitted.
     if (problem.timeLimit == null || problem.memoryLimit == null) {
       throw new UnprocessableDataException(
         'Problem is missing timeLimit/memoryLimit and cannot be judged'
@@ -488,7 +486,6 @@ export class SubmissionService {
     stopOnNotAccepted?: boolean
     judgeOnlyHiddenTestcases?: boolean
   }) {
-    // Validate before creating records, so none are left in the Judging state.
     if (problem.timeLimit == null || problem.memoryLimit == null) {
       throw new UnprocessableDataException(
         'Problem is missing timeLimit/memoryLimit and cannot be judged'
@@ -846,7 +843,6 @@ export class SubmissionService {
       )
     }
 
-    // Validate before caching the Judging state.
     if (problem.timeLimit == null || problem.memoryLimit == null) {
       throw new UnprocessableDataException(
         'Problem is missing timeLimit/memoryLimit and cannot be judged'

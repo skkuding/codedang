@@ -196,7 +196,6 @@ export class ProblemService {
         submissionCount,
         title
       } = problem
-      // Published problems always have a difficulty; this narrows the type.
       if (difficulty == null) {
         throw new UnprocessableDataException(
           `Published problem ${id} is missing required field: difficulty`
@@ -245,7 +244,6 @@ export class ProblemService {
           contains: search
         },
         visibleLockTime: MIN_DATE,
-        // Must match the list query's filter so `total` reflects returnable rows.
         ...PUBLISHED_PROBLEM_WHERE
       }
     })
