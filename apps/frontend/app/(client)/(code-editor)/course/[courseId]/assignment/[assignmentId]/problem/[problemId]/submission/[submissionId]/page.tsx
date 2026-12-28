@@ -7,14 +7,9 @@ import { Suspense } from 'react'
 import { SubmissionDetail } from './_components/SubmissionDetail'
 import { SubmissionDetailTitle } from './_components/SubmissionDetailTitle'
 
-export default async function Page(props: {
-  params: Promise<{
-    assignmentId: string
-    courseId: string
-    problemId: string
-    submissionId: string
-  }>
-}) {
+export default async function Page(
+  props: PageProps<'/course/[courseId]/assignment/[assignmentId]/problem/[problemId]/submission/[submissionId]'>
+) {
   const { courseId, assignmentId, problemId, submissionId } = await props.params
 
   return (

@@ -17,7 +17,7 @@ export function SectionCard({
   children
 }: SectionCardProps) {
   return (
-    <section className="flex flex-col gap-5 rounded-[16px] bg-white px-6 py-7">
+    <section className="border-line-neutral flex flex-col gap-5 rounded-[16px] border bg-white px-6 py-7 shadow-[0_4px_20px_0_rgba(53,78,116,0.10)]">
       <div className="flex items-center justify-between gap-3">
         <div className={cn('flex flex-col gap-1', headerClassName)}>
           <h2 className="text-head5_sb_24">{title}</h2>

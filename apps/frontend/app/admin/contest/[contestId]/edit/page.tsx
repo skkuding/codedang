@@ -39,9 +39,9 @@ import {
 import { ContestEditEndTimeForm } from './_components/ContestEditEndTimeForm'
 import { EditContestForm } from './_components/EditContestForm'
 
-export default function Page(props: {
-  params: Promise<{ contestId: string }>
-}) {
+export default function Page(
+  props: PageProps<'/admin/contest/[contestId]/edit'>
+) {
   const params = use(props.params)
   const [problems, setProblems] = useState<ContestProblem[]>([])
   const [managers, setManagers] = useState<ContestManagerReviewer[]>([])

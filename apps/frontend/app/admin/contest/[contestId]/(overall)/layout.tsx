@@ -12,10 +12,9 @@ import { use } from 'react'
 import { FaAngleLeft, FaUser } from 'react-icons/fa6'
 import { ContestOverallTabs } from '../_components/ContestOverallTabs'
 
-export default function Layout(props: {
-  params: Promise<{ contestId: string }>
-  tabs: React.ReactNode
-}) {
+export default function Layout(
+  props: LayoutProps<'/admin/contest/[contestId]'>
+) {
   const params = use(props.params)
 
   const { tabs } = props
