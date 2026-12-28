@@ -12,11 +12,16 @@ kubeScheduler:
   enabled: false
 kubeProxy:
   enabled: false
+# kubeadm etcd는 지표를 127.0.0.1:2381 에서만 열어 Prometheus 가 수집할 수 없다.
+# etcd 수집 대상과 etcd 알림 규칙을 끄고, etcd 장애는 API 서버 알림(KubeAPIErrorBudgetBurn 등)으로 감지한다.
+kubeEtcd:
+  enabled: false
 defaultRules:
   rules:
     kubeControllerManager: false
     kubeScheduler: false
     kubeProxy: false
+    etcd: false
 
 prometheus:
   prometheusSpec:
@@ -74,49 +79,75 @@ prometheus:
 
 alertmanager:
   alertmanagerSpec:
-    # discord-webhook secret은 monitoring-grafana namespace에 source가 있고
-    # reflector가 monitoring-prometheus namespace로 자동 복제 (SSOT)
-    # 마운트 경로: /etc/alertmanager/secrets/discord-webhook/DISCORD_WEBHOOK_URL
-    secrets:
-      - discord-webhook
-  config:
-    route:
-      # severity 포함: 같은 namespace/alertname 이라도 critical 과 warning 이 섞이지 않게
-      # (severity escalation 이 단일 메시지로 collapse 되어 가려지는 것 방지)
-      group_by: ['namespace', 'alertname', 'severity']
-      group_wait: 30s
-      group_interval: 5m
-      repeat_interval: 4h
-      receiver: discord
-      routes:
-        # Watchdog: alertmanager 자체 살아있음을 알리는 heartbeat. 알림 발생 X.
-        - matchers:
-            - alertname = "Watchdog"
-          receiver: 'null'
-    # kube-prometheus-stack default inhibit_rules 명시 보존
-    # (alertmanager.config 를 통째로 override 하면 chart default 가 사라지므로 직접 선언)
-    # 효과: critical 발화 시 같은 사건의 warning/info 알람이 Discord 로 가지 않음 → alert storm 방지
-    inhibit_rules:
-      - source_matchers:
-          - severity = "critical"
-        target_matchers:
-          - severity =~ "warning|info"
-        equal: ['namespace', 'alertname']
-      - source_matchers:
-          - severity = "warning"
-        target_matchers:
-          - severity = "info"
-        equal: ['namespace', 'alertname']
-      - source_matchers:
-          - alertname = "InfoInhibitor"
-        target_matchers:
-          - severity = "info"
-        equal: ['namespace']
-      - target_matchers:
-          - alertname = "InfoInhibitor"
-    receivers:
-      - name: 'null'
-      - name: discord
-        discord_configs:
-          - webhook_url_file: /etc/alertmanager/secrets/discord-webhook/DISCORD_WEBHOOK_URL
-            send_resolved: true
+    # Alertmanager 설정은 아래 extraManifests 의 AlertmanagerConfig `global` 에서 읽는다.
+    # operator v0.86.2 는 config 블록의 discord `webhook_url_file` 을 지원하지 않으므로
+    # Discord 주소를 시크릿 참조(apiURL)로 넘길 수 있는 이 방식을 쓴다.
+    alertmanagerConfiguration:
+      name: global
+
+extraManifests:
+  - apiVersion: monitoring.coreos.com/v1alpha1
+    kind: AlertmanagerConfig
+    metadata:
+      name: global
+      namespace: monitoring-prometheus
+    spec:
+      route:
+        # severity 포함: 같은 namespace/alertname 이라도 critical 과 warning 이 섞이지 않게
+        # (severity escalation 이 단일 메시지로 collapse 되어 가려지는 것 방지)
+        groupBy: ['namespace', 'alertname', 'severity']
+        groupWait: 30s
+        groupInterval: 5m
+        repeatInterval: 4h
+        receiver: discord
+        routes:
+          # Watchdog: alertmanager 자체 살아있음을 알리는 heartbeat. 알림 발생 X.
+          - matchers:
+              - name: alertname
+                value: Watchdog
+                matchType: '='
+            receiver: 'null'
+      # kube-prometheus-stack default inhibit_rules 와 같은 내용
+      # 효과: critical 발화 시 같은 사건의 warning/info 알람이 Discord 로 가지 않음 → alert storm 방지
+      inhibitRules:
+        - sourceMatch:
+            - name: severity
+              value: critical
+              matchType: '='
+          targetMatch:
+            - name: severity
+              value: warning|info
+              matchType: '=~'
+          equal: ['namespace', 'alertname']
+        - sourceMatch:
+            - name: severity
+              value: warning
+              matchType: '='
+          targetMatch:
+            - name: severity
+              value: info
+              matchType: '='
+          equal: ['namespace', 'alertname']
+        - sourceMatch:
+            - name: alertname
+              value: InfoInhibitor
+              matchType: '='
+          targetMatch:
+            - name: severity
+              value: info
+              matchType: '='
+          equal: ['namespace']
+        - targetMatch:
+            - name: alertname
+              value: InfoInhibitor
+              matchType: '='
+      receivers:
+        - name: 'null'
+        - name: discord
+          discordConfigs:
+            # discord-webhook secret 은 monitoring-grafana namespace 에 source 가 있고
+            # reflector 가 monitoring-prometheus namespace 로 자동 복제 (SSOT)
+            - apiURL:
+                name: discord-webhook
+                key: DISCORD_WEBHOOK_URL
+              sendResolved: true
