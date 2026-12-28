@@ -12,14 +12,10 @@ export class BlueprintCourseService {
   ) {}
 
   /**
-   * Blueprint 강좌를 생성합니다. Section은 만들지 않습니다.
+   * Creates a blueprint course without any sections.
    *
-   * @param input - Blueprint 강좌 정보
-   * @param user - 요청한 사용자. Blueprint 생성자(createdById)로 저장됩니다
-   * @returns 생성된 Blueprint 강좌
-   *
-   * @throws EntityNotExistException - 사용자가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - 사용자가 강좌 생성 권한(canCreateCourse)을 가지고 있지 않은 경우
+   * @throws EntityNotExistException - The user does not exist.
+   * @throws ForbiddenAccessException - The user cannot create courses.
    */
   async createBlueprintCourse(
     input: BlueprintCourseInput,

@@ -7,21 +7,18 @@ import {
 import { PrismaService } from '@libs/prisma'
 
 /**
- * Blueprint 기능의 권한을 판단합니다.
+ * Authorizes access to blueprint features.
  *
- * Blueprint에는 groupId가 없어 GroupLeaderGuard를 사용할 수 없으므로,
- * Blueprint API는 resolver에 `@UseDisableAdminGuard()`를 붙이고 이 서비스로 인가합니다.
- * 다른 모듈(Blueprint 과제, 통합 표절 검사, Section 등)도 이 서비스를 재사용합니다.
+ * A blueprint has no groupId and cannot use GroupLeaderGuard, so blueprint
+ * resolvers apply `@UseDisableAdminGuard()` and authorize with this service.
  */
 @Injectable()
 export class BlueprintAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * 강좌 생성 권한(canCreateCourse)을 확인합니다. 기존 createCourse와 같은 검사입니다.
-   *
-   * @throws EntityNotExistException - 사용자가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - canCreateCourse가 false인 경우
+   * @throws EntityNotExistException - The user does not exist.
+   * @throws ForbiddenAccessException - The user cannot create courses.
    */
   async assertCanCreateCourse(userId: number): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -37,14 +34,12 @@ export class BlueprintAccessService {
   }
 
   /**
-   * 사용자가 Blueprint leader인지 확인합니다.
+   * A blueprint leader is any of the following:
+   * - Admin or SuperAdmin, as in GroupLeaderGuard
+   * - The blueprint creator, so that a blueprint without sections can be managed
+   * - A group leader of any section in the blueprint
    *
-   * 다음 중 하나라도 해당하면 leader입니다.
-   * - Admin 또는 SuperAdmin (GroupLeaderGuard와 같음)
-   * - Blueprint 생성자 (Section이 없는 Blueprint도 관리할 수 있도록)
-   * - 이 Blueprint에 속한 Section 중 하나의 group leader
-   *
-   * @throws EntityNotExistException - Blueprint가 존재하지 않는 경우
+   * @throws EntityNotExistException - The blueprint does not exist.
    */
   async isBlueprintLeader(
     user: AuthenticatedUser,
@@ -78,10 +73,8 @@ export class BlueprintAccessService {
   }
 
   /**
-   * Blueprint leader가 아니면 예외를 던집니다.
-   *
-   * @throws EntityNotExistException - Blueprint가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - Blueprint leader가 아닌 경우
+   * @throws EntityNotExistException - The blueprint does not exist.
+   * @throws ForbiddenAccessException - The user is not a blueprint leader.
    */
   async assertBlueprintLeader(
     user: AuthenticatedUser,
