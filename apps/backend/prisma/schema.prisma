@@ -254,7 +254,6 @@ model CourseNotice {
 
   CourseNoticeComment CourseNoticeComment[]
 
-  // Source notice when this is a blueprint copy, null for a regular notice
   blueprintNotice   BlueprintNotice? @relation(fields: [blueprintNoticeId], references: [id], onDelete: Restrict)
   blueprintNoticeId Int?             @map("blueprint_notice_id")
 
@@ -1333,7 +1332,6 @@ model BlueprintNotice {
   @@map("blueprint_notice")
 }
 
-// Successful atomic-request receipts survive unlink/deletion; failed saves leave no receipt.
 /// @ObjectType({ isAbstract: true })
 model BlueprintNoticeSave {
   id                String   @id

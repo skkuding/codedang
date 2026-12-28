@@ -9,8 +9,6 @@ import {
   CourseNotice
 } from '@generated'
 
-// The save receipt is internal persistence, not a public GraphQL resource.
-// Prisma's model-level abstract option does not extend to aggregate classes.
 for (const aggregate of [
   BlueprintNoticeSaveAvgAggregate,
   BlueprintNoticeSaveCountAggregate,

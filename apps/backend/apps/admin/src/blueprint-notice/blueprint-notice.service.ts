@@ -44,7 +44,6 @@ export class BlueprintNoticeService {
       .digest('hex')
 
     return await this.prisma.$transaction(async (tx) => {
-      // Serialize concurrent requests with the same operationId.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))::text`
       const receipt = await tx.blueprintNoticeSave.findUnique({
         where: { id: input.operationId }
@@ -76,7 +75,7 @@ export class BlueprintNoticeService {
             blueprintNoticeId: source.id
           }))
       })
-      // Only successful requests leave a receipt; a failure rolls it back too.
+
       await tx.blueprintNoticeSave.create({
         data: {
           id: operationId,
@@ -137,7 +136,6 @@ export class BlueprintNoticeService {
       where: { id: blueprintNoticeId, blueprintCourseId },
       include: contentInclude
     })
-    // A notice deleted after the access check is also NOT_FOUND.
     if (!notice) throw new EntityNotExistException('BlueprintNotice')
     return notice
   }
