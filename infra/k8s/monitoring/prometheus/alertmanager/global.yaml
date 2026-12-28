@@ -13,6 +13,7 @@ spec:
     receiver: discord
     routes:
       # Watchdog: alertmanager 자체 살아있음을 알리는 heartbeat. 알림 발생 X.
+      # TODO: send Watchdog to Sentry Crons as an external heartbeat
       - matchers:
           - name: alertname
             value: Watchdog
