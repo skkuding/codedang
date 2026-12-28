@@ -1,7 +1,3 @@
-# Sends a Sentry cron check-in every minute from each server. Sentry alerts
-# when a server's check-ins stop, which in-cluster alerts cannot do when the
-# whole cluster goes down. The monitors and alerts live in
-# infra/sentry/heartbeat.tf.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
