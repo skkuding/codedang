@@ -227,17 +227,14 @@ export class BlueprintCourseService {
   }
 
   /**
-   * Section이 없는 Blueprint 강좌를 삭제합니다.
+   * Deletes a blueprint course that has no sections, along with its assignments.
    *
-   * - Section이 하나라도 있으면 삭제하지 않습니다. Section은 기존 강좌 삭제로 먼저 지워야 합니다.
-   * - BlueprintAssignment와 BlueprintAssignmentProblem은 FK CASCADE로 함께 삭제됩니다.
-   * - 확인 이후 Section이 동시에 생성되면 course_info FK(RESTRICT)가 삭제를 막습니다.
-   *   이때 Section이 실제로 있는지 다시 확인해 409로 바꾸고, 다른 FK 오류는 그대로 전달합니다.
+   * If a section is created after the check, the course_info foreign key blocks the
+   * deletion. The sections are then checked again to report it as a conflict.
    *
-   * @returns 삭제된 Blueprint 강좌
-   * @throws EntityNotExistException - Blueprint가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - Blueprint leader가 아닌 경우
-   * @throws ConflictFoundException - Blueprint에 Section이 있는 경우
+   * @throws EntityNotExistException - The blueprint does not exist.
+   * @throws ForbiddenAccessException - The user is not a blueprint leader.
+   * @throws ConflictFoundException - The blueprint has sections.
    */
   async deleteBlueprintCourse(
     blueprintCourseId: number,

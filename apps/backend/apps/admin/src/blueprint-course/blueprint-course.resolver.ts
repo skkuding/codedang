@@ -73,9 +73,6 @@ export class BlueprintCourseResolver {
   }
 
   /**
-   * Section이 없는 Blueprint 강좌를 삭제합니다.
-   * 인가는 서비스의 Blueprint leader 검사가 담당합니다.
-   *
    * @return the deleted Blueprint course.
    */
   @Mutation(() => BlueprintCourseOutput)

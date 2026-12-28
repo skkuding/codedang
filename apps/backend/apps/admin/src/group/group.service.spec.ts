@@ -414,7 +414,7 @@ describe('GroupService', () => {
         select: { blueprintCourseId: true }
       })
       expect(db.$transaction.calledOnce).to.be.true
-      // Group 잠금 → Assignment·AssignmentProblem·AssignmentProblemRecord 잠금 순서
+      // Lock order: Group -> Assignment -> AssignmentProblem -> AssignmentProblemRecord
       expect(db.$queryRaw.callCount).to.equal(4)
       expect(db.$queryRaw.firstCall.args[0].join('?')).to.include(
         'FROM "group" WHERE id = ? FOR UPDATE'
@@ -443,7 +443,7 @@ describe('GroupService', () => {
       expect(db.submission.count.firstCall.args[0]).to.deep.equal({
         where: { assignmentId: { in: [3, 4] } }
       })
-      // 작성자(학생/교수·조교)로 거르지 않고, 자동 확정된 0점을 포함해 finalScore가 있으면 학습 기록입니다.
+      // Records count regardless of who made them, including auto-finalized zero scores.
       expect(
         db.assignmentProblemRecord.groupBy.firstCall.args[0]
       ).to.deep.equal({

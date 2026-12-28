@@ -294,7 +294,6 @@ export class GroupService {
    *
    * @remarks
    * 그룹의 리더(Group Leader)만이 삭제 권한을 가집니다.
-   * Blueprint에 연결된 Section은 학습 기록이 없을 때만 삭제합니다. 일반 강좌는 기존과 같습니다.
    */
   async deleteGroup(id: number, groupType: GroupType, user: AuthenticatedUser) {
     const userGroup = await this.prisma.userGroup.findUnique({
@@ -338,19 +337,14 @@ export class GroupService {
   }
 
   /**
-   * Blueprint에 연결된 Section을 학습 기록이 없을 때만 삭제합니다.
-   * 일반 강좌(blueprintCourseId가 null)와 Study는 이 경로를 거치지 않습니다.
+   * Deletes a blueprint section only when it has no learning records.
    *
-   * 학습 기록(작성자가 교수·조교여도 포함):
-   * - 과제 제출(Submission)
-   * - AssignmentProblemRecord의 isSubmitted = true, finalScore 확정(자동 확정된 0점 포함), comment 작성
-   *
-   * 검사와 삭제 사이에 제출·채점·과제 생성이 끼어들지 않도록 하나의 transaction에서
-   * Group → Assignment → AssignmentProblem → AssignmentProblemRecord 순서로 행을 잠급니다.
+   * The check and the deletion share one transaction and lock rows, so that no
+   * submission, grading or new assignment can slip in between.
    */
   private async deleteBlueprintSection(groupId: number) {
     return await this.prisma.$transaction(async (tx) => {
-      // group 행 잠금은 이 Section에 Assignment·수강생을 추가하는 INSERT(FK 검사)를 대기시킵니다.
+      // Blocks inserts of new assignments and members, which reference this group.
       await tx.$queryRaw`SELECT id FROM "group" WHERE id = ${groupId} FOR UPDATE`
       const assignments = await tx.assignment.findMany({
         where: { groupId },

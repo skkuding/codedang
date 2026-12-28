@@ -13,7 +13,7 @@ const integration = process.env.BLUEPRINT_TEST_DATABASE_URL
   ? describe
   : describe.skip
 integration('Blueprint Section deletion database transactions', () => {
-  // describe.skip이어도 이 본문은 실행되므로, env가 없을 때 url: undefined를 넘기면 생성자가 throw합니다.
+  // This body runs even under describe.skip, and PrismaClient throws on an undefined url.
   const url = process.env.BLUEPRINT_TEST_DATABASE_URL
   const db = new PrismaClient(
     url ? { datasources: { db: { url } } } : undefined
@@ -60,7 +60,7 @@ integration('Blueprint Section deletion database transactions', () => {
       }
     })
     const assignment = await createAssignment(db, group.id)
-    // 가입·과제 생성 때 만들어지는 기본값 Record
+    // Default records created on enrollment and assignment creation
     await db.assignmentRecord.create({
       data: { assignmentId: assignment.id, userId: user.id }
     })
@@ -98,7 +98,7 @@ integration('Blueprint Section deletion database transactions', () => {
   const groupExists = async (groupId: number) =>
     (await db.group.count({ where: { id: groupId } })) === 1
 
-  /** deleteGroup이 다른 transaction의 행 잠금을 기다리기 시작할 때까지 대기합니다. */
+  /** Waits until deleteGroup is blocked by a row lock of another transaction. */
   const waitForLockWait = async () => {
     for (let i = 0; i < 100; i++) {
       const [{ count }] = await db.$queryRaw<{ count: bigint }[]>`
@@ -109,7 +109,7 @@ integration('Blueprint Section deletion database transactions', () => {
     throw new Error('deleteGroup did not wait for a row lock')
   }
 
-  /** write를 commit하지 않은 채 deleteGroup을 시작하고, deleteGroup이 잠금을 기다린 뒤 commit합니다. */
+  /** Starts deleteGroup while write is uncommitted, then commits once deleteGroup is blocked. */
   const deleteWhileWriting = async (
     groupId: number,
     write: (tx: Prisma.TransactionClient) => Promise<unknown>
@@ -186,7 +186,7 @@ integration('Blueprint Section deletion database transactions', () => {
 
   it('blocks deletion when a record has an auto-finalized score of 0', async () => {
     const { groupId, assignmentId } = await createBlueprintSection()
-    // autoFinalizeScore와 같은 쿼리: 미제출 Record에도 0점이 확정됩니다.
+    // Same query as autoFinalizeScore, which also finalizes unsubmitted records as 0.
     await db.$executeRaw`
       UPDATE "assignment_problem_record" SET "final_score" = "score"
       WHERE "assignmentId" = ${assignmentId}`

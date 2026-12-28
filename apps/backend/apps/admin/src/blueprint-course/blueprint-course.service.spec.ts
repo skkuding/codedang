@@ -647,7 +647,7 @@ describe('BlueprintCourseService', () => {
 
     it('should convert a section foreign key failure into ConflictFoundException', async () => {
       allowCreator()
-      // 확인 때는 0개였지만 삭제 직전에 Section이 생성되어 RESTRICT에 걸린 경우
+      // A section is created between the check and the deletion.
       db.courseInfo.count.onFirstCall().resolves(0)
       db.courseInfo.count.onSecondCall().resolves(1)
       db.blueprintCourse.delete.rejects(foreignKeyError())
