@@ -89,8 +89,7 @@ extraManifests:
       namespace: monitoring-prometheus
     spec:
       route:
-        # severity 포함: 같은 namespace/alertname 이라도 critical 과 warning 이 섞이지 않게
-        # (severity escalation 이 단일 메시지로 collapse 되어 가려지는 것 방지)
+        # severity 포함: critical 과 warning 이 한 메시지로 합쳐져 가려지지 않게
         groupBy: ['namespace', 'alertname', 'severity']
         groupWait: 30s
         groupInterval: 5m
@@ -103,8 +102,7 @@ extraManifests:
                 value: Watchdog
                 matchType: '='
             receiver: 'null'
-      # kube-prometheus-stack default inhibit_rules 와 같은 내용
-      # 효과: critical 발화 시 같은 사건의 warning/info 알람이 Discord 로 가지 않음 → alert storm 방지
+      # kube-prometheus-stack 기본 inhibit_rules
       inhibitRules:
         - sourceMatch:
             - name: severity
@@ -141,8 +139,7 @@ extraManifests:
         - name: 'null'
         - name: discord
           discordConfigs:
-            # discord-webhook secret 은 monitoring-grafana namespace 에 source 가 있고
-            # reflector 가 monitoring-prometheus namespace 로 자동 복제 (SSOT)
+            # monitoring-grafana 의 원본을 reflector 가 이 namespace 로 복제
             - apiURL:
                 name: discord-webhook
                 key: DISCORD_WEBHOOK_URL
