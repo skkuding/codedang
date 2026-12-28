@@ -19,8 +19,6 @@ resource "sentry_key" "frontend" {
   name = "codedang-frontend"
 }
 
-# Receives check-ins from the clusters' servers, so server alerts stay out of
-# the frontend project's issue list.
 resource "sentry_project" "infra" {
   organization = data.sentry_organization.skkuding.slug
   teams        = [sentry_team.codedang.slug]
