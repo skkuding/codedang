@@ -60,20 +60,27 @@ export class BlueprintNoticeService {
       await this.assertSectionsBelong(tx, blueprintCourseId, sectionGroupIds)
 
       const source = await tx.blueprintNotice.create({
-        data: { blueprintCourseId, createdById: user.id, title, content }
-      })
-      await tx.courseNotice.createMany({
-        data: [...sectionGroupIds]
-          .sort((a, b) => a - b)
-          .map((groupId) => ({
-            groupId,
-            createdById: user.id,
-            title,
-            content,
-            isPublic: true,
-            isFixed: false,
-            blueprintNoticeId: source.id
-          }))
+        data: {
+          blueprintCourseId,
+          createdById: user.id,
+          title,
+          content,
+          courseNotice: {
+            createMany: {
+              data: [...sectionGroupIds]
+                .sort((a, b) => a - b)
+                .map((groupId) => ({
+                  groupId,
+                  createdById: user.id,
+                  title,
+                  content,
+                  isPublic: true,
+                  isFixed: false
+                }))
+            }
+          }
+        },
+        include: contentInclude
       })
 
       await tx.blueprintNoticeSave.create({
@@ -87,10 +94,7 @@ export class BlueprintNoticeService {
         }
       })
 
-      return await tx.blueprintNotice.findUniqueOrThrow({
-        where: { id: source.id },
-        include: contentInclude
-      })
+      return source
     })
   }
 
