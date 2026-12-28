@@ -36,4 +36,3 @@ sentry.io `skkuding` 조직의 설정(팀, 프로젝트, DSN, 알림, 업타임�
 
 - `frontend_dsn`: 프론트엔드 SDK가 쓰는 공개 DSN입니다. 브라우저 번들에 그대로 들어가는 값이라 비밀이 아닙니다.
 - `infra_crons_url`: 서버 신호를 받는 주소입니다. `___MONITOR_SLUG___` 자리에 모니터 slug가 들어갑니다. 프로젝트만 알려 주는 값이라 비밀이 아닙니다.
-  - 다만 이 주소를 아는 사람은 누구나 "정상" 신호를 보낼 수 있어서, 마음먹으면 서버 장애를 가릴 수 있습니다. 그런 일이 생기면 `terraform apply -replace=sentry_key.infra`로 키를 바꾸고 `infra/k8s/node-heartbeat`의 주소를 고치세요.
