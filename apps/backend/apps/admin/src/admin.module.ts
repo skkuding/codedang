@@ -2,7 +2,7 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo'
 import { BullModule } from '@nestjs/bullmq'
 import { CacheModule } from '@nestjs/cache-manager'
 import { Module, type OnApplicationBootstrap } from '@nestjs/common'
-import { ConfigModule, ConfigService } from '@nestjs/config'
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, HttpAdapterHost } from '@nestjs/core'
 import { EventEmitterModule } from '@nestjs/event-emitter'
 import { GraphQLModule } from '@nestjs/graphql'
@@ -17,6 +17,7 @@ import {
 } from '@libs/auth'
 import { CacheConfigService } from '@libs/cache'
 import { AdminExceptionFilter, apolloErrorFormatter } from '@libs/exception'
+import { HealthModule } from '@libs/health'
 import {
   InstrumentationModule,
   openTelemetryModuleOption
@@ -31,6 +32,7 @@ import { AdminController } from './admin.controller'
 import { AdminService } from './admin.service'
 import { AnnouncementModule } from './announcement/announcement.module'
 import { AssignmentModule } from './assignment/assignment.module'
+import { BlueprintCourseModule } from './blueprint-course/blueprint-course.module'
 import { ContestModule } from './contest/contest.module'
 import { GroupModule } from './group/group.module'
 import { MandeuldangModule } from './mandeuldang/mandeuldang.module'
@@ -77,13 +79,18 @@ import { WorkbookModule } from './workbook/workbook.module'
     RolesModule,
     PrismaModule,
     AdminInternalModule,
+    HealthModule,
     ContestModule,
     AssignmentModule,
     WorkbookModule,
-    MandeuldangModule,
+    ConditionalModule.registerWhen(
+      MandeuldangModule,
+      (env) => env.MANDEULDANG_ENABLED === 'true'
+    ),
     ProblemModule,
     StorageModule,
     GroupModule,
+    BlueprintCourseModule,
     CheckModule,
     UserModule,
     AnnouncementModule,

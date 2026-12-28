@@ -3,12 +3,8 @@ import { FinishedNoticePanel } from '@/app/(client)/(code-editor)/_components/Fi
 import { getStatusWithStartEnd, safeFetcher } from '@/libs/utils'
 import { redirect } from 'next/navigation'
 
-interface ContestFinishedPageProps {
-  params: Promise<{ problemId: string; contestId: string }>
-}
-
 export default async function ContestFinishedPage(
-  props: ContestFinishedPageProps
+  props: PageProps<'/contest/[contestId]/finished/problem/[problemId]'>
 ) {
   const { problemId, contestId } = await props.params
   const contest = await safeFetcher.get(`contest/${contestId}`).json<{

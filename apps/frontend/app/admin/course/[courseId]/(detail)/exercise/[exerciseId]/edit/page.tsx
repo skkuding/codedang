@@ -26,9 +26,9 @@ import { WeekComboBox } from '../../../../_components/WeekComboBox'
 import { editSchema } from '../../../../_libs/schemas'
 import type { AssignmentProblem } from '../../../../_libs/type'
 
-export default function Page(props: {
-  params: Promise<{ courseId: string; exerciseId: string }>
-}) {
+export default function Page(
+  props: PageProps<'/admin/course/[courseId]/exercise/[exerciseId]/edit'>
+) {
   const params = use(props.params)
   const [problems, setProblems] = useState<AssignmentProblem[]>([])
   const [isLoading, setIsLoading] = useState(true)

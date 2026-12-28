@@ -29,9 +29,8 @@ module "public_db_subnets" {
   source = "./modules/subnet"
 
   subnets = {
-    # Temporarily expose database to public for on-premise iris
-    # TODO: Move database back to private subnet, after migrating testcase from db to s3
-    # Check private_network.tf "module.private_db_subnets"
+    # The database is reached from the on-premises cluster over the internet,
+    # so it lives in public subnets. Access is limited by the sg_db security group.
     public_db1 = {
       cidr_block        = "10.0.102.0/24"
       vpc_id            = aws_vpc.main.id

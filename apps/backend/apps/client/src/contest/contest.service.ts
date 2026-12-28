@@ -26,7 +26,6 @@ const contestSelectOption = {
   endTime: true,
   registerDueTime: true,
   freezeTime: true,
-  invitationCode: true,
   enableCopyPaste: true,
   isJudgeResultVisible: true,
   posterUrl: true,
@@ -170,7 +169,8 @@ export class ContestService {
     const contestDetailSelect: Prisma.ContestSelect = {
       ...contestSelectOption,
       description: true,
-      createTime: true
+      createTime: true,
+      invitationCode: true
     }
 
     if (userId) {
@@ -648,10 +648,14 @@ export class ContestService {
   /**
    * 특정 사용자가 참여하거나 관리하는 모든 대회의 역할(Role) 목록을 조회합니다.
    *
-   * @param {number} userId 사용자 ID
+   * @param {number} [userId] 사용자 ID (비로그인 시 빈 배열 반환)
    * @returns 사용자가 속한 대회 ID와 역할
    */
-  async getContestRoles(userId: number) {
+  async getContestRoles(userId?: number | null) {
+    if (!userId) {
+      return []
+    }
+
     const userContests = await this.prisma.userContest.findMany({
       where: {
         userId
