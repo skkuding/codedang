@@ -18,7 +18,7 @@ spec:
             value: Watchdog
             matchType: '='
         receiver: 'null'
-  # kube-prometheus-stack 기본 inhibit_rules
+  # kube-prometheus-stack 기본 inhibit_rules. (주의: 생략시 적용X)
   inhibitRules:
     - sourceMatch:
         - name: severity
