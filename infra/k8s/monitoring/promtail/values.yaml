@@ -72,19 +72,13 @@ config:
             job: systemd-journal
           matches: >-
             _SYSTEMD_UNIT=init.scope
+            _SYSTEMD_UNIT=systemd-journald.service
             _SYSTEMD_UNIT=kubelet.service
             _SYSTEMD_UNIT=containerd.service
             _SYSTEMD_UNIT=systemd-logind.service
-            _SYSTEMD_UNIT=systemd-oomd.service
-            _SYSTEMD_UNIT=unattended-upgrades.service
-            _SYSTEMD_UNIT=apt-daily-upgrade.service
             _SYSTEMD_UNIT=iscsid.service
-            _SYSTEMD_UNIT=multipathd.service
-            _SYSTEMD_UNIT=smartmontools.service
-            _SYSTEMD_UNIT=rasdaemon.service
             _SYSTEMD_UNIT=NetworkManager.service
-            _SYSTEMD_UNIT=systemd-networkd.service
-            _SYSTEMD_UNIT=chrony.service
+            _SYSTEMD_UNIT=networking.service
             _SYSTEMD_UNIT=systemd-timesyncd.service
         relabel_configs:
           - source_labels: ['__journal__systemd_unit']
