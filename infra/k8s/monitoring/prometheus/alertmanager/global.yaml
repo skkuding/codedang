@@ -20,6 +20,7 @@ spec:
         receiver: 'null'
   # kube-prometheus-stack 기본 inhibit_rules. (주의: 생략시 적용X)
   inhibitRules:
+    # critical 이 울리면 같은 알림의 warning·info 는 보내지 않음
     - sourceMatch:
         - name: severity
           value: critical
@@ -29,6 +30,7 @@ spec:
           value: warning|info
           matchType: '=~'
       equal: ['namespace', 'alertname']
+    # warning 이 울리면 같은 알림의 info 는 보내지 않음
     - sourceMatch:
         - name: severity
           value: warning
@@ -38,6 +40,7 @@ spec:
           value: info
           matchType: '='
       equal: ['namespace', 'alertname']
+    # warning·critical 이 없는 namespace 의 info 알림은 보내지 않음
     - sourceMatch:
         - name: alertname
           value: InfoInhibitor
@@ -47,6 +50,7 @@ spec:
           value: info
           matchType: '='
       equal: ['namespace']
+    # 위 규칙용 InfoInhibitor 자체는 보내지 않음
     - targetMatch:
         - name: alertname
           value: InfoInhibitor
