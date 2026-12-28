@@ -71,4 +71,20 @@ export class BlueprintCourseResolver {
       req.user
     )
   }
+
+  /**
+   * @return the deleted Blueprint course.
+   */
+  @Mutation(() => BlueprintCourseOutput)
+  @UseDisableAdminGuard()
+  async deleteBlueprintCourse(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('blueprintCourseId', { type: () => Int })
+    blueprintCourseId: number
+  ) {
+    return await this.blueprintCourseService.deleteBlueprintCourse(
+      blueprintCourseId,
+      req.user
+    )
+  }
 }

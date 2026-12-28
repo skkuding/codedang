@@ -1,6 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
 import type { AuthenticatedUser } from '@libs/auth'
-import { EntityNotExistException } from '@libs/exception'
+import {
+  ConflictFoundException,
+  EntityNotExistException
+} from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { BlueprintAccessService } from './blueprint-access.service'
 import type {
@@ -220,5 +224,51 @@ export class BlueprintCourseService {
       })
     ])
     return updated
+  }
+
+  /**
+   * Deletes a blueprint course that has no sections, along with its assignments.
+   *
+   * If a section is created after the check, the course_info foreign key blocks the
+   * deletion. The sections are then checked again to report it as a conflict.
+   *
+   * @throws EntityNotExistException - The blueprint does not exist.
+   * @throws ForbiddenAccessException - The user is not a blueprint leader.
+   * @throws ConflictFoundException - The blueprint has sections.
+   */
+  async deleteBlueprintCourse(
+    blueprintCourseId: number,
+    user: AuthenticatedUser
+  ) {
+    await this.blueprintAccessService.assertBlueprintLeader(
+      user,
+      blueprintCourseId
+    )
+    await this.assertNoSection(blueprintCourseId)
+
+    try {
+      return await this.prisma.blueprintCourse.delete({
+        where: { id: blueprintCourseId }
+      })
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        await this.assertNoSection(blueprintCourseId)
+      }
+      throw error
+    }
+  }
+
+  private async assertNoSection(blueprintCourseId: number) {
+    const sectionCount = await this.prisma.courseInfo.count({
+      where: { blueprintCourseId }
+    })
+    if (sectionCount > 0) {
+      throw new ConflictFoundException(
+        'Cannot delete a blueprint course that has sections'
+      )
+    }
   }
 }
