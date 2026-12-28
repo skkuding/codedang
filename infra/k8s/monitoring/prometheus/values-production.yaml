@@ -12,8 +12,7 @@ kubeScheduler:
   enabled: false
 kubeProxy:
   enabled: false
-# kubeadm etcd는 지표를 127.0.0.1:2381 에서만 열어 Prometheus 가 수집할 수 없다.
-# etcd 수집 대상과 etcd 알림 규칙을 끄고, etcd 장애는 API 서버 알림(KubeAPIErrorBudgetBurn 등)으로 감지한다.
+# TODO: enable etcd metric instrumentation
 kubeEtcd:
   enabled: false
 defaultRules:
@@ -76,9 +75,6 @@ prometheus:
 
 alertmanager:
   alertmanagerSpec:
-    # Alertmanager 설정은 아래 extraManifests 의 AlertmanagerConfig `global` 에서 읽는다.
-    # operator v0.86.2 는 config 블록의 discord `webhook_url_file` 을 지원하지 않으므로
-    # Discord 주소를 시크릿 참조(apiURL)로 넘길 수 있는 이 방식을 쓴다.
     alertmanagerConfiguration:
       name: global
 
