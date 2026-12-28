@@ -5,11 +5,9 @@ import {
   ContestRole,
   Prisma,
   QnACategory,
-  type Contest,
   type ContestRecord
 } from '@prisma/client'
 import { expect } from 'chai'
-import * as dayjs from 'dayjs'
 import {
   ConflictFoundException,
   EntityNotExistException,
@@ -142,6 +140,23 @@ describe('ContestService', () => {
         '24년도 소프트웨어학과 신입생 입학 테스트3'
       ])
     })
+
+    it('should not expose invitationCode of any contest', async () => {
+      const contestWithCode = await transaction.contest.findFirstOrThrow({
+        where: { invitationCode: { not: null } },
+        select: { id: true }
+      })
+
+      const { ongoing, upcoming, finished } = await service.getContests()
+      const contests = [...ongoing, ...upcoming, ...finished]
+
+      expect(contests.map((contest) => contest.id)).to.include(
+        contestWithCode.id
+      )
+      contests.forEach((contest) => {
+        expect(contest).to.not.have.property('invitationCode')
+      })
+    })
   })
 
   describe('getBannerContests', () => {
@@ -188,6 +203,30 @@ describe('ContestService', () => {
         expect(contest.next.id).to.be.greaterThan(contestId)
         expect(contest.next).to.have.property('title')
       }
+    })
+
+    it('should return invitationCodeExists as true without exposing the code', async () => {
+      const { id } = await transaction.contest.findFirstOrThrow({
+        where: { invitationCode: { not: null } },
+        select: { id: true }
+      })
+
+      const contest = await service.getContest(id, user01Id)
+
+      expect(contest.invitationCodeExists).to.be.true
+      expect(contest).to.not.have.property('invitationCode')
+    })
+
+    it('should return invitationCodeExists as false when the contest has no invitation code', async () => {
+      const { id } = await transaction.contest.findFirstOrThrow({
+        where: { invitationCode: null },
+        select: { id: true }
+      })
+
+      const contest = await service.getContest(id, user01Id)
+
+      expect(contest.invitationCodeExists).to.be.false
+      expect(contest).to.not.have.property('invitationCode')
     })
   })
 
@@ -308,11 +347,29 @@ describe('ContestService', () => {
   })
 
   describe('getContestRoles', () => {
-    it('should return contest roles', async () => {
+    it("should return only the user's own contest roles", async () => {
+      const ownRoles = await transaction.userContest.findMany({
+        where: { userId: contestAdminId },
+        select: { contestId: true, role: true }
+      })
+      const otherUsersRoleCount = await transaction.userContest.count({
+        where: { userId: { not: contestAdminId } }
+      })
+      // Both must exist, or a leak of other users' roles would go unnoticed
+      expect(ownRoles).to.not.be.empty
+      expect(otherUsersRoleCount).to.be.greaterThan(0)
+
       const roles = await service.getContestRoles(contestAdminId)
-      expect(roles).to.be.an('array')
-      expect(roles[0]).to.have.property('contestId')
-      expect(roles[0]).to.have.property('role')
+
+      expect(roles).to.have.deep.members(ownRoles)
+    })
+
+    it('should return an empty array when userId is undefined', async () => {
+      expect(await service.getContestRoles(undefined)).to.deep.equal([])
+    })
+
+    it('should return an empty array when userId is null', async () => {
+      expect(await service.getContestRoles(null)).to.deep.equal([])
     })
   })
 

@@ -19,6 +19,7 @@ ENV PATH=${PNPM_HOME}:${PATH}
 COPY pnpm-workspace.yaml .
 COPY package.json .
 COPY pnpm-lock.yaml .
+COPY patches patches
 COPY apps/frontend/package.json apps/frontend/
 
 RUN corepack enable && pnpm config set store-dir /pnpm/store

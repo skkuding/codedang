@@ -43,6 +43,13 @@ spec:
             timeoutSeconds: 2
             periodSeconds: 5
             failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 3000
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
           lifecycle:
             preStop:
               exec:
