@@ -9,14 +9,10 @@ import {
   ValidateIf
 } from 'class-validator'
 
-// 공백이 아닌 문자가 하나 이상 있어야 합니다. 입력값은 trim하지 않습니다.
 const NOT_BLANK = /\S/
 
 /**
- * Blueprint 강좌 생성 입력입니다.
- *
- * Section별 값인 classNum과 config는 포함하지 않습니다.
- * courseTitle을 제외한 공통 필드는 Section을 만들 때 각 Section의 CourseInfo로 복사됩니다.
+ * All fields except courseTitle are copied to the CourseInfo of each new section.
  */
 @InputType()
 export class BlueprintCourseInput {
