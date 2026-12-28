@@ -43,9 +43,10 @@ spec:
             - name: SENTRY_ENVIRONMENT
               # Note: This value is overridden in overlays
               value: production
-            # Output infra_crons_url of infra/sentry, with ___MONITOR_SLUG___
-            # replaced by the monitor slug of heartbeat.tf. The key only
-            # identifies the project and is not a secret.
+            # __PROJECT_ID__ and __PUBLIC_KEY__ come from output infra_crons_url
+            # of infra/sentry. node-$(NODE_NAME) matches the monitor slugs in
+            # heartbeat.tf. The key only identifies the project and is not a
+            # secret.
             - name: HEARTBEAT_URL
               value: https://o4510317578092544.ingest.us.sentry.io/api/__PROJECT_ID__/cron/node-$(NODE_NAME)/__PUBLIC_KEY__/?status=ok&environment=$(SENTRY_ENVIRONMENT)
 
