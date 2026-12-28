@@ -40,12 +40,11 @@ spec:
             - name: SENTRY_ENVIRONMENT
               # Note: This value is overridden in overlays
               value: production
-            # __PROJECT_ID__ and __PUBLIC_KEY__ come from output infra_crons_url
-            # of infra/sentry. node-$(NODE_NAME) matches the monitor slugs in
-            # heartbeat.tf. The key only identifies the project and is not a
-            # secret.
+            # Output infra_crons_url of infra/sentry. node-$(NODE_NAME) matches
+            # the monitor slugs in heartbeat.tf. The key only identifies the
+            # project and is not a secret.
             - name: HEARTBEAT_URL
-              value: https://o4510317578092544.ingest.us.sentry.io/api/__PROJECT_ID__/cron/node-$(NODE_NAME)/__PUBLIC_KEY__/?status=ok&environment=$(SENTRY_ENVIRONMENT)
+              value: https://o4510317578092544.ingest.us.sentry.io/api/4512679270547456/cron/node-$(NODE_NAME)/5904e5752442d317c3bb18ddec73ff10/?status=ok&environment=$(SENTRY_ENVIRONMENT)
 
           command: ['/bin/sh', '-c']
           args:
