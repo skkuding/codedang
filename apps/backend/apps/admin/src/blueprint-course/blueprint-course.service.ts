@@ -13,8 +13,8 @@ import type {
 } from './model/blueprint-course.input'
 
 /**
- * Blueprint에서만 수정하고 모든 Section의 CourseInfo로 단방향 동기화하는 공통 필드입니다.
- * courseTitle은 Blueprint에만 저장하므로 포함하지 않습니다.
+ * Fields synced one way from a blueprint to the CourseInfo of all its sections.
+ * courseTitle is excluded because only the blueprint stores it.
  */
 const SECTION_COMMON_FIELDS = [
   'courseNum',
@@ -28,7 +28,7 @@ const SECTION_COMMON_FIELDS = [
 ] as const
 
 /**
- * 입력에서 생략된(undefined) 필드만 제외합니다. null은 "값 삭제"이므로 유지합니다.
+ * Drops only undefined fields. null is kept because it clears the value.
  */
 const pickProvided = <T extends object, K extends keyof T>(
   source: T,
@@ -51,14 +51,10 @@ export class BlueprintCourseService {
   ) {}
 
   /**
-   * Blueprint 강좌를 생성합니다. Section은 만들지 않습니다.
+   * Creates a blueprint course without any sections.
    *
-   * @param input - Blueprint 강좌 정보
-   * @param user - 요청한 사용자. Blueprint 생성자(createdById)로 저장됩니다
-   * @returns 생성된 Blueprint 강좌
-   *
-   * @throws EntityNotExistException - 사용자가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - 사용자가 강좌 생성 권한(canCreateCourse)을 가지고 있지 않은 경우
+   * @throws EntityNotExistException - The user does not exist.
+   * @throws ForbiddenAccessException - The user cannot create courses.
    */
   async createBlueprintCourse(
     input: BlueprintCourseInput,
@@ -184,17 +180,13 @@ export class BlueprintCourseService {
   }
 
   /**
-   * Blueprint 강좌를 수정하고, 입력된 공통 필드를 모든 Section의 CourseInfo에 반영합니다.
+   * Updates a blueprint course and syncs the provided common fields to all its sections.
    *
-   * - 입력에 있는 필드만 수정합니다. null은 선택 필드의 값을 지웁니다.
-   * - courseTitle은 Blueprint에만 저장하고, Section 고유 필드(groupName, classNum, config)는 바꾸지 않습니다.
-   * - Blueprint 수정과 Section 반영은 하나의 transaction이라 함께 성공하거나 함께 롤백됩니다.
-   *   Blueprint 행을 먼저 수정해 행 잠금을 잡고, course_info는 그다음에 수정합니다.
+   * The blueprint is updated first to lock its row before course_info is updated.
    *
-   * @returns 수정된 Blueprint 강좌
-   * @throws BadRequestException - 수정할 필드가 하나도 없는 경우
-   * @throws EntityNotExistException - Blueprint가 존재하지 않는 경우
-   * @throws ForbiddenAccessException - Blueprint leader가 아닌 경우
+   * @throws BadRequestException - No field is provided.
+   * @throws EntityNotExistException - The blueprint does not exist.
+   * @throws ForbiddenAccessException - The user is not a blueprint leader.
    */
   async updateBlueprintCourse(
     blueprintCourseId: number,

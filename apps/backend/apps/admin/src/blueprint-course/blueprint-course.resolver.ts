@@ -17,10 +17,6 @@ export class BlueprintCourseResolver {
     private readonly blueprintCourseService: BlueprintCourseService
   ) {}
 
-  /**
-   * AdminGuard를 해제해 일반 User(교수, 조교)도 호출할 수 있게 합니다.
-   * 인가는 서비스의 canCreateCourse 검사가 담당합니다.
-   */
   @Mutation(() => BlueprintCourseOutput)
   @UseDisableAdminGuard()
   async createBlueprintCourse(
@@ -59,9 +55,6 @@ export class BlueprintCourseResolver {
   }
 
   /**
-   * Blueprint 강좌를 수정하고 공통 필드를 모든 Section에 반영합니다.
-   * 인가는 서비스의 Blueprint leader 검사가 담당합니다.
-   *
    * @return the updated Blueprint course.
    */
   @Mutation(() => BlueprintCourseOutput)

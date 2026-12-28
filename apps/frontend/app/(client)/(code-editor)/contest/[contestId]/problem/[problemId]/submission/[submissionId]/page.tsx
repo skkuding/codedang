@@ -3,6 +3,7 @@
 import { useSubmissionDetailSync } from '@/app/(client)/(code-editor)/_components/context/ReFetchingSubmissionDetailStoreProvider'
 import { FetchErrorFallback } from '@/components/FetchErrorFallback'
 import { Skeleton } from '@/components/shadcn/skeleton'
+import { getFirstParam } from '@/libs/trim-params'
 import { ErrorBoundary } from '@suspensive/react'
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
@@ -10,20 +11,13 @@ import { Suspense, use } from 'react'
 import { SubmissionDetail } from '../_components/SubmissionDetail'
 import { SubmissionDetailTitle } from './_components/SubmissionDetailTitle'
 
-export default function Page(props: {
-  params: Promise<{
-    problemId: string
-    contestId: string
-    submissionId: string
-  }>
-  searchParams: Promise<{
-    cellProblemId?: string
-  }>
-}) {
+export default function Page(
+  props: PageProps<'/contest/[contestId]/problem/[problemId]/submission/[submissionId]'>
+) {
   const searchParams = use(props.searchParams)
   const params = use(props.params)
   const { problemId, submissionId, contestId } = params
-  const { cellProblemId } = searchParams
+  const cellProblemId = getFirstParam(searchParams.cellProblemId)
   const refreshTrigger = useSubmissionDetailSync(
     (state) => state.refreshTrigger
   )
