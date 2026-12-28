@@ -5,7 +5,8 @@ import {
   IsOptional,
   IsString,
   Matches,
-  Min
+  Min,
+  ValidateIf
 } from 'class-validator'
 
 const NOT_BLANK = /\S/
@@ -63,4 +64,70 @@ export class BlueprintCourseInput {
   @IsOptional()
   @IsString()
   phoneNum?: string
+}
+
+// Unlike @IsOptional(), this still validates null, so required fields reject it.
+const isProvided = (_: object, value: unknown) => value !== undefined
+
+/**
+ * Omitted fields are left unchanged, and null clears an optional field.
+ *
+ * Every field is nullable in GraphQL so that it can be omitted. class-validator
+ * rejects null for required fields.
+ */
+@InputType()
+export class UpdateBlueprintCourseInput {
+  @Field(() => String, { nullable: true })
+  @ValidateIf(isProvided)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(NOT_BLANK, { message: 'courseTitle must not be blank' })
+  courseTitle?: string
+
+  @Field(() => String, { nullable: true })
+  @ValidateIf(isProvided)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(NOT_BLANK, { message: 'courseNum must not be blank' })
+  courseNum?: string
+
+  @Field(() => String, { nullable: true })
+  @ValidateIf(isProvided)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(NOT_BLANK, { message: 'semester must not be blank' })
+  semester?: string
+
+  @Field(() => Int, { nullable: true })
+  @ValidateIf(isProvided)
+  @IsInt()
+  @Min(1)
+  week?: number
+
+  @Field(() => String, { nullable: true })
+  @ValidateIf(isProvided)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(NOT_BLANK, { message: 'professor must not be blank' })
+  professor?: string
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  email?: string | null
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  website?: string | null
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  office?: string | null
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  phoneNum?: string | null
 }
