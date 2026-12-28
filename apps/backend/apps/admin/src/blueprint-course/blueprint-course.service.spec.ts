@@ -54,7 +54,7 @@ const db = {
   courseInfo: {
     updateMany: stub()
   },
-  // batch transaction: 전달된 쿼리를 순서대로 실행한 결과를 돌려줍니다.
+  // batch transaction: resolves the given queries in order.
   $transaction: stub().callsFake((queries: Promise<unknown>[]) =>
     Promise.all(queries)
   )
