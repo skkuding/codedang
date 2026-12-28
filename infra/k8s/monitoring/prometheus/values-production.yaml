@@ -133,6 +133,7 @@ extraManifests:
               value: InfoInhibitor
               matchType: '='
       receivers:
+        # 보낼 곳이 없는 receiver: 위 Watchdog route 가 알림을 버리는 데 씀
         - name: 'null'
         - name: discord
           discordConfigs:
