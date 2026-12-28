@@ -89,13 +89,6 @@ config:
             target_label: transport
           - source_labels: ['__journal_priority_keyword']
             target_label: level
-        # init.scope (PID 1) logs a start/stop line for every container scope,
-        # pod slice and volume mount; keep only service-level lifecycle lines.
-        pipeline_stages:
-          - match:
-              selector: '{unit="init.scope"} |~ "cri-containerd-[0-9a-f]+\\.scope|kubepods-[a-z0-9_-]+\\.slice|(run-containerd|var-lib-kubelet|var-lib-containerd)-[^ ]+\\.mount"'
-              action: drop
-              drop_counter_reason: container_lifecycle
 
       - job_name: systemd-journal-kernel
         journal:
