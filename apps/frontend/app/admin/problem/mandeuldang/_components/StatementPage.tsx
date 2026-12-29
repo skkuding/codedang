@@ -173,7 +173,7 @@ export function StatementPage() {
           defaultValue={''}
           maxLength={200}
         />
-        <div className="jutify-start flex gap-2">
+        <div className="flex justify-start gap-2">
           <MarkDownInput
             label="입력"
             placeholder={
@@ -208,16 +208,16 @@ export function StatementPage() {
           {Array.from({ length: sampleCount }, (_, idx) => (
             <div
               key={idx}
-              className="jutify-start text-color-cool-neutral-30 flex gap-2"
+              className="text-color-cool-neutral-30 flex justify-start gap-2"
             >
               <MarkDownInput
-                label="입력 예제 #1"
+                label={`입력 예제 #${idx + 1}`}
                 placeholder={
                   'Input TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
                 }
               />
               <MarkDownInput
-                label="출력 예제 #1"
+                label={`출력 예제 #${idx + 1}`}
                 placeholder={
                   'Output TC Preview\n───────\n1 25\n1013 7256\n102499999 3'
                 }
