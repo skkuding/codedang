@@ -5,9 +5,9 @@ import { useProblem } from '@/app/(client)/(code-editor)/_components/context/Pro
 import { redirect } from 'next/navigation'
 import { use } from 'react'
 
-export default function SolutionPage(props: {
-  params: Promise<{ courseId: string; exerciseId: string; problemId: string }>
-}) {
+export default function SolutionPage(
+  props: PageProps<'/course/[courseId]/exercise/[exerciseId]/problem/[problemId]/solution'>
+) {
   const params = use(props.params)
 
   const { courseId, exerciseId, problemId } = params

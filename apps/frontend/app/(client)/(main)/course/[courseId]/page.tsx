@@ -3,10 +3,9 @@ import { redirect } from 'next/navigation'
 import { RecentNotice } from './_components/RecentNotice'
 import { RecentUpdate } from './_components/RecentUpdate'
 
-interface DashboardProps {
-  params: Promise<{ courseId: string }>
-}
-export default async function Dashboard(props: DashboardProps) {
+export default async function Dashboard(
+  props: PageProps<'/course/[courseId]'>
+) {
   const { courseId } = await props.params
   redirect(`/course/${courseId}/assignment`)
 

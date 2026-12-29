@@ -23,9 +23,22 @@ type TestcaseManager interface {
 	TestcaseWriter
 }
 
+type testcaseDatabase interface {
+	Get(ctx context.Context, key string, eType loader.ElementType) ([]loader.ElementOut, error)
+	SavePending(ctx context.Context, elements []loader.ElementIn) ([]int, error)
+	Activate(ctx context.Context, problemID int, ids []int) error
+	DeletePending(ctx context.Context, ids []int) ([]int, error)
+}
+
+type testcaseObjectStore interface {
+	Get(problemId string) ([]loader.ElementOut, error)
+	Put(ctx context.Context, problemId int, id int, element loader.ElementIn) error
+	Delete(ctx context.Context, problemId int, ids []int) error
+}
+
 type testcaseManager struct {
-	database  *loader.Postgres
-	s3Manager *loader.S3Manager
+	database  testcaseDatabase
+	s3Manager testcaseObjectStore
 	logger    logger.Logger
 }
 
@@ -171,7 +184,16 @@ func (t *testcaseManager) discardPending(ctx context.Context, problemID int, ids
 func (t *testcaseManager) GetTestcase(ctx context.Context, problemId string, testcaseFilter TestcaseFilterCode) (Testcase, error) {
 	data, err := t.s3Manager.Get(problemId)
 	if err != nil {
-		data, err = t.database.Get(ctx, problemId)
+		switch testcaseFilter {
+		case ALL:
+			data, err = t.database.Get(ctx, problemId, loader.ALL)
+		case PUBLIC_ONLY:
+			data, err = t.database.Get(ctx, problemId, loader.PUBLIC_ONLY)
+		case HIDDEN_ONLY:
+			data, err = t.database.Get(ctx, problemId, loader.HIDDEN_ONLY)
+		default:
+			return Testcase{}, fmt.Errorf("invalid TestcaseFilter: %d", testcaseFilter)
+		}
 		if err != nil {
 			return Testcase{}, fmt.Errorf("GetTestcase: %w", err)
 		}
@@ -180,10 +202,13 @@ func (t *testcaseManager) GetTestcase(ctx context.Context, problemId string, tes
 	var predicate func(element loader.ElementOut) bool
 
 	switch testcaseFilter {
+	case ALL:
 	case PUBLIC_ONLY:
 		predicate = func(element loader.ElementOut) bool { return !element.Hidden }
 	case HIDDEN_ONLY:
 		predicate = func(element loader.ElementOut) bool { return element.Hidden }
+	default:
+		return Testcase{}, fmt.Errorf("invalid TestcaseFilter: %d", testcaseFilter)
 	}
 
 	if predicate != nil {

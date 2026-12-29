@@ -1,27 +1,21 @@
 import { FetchErrorFallback } from '@/components/FetchErrorFallback'
 import { Skeleton } from '@/components/shadcn/skeleton'
 import { auth } from '@/libs/auth'
+import { getFirstParam } from '@/libs/trim-params'
 import { ErrorBoundary } from '@suspensive/react'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { ContestHeader } from './_components/ContestHeader'
 import { ContestMainTable } from './_components/ContestMainTable'
 
-interface ContestProps {
-  searchParams: Promise<{
-    registered: string
-    search: string
-  }>
-}
-
-export default async function Contest(props: ContestProps) {
+export default async function Contest(props: PageProps<'/contest'>) {
   const searchParams = await props.searchParams
   const session = await auth()
   const registered = searchParams.registered === 'true'
   if (!session && registered) {
     redirect('/contest')
   }
-  const search = searchParams.search ?? ''
+  const search = getFirstParam(searchParams.search) ?? ''
 
   return (
     <div className="flex w-full max-w-[1440px] flex-col px-5 sm:px-6 md:px-[116px]">
