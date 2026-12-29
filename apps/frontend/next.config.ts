@@ -1,9 +1,12 @@
 import bundleAnalyzer from '@next/bundle-analyzer'
+import { withSentryConfig } from '@sentry/nextjs/config'
 import type { NextConfig } from 'next'
 import path from 'path'
 
+const isAnalyze = process.env.ANALYZE === 'true'
+
 const withBundleAnalyzer = bundleAnalyzer({
-  enabled: process.env.ANALYZE === 'true'
+  enabled: isAnalyze
 })
 
 const withPWA = require('@ducanh2912/next-pwa').default({
@@ -53,7 +56,8 @@ const nextConfig = {
       }
     }
   },
-  webpack(config) {
+
+  webpack(config, { webpack, dev }) {
     const fileLoaderRule = config.module.rules.find((rule: any) =>
       rule.test?.test?.('.svg')
     )
@@ -86,8 +90,32 @@ const nextConfig = {
       type: 'asset/resource'
     })
 
+    // 개발 상황(pnpm dev)이 아닌 경우 __DEV__=false로 처리
+    config.plugins.push(
+      new webpack.DefinePlugin({
+        'globalThis.__DEV__': JSON.stringify(dev)
+      })
+    )
+
     return config
   }
 } satisfies NextConfig
 
-export default withBundleAnalyzer(withPWA(nextConfig))
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN
+
+export default withSentryConfig(withBundleAnalyzer(withPWA(nextConfig)), {
+  org: 'skkuding',
+  project: 'codedang-frontend',
+  authToken: sentryAuthToken,
+  // The hook only instruments navigations for tracing, which is off.
+  suppressOnRouterTransitionStartWarning: true,
+  // Also upload maps of shared chunks: every map under static/ is deleted
+  // after upload, not only the page chunks uploaded by default.
+  widenClientFileUpload: true,
+  sourcemaps: {
+    // Without a token nothing is uploaded, so do not generate source maps
+    // either: they would otherwise be served to users.
+    disable: !sentryAuthToken,
+    deleteSourcemapsAfterUpload: true
+  }
+})

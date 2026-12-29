@@ -5,11 +5,9 @@ import {
   CourseNoticeTableFallback
 } from '../_components/CourseNoticeTable'
 
-interface NoticeProps {
-  params: Promise<{ courseId: string }>
-}
-
-export default async function Notice(props: NoticeProps) {
+export default async function Notice(
+  props: PageProps<'/course/[courseId]/notice'>
+) {
   const { courseId } = await props.params
 
   return (

@@ -9,9 +9,9 @@ import { Suspense } from 'react'
 // import { CreateQnaTextArea } from './_components/CreateQnaTextArea'
 // import { QuestionAnswerArea } from './_components/QuestionAnswerArea'
 
-export default async function QnaPage(props: {
-  params: Promise<{ problemId: string; contestId: string }>
-}) {
+export default async function QnaPage(
+  props: PageProps<'/contest/[contestId]/problem/[problemId]/qna'>
+) {
   const { problemId, contestId } = await props.params
   const problemData: ProblemDataTop = await fetcherWithAuth
     .get(`contest/${contestId}/problem`)
