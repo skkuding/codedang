@@ -1,7 +1,8 @@
 import { ForbiddenException } from '@nestjs/common'
-import { Role } from '@prisma/client'
+import { Role, ToolType } from '@prisma/client'
 import { expect } from 'chai'
 import { stub } from 'sinon'
+import { PrismaService } from '@libs/prisma'
 import type { FileService } from './file/file.service'
 import type { MandeuldangPublicationService } from './mandeuldang-pub.service'
 import { MandeuldangService } from './mandeuldang.service'
@@ -14,18 +15,24 @@ describe('MandeuldangService', () => {
     const verifyToolAccess = stub().resolves()
     const publishGeneratorMessage = stub().resolves({ id: 10 })
     const publishValidatorMessage = stub().resolves({ id: 11 })
+    const findMany = stub().resolves([])
     const service = new MandeuldangService(
       { verifyToolAccess } as unknown as FileService,
       {
         publishGeneratorMessage,
         publishValidatorMessage
-      } as unknown as MandeuldangPublicationService
+      } as unknown as MandeuldangPublicationService,
+      {
+        mandeuldangRunRequest: { findMany },
+        getPaginator: PrismaService.prototype.getPaginator
+      } as unknown as PrismaService
     )
     return {
       service,
       verifyToolAccess,
       publishGeneratorMessage,
-      publishValidatorMessage
+      publishValidatorMessage,
+      findMany
     }
   }
 
@@ -72,5 +79,65 @@ describe('MandeuldangService', () => {
     }
     expect(publishGeneratorMessage.called).to.be.false
     expect(publishValidatorMessage.called).to.be.false
+  })
+
+  it('should return the latest run requests after checking access', async () => {
+    const { service, verifyToolAccess, findMany } = setup()
+    const runRequests = [{ id: 11 }, { id: 10 }]
+    findMany.resolves(runRequests)
+
+    const result = await service.getRunRequests(
+      problemId,
+      userId,
+      Role.User,
+      null,
+      null,
+      10
+    )
+
+    expect(result).to.deep.equal(runRequests)
+    expect(verifyToolAccess.calledOnceWith(problemId, userId, Role.User)).to.be
+      .true
+    expect(findMany.firstCall.args[0]).to.deep.include({
+      where: { problemId },
+      orderBy: { id: 'desc' },
+      take: 10
+    })
+  })
+
+  it('should filter run requests by tool type and cursor', async () => {
+    const { service, findMany } = setup()
+
+    await service.getRunRequests(
+      problemId,
+      userId,
+      Role.User,
+      ToolType.Validator,
+      11,
+      5
+    )
+
+    expect(findMany.firstCall.args[0]).to.deep.equal({
+      cursor: { id: 11 },
+      skip: 1,
+      where: { problemId, toolType: ToolType.Validator },
+      orderBy: { id: 'desc' },
+      take: 5
+    })
+  })
+
+  it('should not return run requests without tool access', async () => {
+    const { service, verifyToolAccess, findMany } = setup()
+    verifyToolAccess.rejects(new ForbiddenException())
+
+    const [result] = await Promise.allSettled([
+      service.getRunRequests(problemId, userId, Role.User, null, null, 10)
+    ])
+
+    expect(result.status).to.equal('rejected')
+    expect((result as PromiseRejectedResult).reason).to.be.instanceOf(
+      ForbiddenException
+    )
+    expect(findMany.called).to.be.false
   })
 })

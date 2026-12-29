@@ -2977,6 +2977,18 @@ type MandeuldangRunRequestMinAggregate {
   toolType: ToolType
 }
 
+type MandeuldangRunRequestOutput {
+  completedAt: DateTime
+  id: ID!
+  problemId: Int!
+  requestArgs: JSON
+  requesterId: Int!
+  resultCode: Int
+  status: MandeuldangRunStatus!
+  submittedAt: DateTime!
+  toolType: ToolType!
+}
+
 type MandeuldangRunRequestSumAggregate {
   id: Int
   problemId: Int
@@ -4035,6 +4047,7 @@ type Query {
   getGroupMembers(cursor: Int, groupId: Int!, leaderOnly: Boolean! = false, take: Int! = 10): [GroupMember!]!
   getJoinRequests(groupId: Int!): [User!]!
   getLatestSubmissionCountByLanguage(assignmentId: Int!, groupId: Int!, problemId: Int!): [SubmissionCountByLanguage!]!
+  getMandeuldangRunRequests(cursor: Int, problemId: Int!, take: Int! = 10, toolType: ToolType): [MandeuldangRunRequestOutput!]!
   getNotice(noticeId: Int!): Notice!
   getNotices(cursor: Int, take: Int! = 10): [Notice]!
   getProblem(id: Int!): ProblemWithIsVisible!

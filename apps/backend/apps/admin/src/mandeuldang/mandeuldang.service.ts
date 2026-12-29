@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { ToolType, type Role } from '@prisma/client'
 import type { FileUpload } from 'graphql-upload/processRequest.mjs'
+import { PrismaService } from '@libs/prisma'
 import { FileService } from './file/file.service'
 import { MandeuldangPublicationService } from './mandeuldang-pub.service'
 
@@ -8,7 +9,8 @@ import { MandeuldangPublicationService } from './mandeuldang-pub.service'
 export class MandeuldangService {
   constructor(
     private readonly fileService: FileService,
-    private readonly publicationService: MandeuldangPublicationService
+    private readonly publicationService: MandeuldangPublicationService,
+    private readonly prisma: PrismaService
   ) {}
 
   async uploadMandeuldangTool(
@@ -66,6 +68,26 @@ export class MandeuldangService {
       problemId,
       requesterId
     )
+  }
+
+  async getRunRequests(
+    problemId: number,
+    userId: number,
+    userRole: Role,
+    toolType: ToolType | null,
+    cursor: number | null,
+    take: number
+  ) {
+    await this.fileService.verifyToolAccess(problemId, userId, userRole)
+
+    const paginator = this.prisma.getPaginator(cursor)
+
+    return await this.prisma.mandeuldangRunRequest.findMany({
+      ...paginator,
+      where: { problemId, ...(toolType && { toolType }) },
+      orderBy: { id: 'desc' },
+      take
+    })
   }
 
   //테스트케이스 저장
