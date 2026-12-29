@@ -32,9 +32,9 @@ import { editSchema } from '../../_libs/schemas'
 import { EditProblemProvider } from './_components/EditProblemContext'
 import { EditProblemForm } from './_components/EditProblemForm'
 
-export default function Page(props: {
-  params: Promise<{ problemId: string }>
-}) {
+export default function Page(
+  props: PageProps<'/admin/problem/[problemId]/edit'>
+) {
   const params = use(props.params)
   const [isPreviewing, setIsPreviewing] = useState(false)
   const { problemId } = params

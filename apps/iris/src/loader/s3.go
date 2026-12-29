@@ -11,14 +11,15 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-type S3reader struct {
+type S3Manager struct {
 	client *s3.Client
 	bucket string
 }
 
-func NewS3DataSource(bucket string) (*S3reader, error) {
+func NewS3Manager(bucket string) (*S3Manager, error) {
 	endpoint := os.Getenv("MINIO_ENDPOINT_URL")
 	if endpoint != "" {
 		// When running with MinIO, static env credentials are used.
@@ -48,10 +49,10 @@ func NewS3DataSource(bucket string) (*S3reader, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot access S3 bucket <%s>: %w", bucket, err)
 	}
-	return &S3reader{client: client, bucket: bucket}, nil
+	return &S3Manager{client: client, bucket: bucket}, nil
 }
 
-func (s *S3reader) Get(problemId string) ([]ElementOut, error) {
+func (s *S3Manager) Get(problemId string) ([]ElementOut, error) {
 	output, err := s.client.ListObjectsV2(context.TODO(), &s3.ListObjectsV2Input{
 		Bucket: aws.String(s.bucket),
 		Prefix: aws.String(problemId + "/"),
@@ -90,7 +91,7 @@ func (s *S3reader) Get(problemId string) ([]ElementOut, error) {
 
 	// Process each testcase in a goroutine
 	for _, id := range testcaseIds {
-		go func(id string) {
+		go func(id string, resultChan chan<- ElementOut, errChan chan<- error) {
 			inKey := problemId + "/" + id + ".in"
 			outKey := problemId + "/" + id + ".out"
 
@@ -155,7 +156,7 @@ func (s *S3reader) Get(problemId string) ([]ElementOut, error) {
 				Out:    string(bodyOut),
 				Hidden: isHidden,
 			}
-		}(id)
+		}(id, resultChan, errChan)
 	}
 
 	var results []ElementOut
@@ -177,20 +178,22 @@ func (s *S3reader) Get(problemId string) ([]ElementOut, error) {
 	return results, nil
 }
 
+// upload is a single S3 object written by Put.
+type upload struct {
+	key  string
+	body string
+}
+
 // Put uploads a single testcase's .in/.out pair under <problemId>/<id>.in and
 // <problemId>/<id>.out, tagging both objects with hidden=<true|false>. Get reads
 // this same tag to determine ElementOut.Hidden, so the tag must always be set —
 // the admin backend's testcase.service.ts::createTestcases follows the same convention.
-func (s *S3reader) Put(ctx context.Context, problemId int, id int, element ElementIn) error {
+func (s *S3Manager) Put(ctx context.Context, problemId int, id int, element ElementIn) error {
 	tagging := "hidden=false"
 	if element.Hidden {
 		tagging = "hidden=true"
 	}
 
-	type upload struct {
-		key  string
-		body string
-	}
 	uploads := []upload{
 		{key: fmt.Sprintf("%d/%d.in", problemId, id), body: element.In},
 		{key: fmt.Sprintf("%d/%d.out", problemId, id), body: element.Out},
@@ -199,7 +202,7 @@ func (s *S3reader) Put(ctx context.Context, problemId int, id int, element Eleme
 	// Same goroutine + buffered channel pattern as Get above.
 	errChan := make(chan error, len(uploads))
 	for _, u := range uploads {
-		go func(u upload) {
+		go func(u upload, errChan chan<- error) {
 			_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
 				Bucket:  aws.String(s.bucket),
 				Key:     aws.String(u.key),
@@ -207,7 +210,7 @@ func (s *S3reader) Put(ctx context.Context, problemId int, id int, element Eleme
 				Tagging: aws.String(tagging),
 			})
 			errChan <- err
-		}(u)
+		}(u, errChan)
 	}
 
 	var errs []error
@@ -218,6 +221,45 @@ func (s *S3reader) Put(ctx context.Context, problemId int, id int, element Eleme
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("failed to upload testcase %d/%d: %v", problemId, id, errs)
+	}
+	return nil
+}
+
+// deleteObjectsBatchSize is the maximum number of keys S3 DeleteObjects accepts per request.
+const deleteObjectsBatchSize = 1000
+
+// Delete removes the <problemId>/<id>.in and <problemId>/<id>.out objects written by Put.
+// Keys that do not exist are not an error, so it is safe to call for partially uploaded ids.
+func (s *S3Manager) Delete(ctx context.Context, problemId int, ids []int) error {
+	objects := make([]types.ObjectIdentifier, 0, len(ids)*2)
+	for _, id := range ids {
+		for _, ext := range []string{"in", "out"} {
+			objects = append(objects, types.ObjectIdentifier{
+				Key: aws.String(fmt.Sprintf("%d/%d.%s", problemId, id, ext)),
+			})
+		}
+	}
+
+	var errs []error
+	for start := 0; start < len(objects); start += deleteObjectsBatchSize {
+		end := min(start+deleteObjectsBatchSize, len(objects))
+		output, err := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+			Bucket: aws.String(s.bucket),
+			Delete: &types.Delete{
+				Objects: objects[start:end],
+				Quiet:   aws.Bool(true),
+			},
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, e := range output.Errors {
+			errs = append(errs, fmt.Errorf("%s: %s", aws.ToString(e.Key), aws.ToString(e.Message)))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("failed to delete testcases of problem %d: %v", problemId, errs)
 	}
 	return nil
 }
