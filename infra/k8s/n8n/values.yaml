@@ -20,7 +20,7 @@ image:
   # node output (n8n#42249), which broke the GitHub-to-Notion status update.
   # Stay on the 1.x line for now: n8n 2.x enables task runners by default and
   # enforces stricter config file permissions, which needs its own migration.
-  tag: 1.123.97
+  tag: 1.123.112
   pullPolicy: IfNotPresent
 
 versionNotifications:
@@ -87,7 +87,7 @@ main:
   initContainers:
     - name: import-managed-workflows
       # Keep in sync with image.tag above; both pins run the same Node runtime.
-      image: n8nio/n8n:1.123.97
+      image: n8nio/n8n:1.123.112
       imagePullPolicy: IfNotPresent
       command: ['/bin/sh', '-c']
       # Bumping the marker re-imports the managed credentials and workflows from
