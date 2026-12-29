@@ -34,6 +34,7 @@ const postgresGetAllQuery = `
 	SELECT id, input, output, is_hidden_testcase
 	FROM public.problem_testcase
 	WHERE problem_id = $1 AND is_outdated = false
+	AND input IS NOT NULL AND output IS NOT NULL
 	ORDER BY is_hidden_testcase, id
 `
 
@@ -130,6 +131,7 @@ func TestPostgresGet_All(t *testing.T) {
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
 		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL
 		ORDER BY is_hidden_testcase, id
 	`
 
@@ -169,7 +171,8 @@ func TestPostgresGet_PUBLIC_ONLY(t *testing.T) {
 	const query = `
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
-		WHERE problem_id = $1 AND is_outdated = false AND is_hidden_testcase = false
+		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL AND is_hidden_testcase = false
 		ORDER BY is_hidden_testcase, id
 	`
 	rows := sqlmock.NewRows([]string{
@@ -206,7 +209,8 @@ func TestPostgresGet_HIDDEN_ONLY(t *testing.T) {
 	const query = `
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
-		WHERE problem_id = $1 AND is_outdated = false AND is_hidden_testcase = true
+		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL AND is_hidden_testcase = true
 		ORDER BY is_hidden_testcase, id
 	`
 	rows := sqlmock.NewRows([]string{
