@@ -20,7 +20,7 @@ export class FileService {
     private readonly storageService: StorageService
   ) {}
 
-  private async verifyToolAccess(
+  async verifyToolAccess(
     problemId: number,
     userId: number,
     userRole: Role

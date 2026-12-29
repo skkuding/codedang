@@ -45,9 +45,12 @@ export class MandeuldangService {
   async runGenerator(
     problemId: number,
     requesterId: number,
+    userRole: Role,
     generatorArgs: string[],
     testcaseCount: number
   ) {
+    await this.fileService.verifyToolAccess(problemId, requesterId, userRole)
+
     return await this.publicationService.publishGeneratorMessage(
       problemId,
       requesterId,
@@ -56,7 +59,9 @@ export class MandeuldangService {
     )
   }
 
-  async runValidator(problemId: number, requesterId: number) {
+  async runValidator(problemId: number, requesterId: number, userRole: Role) {
+    await this.fileService.verifyToolAccess(problemId, requesterId, userRole)
+
     return await this.publicationService.publishValidatorMessage(
       problemId,
       requesterId

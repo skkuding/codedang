@@ -53,6 +53,7 @@ export class MandeuldangResolver {
     return this.mandeuldangService.runGenerator(
       problemId,
       req.user.id,
+      req.user.role,
       generatorArgs,
       testcaseCount
     )
@@ -63,6 +64,10 @@ export class MandeuldangResolver {
     @Context('req') req: AuthenticatedRequest,
     @Args('problemId', { type: () => Int }) problemId: number
   ) {
-    return this.mandeuldangService.runValidator(problemId, req.user.id)
+    return this.mandeuldangService.runValidator(
+      problemId,
+      req.user.id,
+      req.user.role
+    )
   }
 }
