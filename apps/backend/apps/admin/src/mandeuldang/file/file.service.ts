@@ -127,22 +127,8 @@ export class FileService {
 
     await this.storageService.deleteObject(tool.filePath, 'mandeuldang')
 
-    if (toolType === ToolType.Generator) {
-      const testcaseFiles = await this.storageService.listObjects(
-        `${problemId}/`,
-        'testcase'
-      )
-
-      const keys = testcaseFiles.flatMap((file) => (file.Key ? [file.Key] : []))
-
-      await this.storageService.deleteObjects(keys, 'testcase')
-    }
-    await this.prisma.$transaction([
-      this.prisma.mandeuldangTool.delete({ where: { id: tool.id } }),
-      ...(toolType === ToolType.Generator
-        ? [this.prisma.mandeuldangTestFile.deleteMany({ where: { problemId } })]
-        : [])
-    ])
-    return tool
+    return await this.prisma.mandeuldangTool.delete({
+      where: { id: tool.id }
+    })
   }
 }
