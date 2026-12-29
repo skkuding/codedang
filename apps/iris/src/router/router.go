@@ -60,7 +60,8 @@ func NewRouter(
 }
 
 // Route creates the task for message type path, runs it, and sends each
-// result to out in the response format of path.
+// result to out. Results use the response format of path, except submission
+// results for judge and run requests, which use the submission response format.
 //
 // If the task cannot be created, such as for an invalid body or a check
 // request, which is not implemented yet, it sends an error response. For
