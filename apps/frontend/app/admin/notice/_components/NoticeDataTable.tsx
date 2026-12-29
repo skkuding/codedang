@@ -17,7 +17,7 @@ export function NoticeDataTable() {
   const client = useApolloClient()
 
   const { data } = useSuspenseQuery(GET_NOTICES, {
-    variables: { take: 40 }
+    variables: { take: 100 }
   })
   const notices = useMemo(
     () =>
