@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common'
-import { Prisma, ResultStatus as PrismaResultStatus } from '@prisma/client'
+import {
+  Prisma,
+  ProblemStatus,
+  ResultStatus as PrismaResultStatus
+} from '@prisma/client'
 import * as archiver from 'archiver'
 import { plainToInstance } from 'class-transformer'
 import { Response } from 'express'
@@ -19,6 +23,7 @@ import type { AuthenticatedUser } from '@libs/auth'
 import {
   EntityNotExistException,
   ForbiddenAccessException,
+  UnprocessableDataException,
   UnprocessableFileDataException
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
@@ -934,7 +939,13 @@ export class SubmissionService {
       }),
       this.prisma.problem.findUnique({
         where: { id: problemId },
-        select: { id: true, title: true, timeLimit: true, memoryLimit: true }
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          timeLimit: true,
+          memoryLimit: true
+        }
       })
     ])
 
@@ -958,7 +969,20 @@ export class SubmissionService {
       }
     }
 
-    return { assignment, problem }
+    if (problem.status !== ProblemStatus.Published) {
+      throw new UnprocessableDataException(
+        'Only published problems can be rejudged'
+      )
+    }
+
+    const { timeLimit, memoryLimit } = problem
+    if (timeLimit == null || memoryLimit == null) {
+      throw new UnprocessableDataException(
+        'Published problem is missing judge limits'
+      )
+    }
+
+    return { assignment, problem: { ...problem, timeLimit, memoryLimit } }
   }
 
   /**

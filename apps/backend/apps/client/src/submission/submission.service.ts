@@ -7,6 +7,7 @@ import {
   Language,
   Prisma,
   Problem,
+  ProblemStatus,
   ResultStatus,
   Role,
   Submission,
@@ -92,7 +93,8 @@ export class SubmissionService {
         id: problemId,
         visibleLockTime: {
           equals: MIN_DATE
-        }
+        },
+        status: ProblemStatus.Published
       }
     })
     if (!problem) {
@@ -199,6 +201,9 @@ export class SubmissionService {
       throw new EntityNotExistException('ContestProblem')
     }
     const { problem } = contestProblem
+    if (problem.status !== ProblemStatus.Published) {
+      throw new EntityNotExistException('Problem')
+    }
 
     const submission = await this.createSubmission({
       submissionDto,
@@ -293,6 +298,14 @@ export class SubmissionService {
       throw new EntityNotExistException('AssignmentProblem')
     }
     const { problem } = assignmentProblem
+    if (problem.status !== ProblemStatus.Published) {
+      throw new EntityNotExistException('Problem')
+    }
+    if (problem.timeLimit == null || problem.memoryLimit == null) {
+      throw new UnprocessableDataException(
+        'Problem is missing timeLimit/memoryLimit and cannot be judged'
+      )
+    }
 
     const submission = await this.createSubmission({
       submissionDto,
@@ -356,7 +369,10 @@ export class SubmissionService {
       throw new EntityNotExistException('WorkbookProblem')
     }
     const { problem } = workbookProblem
-    if (problem.visibleLockTime.getTime() !== MIN_DATE.getTime()) {
+    if (
+      problem.visibleLockTime.getTime() !== MIN_DATE.getTime() ||
+      problem.status !== ProblemStatus.Published
+    ) {
       throw new EntityNotExistException('Problem')
     }
 
@@ -418,6 +434,11 @@ export class SubmissionService {
     stopOnNotAccepted?: boolean
     judgeOnlyHiddenTestcases?: boolean
   }) {
+    if (problem.timeLimit == null || problem.memoryLimit == null) {
+      throw new UnprocessableDataException(
+        'Problem is missing timeLimit/memoryLimit and cannot be judged'
+      )
+    }
     if (!problem.languages.includes(submissionDto.language)) {
       throw new ConflictFoundException(
         `This problem does not support language ${submissionDto.language}`
@@ -810,6 +831,18 @@ export class SubmissionService {
 
     if (!problem) {
       throw new EntityNotExistException('Problem')
+    }
+
+    if (problem.status !== ProblemStatus.Published) {
+      throw new UnprocessableDataException(
+        'Only published problems can be tested'
+      )
+    }
+
+    if (problem.timeLimit == null || problem.memoryLimit == null) {
+      throw new UnprocessableDataException(
+        'Problem is missing timeLimit/memoryLimit and cannot be judged'
+      )
     }
 
     if (!problem.languages.includes(submissionDto.language)) {

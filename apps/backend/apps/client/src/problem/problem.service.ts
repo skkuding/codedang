@@ -1,8 +1,11 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
-import { Prisma, ResultStatus } from '@prisma/client'
+import { Prisma, ResultStatus, type Level } from '@prisma/client'
 import type { Decimal } from '@prisma/client/runtime/library'
-import { MIN_DATE } from '@libs/constants'
-import { ForbiddenAccessException } from '@libs/exception'
+import { MIN_DATE, PUBLISHED_PROBLEM_WHERE } from '@libs/constants'
+import {
+  ForbiddenAccessException,
+  UnprocessableDataException
+} from '@libs/exception'
 import { ProblemOrder } from '@libs/pipe'
 import { PrismaService } from '@libs/prisma'
 import { AssignmentService } from '@client/assignment/assignment.service'
@@ -48,6 +51,49 @@ const problemSelectOption: Prisma.ProblemSelect = {
       output: true
     }
   }
+}
+
+type PublishedProblemContent = {
+  description: string
+  inputDescription: string
+  outputDescription: string
+  hint: string
+  timeLimit: number
+  memoryLimit: number
+  difficulty: Level
+  source: string
+}
+
+type NullableProblemContent = {
+  [K in keyof PublishedProblemContent]: PublishedProblemContent[K] | null
+}
+
+/**
+ * Asserts that a published problem has all required content fields
+ * and returns it with those fields narrowed to non-null.
+ *
+ * @throws {UnprocessableDataException} if any required field is missing
+ */
+const ensurePublishedProblemContent = <T extends NullableProblemContent>(
+  problem: T
+): T & PublishedProblemContent => {
+  const requiredFields = [
+    'description',
+    'inputDescription',
+    'outputDescription',
+    'hint',
+    'timeLimit',
+    'memoryLimit',
+    'difficulty',
+    'source'
+  ] as const
+  const missingFields = requiredFields.filter((field) => problem[field] == null)
+  if (missingFields.length > 0) {
+    throw new UnprocessableDataException(
+      `Published problem is missing required fields: ${missingFields.join(', ')}`
+    )
+  }
+  return problem as T & PublishedProblemContent
 }
 
 @Injectable()
@@ -108,7 +154,8 @@ export class ProblemService {
           // 아니면 텍스트가 많은 field에서는 full-text search를 사용하고, 텍스트가 적은 field에서는 contains를 사용하는 방법도 고려해보자.
           contains: search
         },
-        visibleLockTime: MIN_DATE
+        visibleLockTime: MIN_DATE,
+        ...PUBLISHED_PROBLEM_WHERE
       },
       select: {
         ...problemsSelectOption,
@@ -149,6 +196,11 @@ export class ProblemService {
         submissionCount,
         title
       } = problem
+      if (difficulty == null) {
+        throw new UnprocessableDataException(
+          `Published problem ${id} is missing required field: difficulty`
+        )
+      }
       let hasPassed: boolean | null = null
       const problemTags = problemTag.map((tag) => tag.tagId)
       const tags = tagList.filter((tagItem) => problemTags.includes(tagItem.id))
@@ -191,7 +243,8 @@ export class ProblemService {
           // TODO: 검색 방식 변경 시 함께 변경 요함
           contains: search
         },
-        visibleLockTime: MIN_DATE
+        visibleLockTime: MIN_DATE,
+        ...PUBLISHED_PROBLEM_WHERE
       }
     })
 
@@ -215,10 +268,13 @@ export class ProblemService {
     const data = await this.prisma.problem.findUniqueOrThrow({
       where: {
         id: problemId,
-        visibleLockTime: MIN_DATE
+        visibleLockTime: MIN_DATE,
+        ...PUBLISHED_PROBLEM_WHERE
       },
       select: problemSelectOption
     })
+
+    const problem = ensurePublishedProblemContent(data)
 
     const tags = (
       await this.prisma.problemTag.findMany({
@@ -239,7 +295,7 @@ export class ProblemService {
     const updateHistory = await this.getProblemUpdateHistory(problemId)
 
     return {
-      ...data,
+      ...problem,
       tags,
       updateHistory
     }
@@ -1008,7 +1064,8 @@ export class WorkbookProblemService {
           problemId
         },
         problem: {
-          visibleLockTime: MIN_DATE
+          visibleLockTime: MIN_DATE,
+          ...PUBLISHED_PROBLEM_WHERE
         }
       },
       select: {
@@ -1018,6 +1075,8 @@ export class WorkbookProblemService {
         }
       }
     })
+
+    const publishedProblem = ensurePublishedProblemContent(data.problem)
 
     const tags = (
       await this.prisma.problemTag.findMany({
@@ -1045,7 +1104,7 @@ export class WorkbookProblemService {
       'visibleLockTime',
       'solution'
     ]
-    const problem = { ...data.problem }
+    const problem = { ...publishedProblem }
     excludedFields.forEach((key) => {
       delete problem[key]
     })

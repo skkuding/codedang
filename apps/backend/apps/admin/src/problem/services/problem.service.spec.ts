@@ -2,7 +2,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { ConfigService } from '@nestjs/config'
 import { Test, type TestingModule } from '@nestjs/testing'
 import { Level } from '@generated'
-import { Role } from '@prisma/client'
+import { ProblemStatus, Role } from '@prisma/client'
 import { expect } from 'chai'
 import { spy, stub } from 'sinon'
 import { UnprocessableDataException } from '@libs/exception'
@@ -106,20 +106,21 @@ describe('ProblemService', () => {
   })
 
   describe('createProblem', () => {
+    // Mock fields are nullable by type; narrow them for CreateProblemInput.
     const input = {
       title: problems[0].title,
-      description: problems[0].description,
-      inputDescription: problems[0].inputDescription,
-      outputDescription: problems[0].outputDescription,
-      hint: problems[0].hint,
+      description: problems[0].description!,
+      inputDescription: problems[0].inputDescription!,
+      outputDescription: problems[0].outputDescription!,
+      hint: problems[0].hint!,
       isVisible: false,
       template: problems[0].template,
       languages: problems[0].languages,
       solution: problems[0].solution,
-      timeLimit: problems[0].timeLimit,
-      memoryLimit: problems[0].memoryLimit,
+      timeLimit: problems[0].timeLimit!,
+      memoryLimit: problems[0].memoryLimit!,
       difficulty: Level.Level1,
-      source: problems[0].source,
+      source: problems[0].source!,
       testcases: [testcaseInput],
       tagIds: [1]
     }
@@ -195,6 +196,25 @@ describe('ProblemService', () => {
         mode: 'my'
       })
       expect(result).to.deep.equal(problemsWithIsVisible)
+    })
+
+    it('should only return published problems to SuperAdmin', async () => {
+      db.user.findUnique.resolves({ role: Role.SuperAdmin })
+      db.problem.findMany.resetHistory()
+      db.problem.findMany.resolves(problems)
+
+      await service.getProblems({
+        userId: user[0].id!,
+        input: {},
+        cursor: 1,
+        take: 5,
+        mode: 'my'
+      })
+
+      expect(db.problem.findMany.firstCall.args[0].where).to.deep.equal({
+        status: { equals: ProblemStatus.Published }
+      })
+      db.user.findUnique.resolves({ role: Role.User })
     })
   })
 

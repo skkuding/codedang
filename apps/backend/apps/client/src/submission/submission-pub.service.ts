@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common'
 import type { Submission, TestSubmission } from '@prisma/client'
 import { Span } from 'nestjs-otel'
 import { JudgeAMQPService } from '@libs/amqp'
-import { EntityNotExistException } from '@libs/exception'
+import {
+  EntityNotExistException,
+  UnprocessableDataException
+} from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { Snippet } from './class/create-submission.dto'
 import { JudgeRequest, UserTestcaseJudgeRequest } from './class/judge-request'
@@ -69,18 +72,26 @@ export class SubmissionPublicationService {
       throw new EntityNotExistException('Problem')
     }
 
+    const { timeLimit, memoryLimit } = problem
+    if (timeLimit == null || memoryLimit == null) {
+      throw new UnprocessableDataException(
+        'Problem is missing timeLimit/memoryLimit and cannot be judged'
+      )
+    }
+    const judgeableProblem = { ...problem, timeLimit, memoryLimit }
+
     const judgeRequest = isUserTest
       ? new UserTestcaseJudgeRequest(
           code,
           submission.language,
-          problem,
-          userTestcases,
+          judgeableProblem,
+          userTestcases!,
           stopOnNotAccepted
         )
       : new JudgeRequest(
           code,
           submission.language,
-          problem,
+          judgeableProblem,
           stopOnNotAccepted,
           judgeOnlyHiddenTestcases,
           containHiddenTestcases

@@ -4,7 +4,10 @@ import { expect } from 'chai'
 import { TraceService } from 'nestjs-otel'
 import * as sinon from 'sinon'
 import { JudgeAMQPService } from '@libs/amqp'
-import { EntityNotExistException } from '@libs/exception'
+import {
+  EntityNotExistException,
+  UnprocessableDataException
+} from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { JudgeRequest, UserTestcaseJudgeRequest } from '../class/judge-request'
 import { problems } from '../mock/problem.mock'
@@ -25,6 +28,13 @@ const submission: Submission & { submissionResult: SubmissionResult[] } = {
   codeSize: 1000,
   submissionResult: [],
   score: new Prisma.Decimal(100)
+}
+
+// problems[0] has nullable limits by type; narrow them for JudgeRequest.
+const judgeableProblem = {
+  ...problems[0],
+  timeLimit: problems[0].timeLimit!,
+  memoryLimit: problems[0].memoryLimit!
 }
 
 describe('SubmissionPublicationService', () => {
@@ -76,7 +86,7 @@ describe('SubmissionPublicationService', () => {
       const judgeRequest = new JudgeRequest(
         submissions[0].code,
         submission.language,
-        problems[0]
+        judgeableProblem
       )
 
       await expect(
@@ -112,7 +122,7 @@ describe('SubmissionPublicationService', () => {
       const judgeRequest = new JudgeRequest(
         submissions[0].code,
         submission.language,
-        problems[0]
+        judgeableProblem
       )
 
       await expect(
@@ -150,6 +160,19 @@ describe('SubmissionPublicationService', () => {
       ).to.be.rejectedWith(EntityNotExistException)
     })
 
+    it('should throw UnprocessableDataException when the problem has no judge limits', async () => {
+      sandbox
+        .stub(db.problem, 'findUnique')
+        .resolves({ ...judgeableProblem, timeLimit: null })
+
+      await expect(
+        service.publishJudgeRequestMessage({
+          code: submissions[0].code,
+          submission
+        })
+      ).to.be.rejectedWith(UnprocessableDataException)
+    })
+
     it('should create UserTestcaseJudgeRequest when isUserTest is true', async () => {
       const findSpy = sandbox
         .stub(db.problem, 'findUnique')
@@ -164,7 +187,7 @@ describe('SubmissionPublicationService', () => {
       const userTestcaseJudgeRequest = new UserTestcaseJudgeRequest(
         submissions[0].code,
         submission.language,
-        problems[0],
+        judgeableProblem,
         userTestcases,
         true
       )
@@ -211,7 +234,7 @@ describe('SubmissionPublicationService', () => {
       const judgeRequest = new JudgeRequest(
         submissions[0].code,
         submission.language,
-        problems[0],
+        judgeableProblem,
         true,
         true,
         true

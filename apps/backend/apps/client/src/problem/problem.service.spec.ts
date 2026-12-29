@@ -5,10 +5,12 @@ import { faker } from '@faker-js/faker'
 import { Prisma, ResultStatus } from '@prisma/client'
 import { expect } from 'chai'
 import { plainToInstance } from 'class-transformer'
+import { omit } from 'es-toolkit'
 import { stub } from 'sinon'
 import {
   EntityNotExistException,
-  ForbiddenAccessException
+  ForbiddenAccessException,
+  UnprocessableDataException
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { AssignmentService } from '@client/assignment/assignment.service'
@@ -68,6 +70,13 @@ const mockProblems = problems.map((problem) => {
     }
   )
 })
+
+const mockSelectedProblem = omit(mockProblems[0], [
+  'creationMode',
+  'lastRunPass',
+  'problemType',
+  'status'
+])
 
 const mockContest = {
   id: contestId,
@@ -146,11 +155,14 @@ const mockAssignment = {
 
 const mockAssignmentProblem = {
   ...Object.assign({}, assignmentProblems[0]),
-  problem: Object.assign({ tags: [tag] }, mockProblems[0])
+  problem: Object.assign({ tags: [tag] }, mockSelectedProblem)
 }
 
 const mockAssignmentProblems = assignmentProblems.map((assignmentProblem) => {
-  return { ...assignmentProblem, problem: Object.assign({}, mockProblems[0]) }
+  return {
+    ...assignmentProblem,
+    problem: Object.assign({}, mockSelectedProblem)
+  }
 })
 
 const mockAssignmentProblemsWithScore = assignmentProblemsWithScore.map(
@@ -168,13 +180,13 @@ const mockAssignmentProblemsWithScore = assignmentProblemsWithScore.map(
 
 const mockWorkbookProblem = {
   ...Object.assign({}, workbookProblems[0]),
-  problem: Object.assign({ tags: [tag] }, mockProblems[0])
+  problem: Object.assign({ tags: [tag] }, mockSelectedProblem)
 }
 
 const mockWorkbookProblems = workbookProblems.map((workbookProblem) => {
   return {
     ...workbookProblem,
-    problem: Object.assign({}, mockProblems[0]),
+    problem: Object.assign({}, mockSelectedProblem),
     maxScore: null,
     score: null,
     submissionTime: null
@@ -296,6 +308,17 @@ describe('ProblemService', () => {
         })
       )
     })
+
+    it('should throw UnprocessableDataException when a listed problem has no difficulty', async () => {
+      // given
+      db.problem.findMany.resolves([{ ...mockProblems[0], difficulty: null }])
+      db.tag.findMany.resolves([mockTag])
+
+      // then
+      await expect(
+        service.getProblems({ userId: null, cursor: 1, take: 2 })
+      ).to.be.rejectedWith(UnprocessableDataException)
+    })
   })
 
   describe('getProblem', () => {
@@ -324,6 +347,17 @@ describe('ProblemService', () => {
       // then
       await expect(service.getProblem(problemId)).to.be.rejectedWith(
         prismaNotFoundError
+      )
+    })
+
+    it('should throw UnprocessableDataException when a required field is missing', async () => {
+      // given
+      db.problem.findUniqueOrThrow.resolves({ ...mockProblem, timeLimit: null })
+      db.problemTag.findMany.resolves([mockProblemTag])
+
+      // then
+      await expect(service.getProblem(problemId)).to.be.rejectedWith(
+        UnprocessableDataException
       )
     })
   })
@@ -1046,6 +1080,22 @@ describe('WorkbookProblemService', () => {
       await expect(
         service.getWorkbookProblem(workbookId, problemId, groupId)
       ).to.be.rejectedWith(ForbiddenAccessException)
+      isVisibleSpy.restore()
+    })
+
+    it('should throw UnprocessableDataException when the problem is missing required fields', async () => {
+      // given
+      const isVisibleSpy = stub(workbookService, 'isVisible').resolves(true)
+      db.workbookProblem.findUniqueOrThrow.resolves({
+        ...mockWorkbookProblem,
+        problem: { ...mockWorkbookProblem.problem, memoryLimit: null }
+      })
+      db.problemTag.findMany.resolves([{ tag: mockTag }])
+
+      // then
+      await expect(
+        service.getWorkbookProblem(workbookId, problemId, groupId)
+      ).to.be.rejectedWith(UnprocessableDataException)
       isVisibleSpy.restore()
     })
   })
