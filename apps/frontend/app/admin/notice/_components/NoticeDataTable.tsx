@@ -17,7 +17,8 @@ export function NoticeDataTable() {
   const client = useApolloClient()
 
   const { data } = useSuspenseQuery(GET_NOTICES, {
-    variables: { take: 100 }
+    variables: { take: 100 },
+    fetchPolicy: 'cache-and-network'
   })
   const notices = useMemo(
     () =>
@@ -27,7 +28,7 @@ export function NoticeDataTable() {
         isVisible: notice?.isVisible ?? true,
         isFixed: notice?.isFixed ?? false,
         createdBy: notice?.createdBy?.username,
-        creteTime: notice?.createTime,
+        createTime: notice?.createTime,
         updateTime: notice?.updateTime
       })),
     [data.getNotices]
@@ -45,7 +46,11 @@ export function NoticeDataTable() {
 
   return (
     <div>
-      <DataTableRoot data={notices} columns={columns}>
+      <DataTableRoot
+        data={notices}
+        columns={columns}
+        defaultSortState={[{ id: 'updateTime', desc: true }]}
+      >
         <div className="flex justify-between">
           <div className="flex gap-2">
             <DataTableSearchBar columndId="title" className="rounded-full" />
