@@ -7,6 +7,7 @@ import { AuthenticatedUser } from '@libs/auth'
 import { MAX_DATE } from '@libs/constants'
 import type { PrismaService } from '@libs/prisma'
 import { AssignmentEventService } from '@admin/assignment/assignment-event.service'
+import { AssignmentService } from '@admin/assignment/assignment.service'
 import { BlueprintAccessService } from '@admin/blueprint-course/blueprint-access.service'
 import { BlueprintAssignmentService } from './blueprint-assignment.service'
 import type { CreateBlueprintAssignmentInput } from './model/blueprint-assignment.input'
@@ -529,4 +530,139 @@ integration('Blueprint Assignment database transactions', () => {
     )
     expect(source.assignment[1].dueTime).to.equal(null)
   })
+
+  for (const isExercise of [false, true]) {
+    for (const kind of ['linked', 'unlinked', 'regular'] as const) {
+      it(`duplicates a ${kind} ${isExercise ? 'Exercise' : 'Assignment'} without inheriting a Blueprint link`, async () => {
+        const assignments = new AssignmentService(prisma, emitter, {} as never)
+        const source = await service.save(user, courseId, {
+          ...input,
+          isExercise
+        })
+        let target: Awaited<
+          ReturnType<typeof db.assignment.findUniqueOrThrow>
+        > = source.assignment[0]
+        if (kind === 'unlinked') {
+          target = await db.assignment.update({
+            where: { id: target.id },
+            data: { blueprintAssignmentId: null }
+          })
+        } else if (kind === 'regular') {
+          const group = await db.group.create({
+            data: { groupName: 'Regular Course', config: {} }
+          })
+          target = await db.assignment.create({
+            data: {
+              title: 'Regular',
+              description: 'D',
+              isExercise,
+              ...input.sections[0],
+              groupId: group.id,
+              createdById: user.id
+            }
+          })
+          await db.assignmentRecord.create({
+            data: { assignmentId: target.id, userId: user.id }
+          })
+        }
+        const problem = {
+          problemId,
+          order: 3,
+          score: 17,
+          solutionReleaseTime: new Date('2027-01-02')
+        }
+        await db.assignmentProblem.create({
+          data: { assignmentId: target.id, ...problem }
+        })
+        await db.assignmentRecord.updateMany({
+          where: { assignmentId: target.id },
+          data: { score: 17, finalScore: 12, acceptedProblemNum: 1 }
+        })
+        await db.submission.create({
+          data: {
+            assignmentId: target.id,
+            problemId,
+            userId: user.id,
+            code: [],
+            language: 'Python3',
+            result: 'Accepted'
+          }
+        })
+        const before = await getCopy(target.id)
+        const ids: number[] = []
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const duplicate = await assignments.duplicateAssignment(
+            target.groupId,
+            target.id,
+            user.id
+          )
+          const copy = duplicate.assignment
+          ids.push(copy.id)
+          expect(copy.id).not.to.equal(target.id)
+          expect(copy).to.deep.include({
+            blueprintAssignmentId: null,
+            groupId: target.groupId,
+            title: 'Copy of ' + target.title,
+            createdById: user.id,
+            description: target.description,
+            isExercise,
+            startTime: target.startTime,
+            dueTime: target.dueTime,
+            endTime: target.endTime,
+            week: target.week,
+            enableCopyPaste: target.enableCopyPaste,
+            autoFinalizeScore: target.autoFinalizeScore,
+            isRankVisible: target.isRankVisible,
+            isJudgeResultVisible: target.isJudgeResultVisible,
+            isFinalScoreVisible: target.isFinalScoreVisible,
+            isVisible:
+              target.startTime <= new Date() && new Date() <= target.endTime
+          })
+          expect(duplicate.problems).to.have.length(1)
+          expect(duplicate.problems[0]).to.deep.include({
+            ...problem,
+            assignmentId: copy.id
+          })
+          expect(duplicate.records).to.have.length(1)
+          expect(duplicate.records[0]).to.include({
+            assignmentId: copy.id,
+            userId: user.id,
+            acceptedProblemNum: 0,
+            finalScore: null
+          })
+          expect(Number(duplicate.records[0].score)).to.equal(0)
+          expect(
+            await db.submission.count({ where: { assignmentId: copy.id } })
+          ).to.equal(0)
+        }
+        expect(new Set(ids).size).to.equal(2)
+        expect(await getCopy(target.id)).to.deep.equal(before)
+        if (kind === 'linked') {
+          expect(
+            await db.assignment.count({
+              where: {
+                blueprintAssignmentId: source.id,
+                groupId: target.groupId
+              }
+            })
+          ).to.equal(1)
+          // Mirror Blueprint content propagation without depending on the later Update API.
+          await db.$transaction([
+            db.blueprintAssignment.update({
+              where: { id: source.id },
+              data: { title: 'Updated Blueprint' }
+            }),
+            db.assignment.updateMany({
+              where: { blueprintAssignmentId: source.id },
+              data: { title: 'Updated Blueprint' }
+            })
+          ])
+          for (const id of ids)
+            expect((await getCopy(id)).title).to.equal(
+              'Copy of ' + target.title
+            )
+        }
+      })
+    }
+  }
 })
