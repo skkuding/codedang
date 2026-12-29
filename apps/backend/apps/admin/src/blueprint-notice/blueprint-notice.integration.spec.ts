@@ -1,11 +1,17 @@
 import { ApolloDriver } from '@nestjs/apollo'
 import { ValidationPipe, type INestApplication } from '@nestjs/common'
+import { APP_GUARD } from '@nestjs/core'
 import { GraphQLModule } from '@nestjs/graphql'
 import { Test } from '@nestjs/testing'
 import { PrismaClient, Role, type Prisma } from '@prisma/client'
 import { expect } from 'chai'
 import { randomUUID } from 'crypto'
-import { AuthenticatedUser, GroupLeaderGuard } from '@libs/auth'
+import {
+  AdminGuard,
+  AuthenticatedUser,
+  GroupLeaderGuard,
+  RolesService
+} from '@libs/auth'
 import {
   AdminExceptionFilter,
   apolloErrorFormatter,
@@ -132,7 +138,9 @@ integration('Blueprint Notice database transactions', () => {
       ],
       providers: [
         BlueprintNoticeResolver,
-        { provide: BlueprintNoticeService, useValue: service }
+        { provide: BlueprintNoticeService, useValue: service },
+        { provide: APP_GUARD, useClass: AdminGuard },
+        { provide: RolesService, useValue: {} }
       ]
     })
       // GroupLeaderGuard is covered by its own tests; identity is a fixture here.
@@ -215,6 +223,25 @@ integration('Blueprint Notice database transactions', () => {
     }
     expect(await counts()).to.deep.equal({ sources: 1, copies: 2, receipts: 1 })
     expect(await service.getNoticeById(user, result.id)).to.deep.equal(result)
+  })
+
+  it('creates a copy only in the selected section', async () => {
+    const [selected, unselected] = groups
+    const result = await service.createNotice(user, courseId, {
+      ...input,
+      sectionGroupIds: [selected]
+    })
+
+    expect(result.courseNotice.map(({ groupId }) => groupId)).to.deep.equal([
+      selected
+    ])
+    expect(
+      await db.courseNotice.count({ where: { groupId: selected } })
+    ).to.equal(1)
+    expect(
+      await db.courseNotice.count({ where: { groupId: unselected } })
+    ).to.equal(0)
+    expect(await counts()).to.deep.equal({ sources: 1, copies: 1, receipts: 1 })
   })
 
   it('returns the saved result for a repeated request without creating again', async () => {
@@ -376,7 +403,7 @@ integration('Blueprint Notice database transactions', () => {
     expect(searched.map(({ id }) => id)).to.deep.equal([created[2], created[0]])
   })
 
-  it('serves create and read through GraphQL and rejects invalid input before the service', async () => {
+  it('serves create and read to an ordinary blueprint leader through GraphQL and rejects invalid input before the service', async () => {
     const create = `mutation ($id: Int!, $input: CreateBlueprintNoticeInput!) {
       createBlueprintNotice(blueprintCourseId: $id, input: $input) {
         id title revision courseNotice { id groupId isPublic isFixed }
