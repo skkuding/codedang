@@ -3,10 +3,16 @@
 import { InfoModal } from '@/components/auth/LogInPage/InfoModal'
 import { Input } from '@/components/shadcn/input'
 import {
+  consumeSocialLoginRedirect,
+  getSafeRedirectPath,
+  saveSocialLoginRedirect
+} from '@/libs/auth/loginRedirect'
+import {
   dismissSocialLoginPromoForToday,
   isSocialLoginPromoDismissedToday
 } from '@/libs/auth/socialLoginPromoDismissal'
 import { baseUrl } from '@/libs/constants'
+import { useSession } from '@/libs/hooks/useSession'
 import { safeFetcherWithAuth } from '@/libs/utils'
 import codedangLogo from '@/public/logos/codedang-editor.svg'
 import { useSocialAuthStore } from '@/stores/socialAuth'
@@ -16,7 +22,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { usePostHog } from 'posthog-js/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type { SubmitHandler } from 'react-hook-form'
 import { FaEye, FaEyeSlash } from 'react-icons/fa'
@@ -33,6 +39,8 @@ export function LogInPage() {
   const [isSignInDisabled, setIsSignInDisabled] = useState(false)
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [isSocialPromoModalOpen, setIsSocialPromoModalOpen] = useState(false)
+  const isFormLogin = useRef(false)
+  const session = useSession()
   const router = useRouter()
   const posthog = usePostHog()
   const searchParams = useSearchParams()
@@ -50,7 +58,21 @@ export function LogInPage() {
     }
   }, [searchParams, setOauthToken])
 
+  useEffect(() => {
+    if (session && !isFormLogin.current) {
+      router.push(getSafeRedirectPath(searchParams.get('redirectUrl')) as Route)
+    }
+  }, [session, router, searchParams])
+
+  const moveToRedirectUrl = () => {
+    router.push(getSafeRedirectPath(searchParams.get('redirectUrl')) as Route)
+    router.refresh()
+  }
+
   const handleKakaoLogin = () => {
+    saveSocialLoginRedirect(
+      getSafeRedirectPath(searchParams.get('redirectUrl'))
+    )
     window.location.href = `${baseUrl}/auth/kakao`
   }
 
@@ -58,10 +80,16 @@ export function LogInPage() {
     toast.info('준비 중인 기능입니다')
   }
 
+  const handleSocialUnlinkedLogin = () => {
+    const query = new URLSearchParams({
+      redirectUrl: consumeSocialLoginRedirect()
+    })
+    router.replace(`/login?${query}` as Route)
+  }
+
   const handleSocialPromoLater = () => {
     setIsSocialPromoModalOpen(false)
-    router.push('/')
-    router.refresh()
+    moveToRedirectUrl()
   }
 
   const handleSocialPromoGoToSettings = () => {
@@ -72,6 +100,7 @@ export function LogInPage() {
 
   const onSubmit: SubmitHandler<SignInInput> = async (data) => {
     setIsSignInDisabled(true)
+    isFormLogin.current = true
     try {
       const res = await signIn('credentials', {
         username: data.nickname,
@@ -107,13 +136,14 @@ export function LogInPage() {
         ) {
           setIsSocialPromoModalOpen(true)
         } else {
-          router.push('/')
-          router.refresh()
+          moveToRedirectUrl()
         }
       } else {
+        isFormLogin.current = false
         toast.error('Failed to log in')
       }
     } catch (error) {
+      isFormLogin.current = false
       console.error('Error during login:', error)
       toast.error('An unexpected error occurred')
     } finally {
@@ -302,14 +332,14 @@ export function LogInPage() {
         open={isSocialUnlinkedModalOpen}
         onOpenChange={(open) => {
           if (!open) {
-            router.replace('/login' as Route)
+            handleSocialUnlinkedLogin()
           }
         }}
         title={'SNS 정보를 확인했어요.\n코드당에 처음 오시네요!'}
         description="기존 회원은 로그인 후 소셜 연동이 가능해요"
         secondaryButton={{
           text: '로그인',
-          onClick: () => router.replace('/login' as Route)
+          onClick: handleSocialUnlinkedLogin
         }}
         primaryButton={{
           text: '회원가입 이어서하기',

@@ -1,11 +1,10 @@
 'use client'
 
 import { safeFetcherWithAuth } from '@/libs/utils'
-import githubIcon from '@/public/icons/github.svg'
-import googleIcon from '@/public/icons/google.svg'
-import kakaoIcon from '@/public/icons/kakao.svg'
-import naverIcon from '@/public/icons/naver.svg'
-import Image from 'next/image'
+import GithubIcon from '@/public/icons/github.svg'
+import GoogleIcon from '@/public/icons/google.svg'
+import KakaoIcon from '@/public/icons/kakao.svg'
+import NaverIcon from '@/public/icons/naver.svg'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -15,28 +14,28 @@ const PROVIDERS = [
   {
     id: 'google',
     name: 'Google',
-    icon: googleIcon,
+    icon: GoogleIcon,
     iconSize: 32,
     bgColor: 'bg-white border border-line'
   },
   {
     id: 'kakao',
     name: '카카오톡',
-    icon: kakaoIcon,
+    icon: KakaoIcon,
     iconSize: 28,
     bgColor: 'bg-[#fbe300]'
   },
   {
     id: 'github',
     name: 'GitHub',
-    icon: githubIcon,
+    icon: GithubIcon,
     iconSize: 28,
     bgColor: 'bg-black'
   },
   {
     id: 'naver',
     name: 'Naver',
-    icon: naverIcon,
+    icon: NaverIcon,
     iconSize: 28,
     bgColor: 'bg-[#03cf5d]'
   }
@@ -128,9 +127,7 @@ export function AccountLinkingSection() {
               <div className="relative size-12">
                 <div className={`size-full rounded-xl ${provider.bgColor}`} />
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <Image
-                    src={provider.icon}
-                    alt={provider.name}
+                  <provider.icon
                     width={provider.iconSize}
                     height={provider.iconSize}
                   />

@@ -6,8 +6,7 @@ import {
   DialogDescription,
   DialogTitle
 } from '@/components/shadcn/dialog'
-import infoIcon from '@/public/icons/info-icon.svg'
-import Image from 'next/image'
+import InfoIcon from '@/public/icons/info.svg'
 import { useRouter } from 'next/navigation'
 
 interface WelcomeModalProps {
@@ -33,7 +32,7 @@ export function WelcomeModal({ open, onClose }: WelcomeModalProps) {
       <DialogContent className="flex w-[408px] flex-col gap-6 rounded-2xl p-8 pt-8">
         <div className="flex flex-col gap-2">
           <div className="bg-primary flex h-9 w-9 items-center justify-center rounded-full">
-            <Image src={infoIcon} alt="info" width={20} height={20} />
+            <InfoIcon className="size-5 text-white" />
           </div>
           <div className="flex flex-col gap-2">
             <DialogTitle className="text-head5_sb_24 text-color-neutral-0">
