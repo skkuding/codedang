@@ -601,8 +601,7 @@ jobs:
   ansible-lint:
     name: Ansible Lint
     needs: detect-changes
-    # if: needs['detect-changes'].outputs.infra_ansible == 'true'
-    if: ${{ false }} # Temporarily disabled due to Ansible Galaxy outage
+    if: needs['detect-changes'].outputs.infra_ansible == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
