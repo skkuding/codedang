@@ -17,7 +17,13 @@ import type { MandeuldangProblemOutput } from '../model/problem.output'
 /** Upper bound for `take` in list queries. */
 const MAX_TAKE = 100
 
-/** Resolves the requester's collaboration role on a problem. */
+/**
+ * Resolves the requester's collaboration role on a problem.
+ *
+ * @param problem Problem with its creator ID and collaborators
+ * @param {number} userId ID of the requester
+ * @returns Owner for the creator, the assigned role for an approved collaborator, otherwise null
+ */
 const resolveMyRole = (
   problem: {
     createdById: number | null
@@ -28,7 +34,7 @@ const resolveMyRole = (
     }>
   },
   userId: number
-): `${CollaboratorRole}` | null => {
+): CollaboratorRole | null => {
   if (problem.createdById === userId) {
     return CollaboratorRole.Owner
   }
@@ -47,6 +53,12 @@ export class MandeuldangProblemService {
   /**
    * Returns Mandeuldang problems created by the given user, regardless of status.
    * Narrows to a single status when `status` is given.
+   *
+   * @param {number} userId ID of the owner
+   * @param {number | null} cursor ID of the last problem on the previous page, or null for the first page
+   * @param {number} take Number of problems to return, clamped to 1-100
+   * @param {ProblemStatus} [status] Status to filter by
+   * @returns Problems with the requester's role, most recently updated first
    */
   async getProblemsByOwner(
     userId: number,
@@ -63,6 +75,12 @@ export class MandeuldangProblemService {
   /**
    * Returns unpublished Mandeuldang problems the user owns or collaborates on
    * as an approved collaborator. Narrows to a single status when `status` is given.
+   *
+   * @param {number} userId ID of the requester
+   * @param {number | null} cursor ID of the last problem on the previous page, or null for the first page
+   * @param {number} take Number of problems to return, clamped to 1-100
+   * @param {ProblemStatus} [status] Status to filter by, replacing the default unpublished filter
+   * @returns Problems with the requester's role, most recently updated first
    */
   async getInProgressProblems(
     userId: number,
@@ -89,6 +107,13 @@ export class MandeuldangProblemService {
    *
    * Published problems are visible to everyone. Draft and Ready problems are
    * visible only to the owner, approved collaborators, and Admin/SuperAdmin.
+   *
+   * @param {number} id Problem ID
+   * @param {number} userId ID of the requester
+   * @param {Role} userRole Role of the requester
+   * @returns The problem with its related data, the requester's role, and publish readiness
+   * @throws {EntityNotExistException} if the problem does not exist or is not a Mandeuldang problem
+   * @throws {ForbiddenAccessException} if the requester cannot access an unpublished problem
    */
   async getProblem(
     id: number,
@@ -117,11 +142,10 @@ export class MandeuldangProblemService {
       myCollaborator?.status === CollaboratorStatus.Approved
     const hasPrivilege = userRole === Role.Admin || userRole === Role.SuperAdmin
 
+    const isPublished = problem.status === ProblemStatus.Published
+
     const isVisible =
-      problem.status === ProblemStatus.Published ||
-      isOwner ||
-      isApprovedCollaborator ||
-      hasPrivilege
+      isPublished || isOwner || isApprovedCollaborator || hasPrivilege
 
     if (!isVisible) {
       throw new ForbiddenAccessException(

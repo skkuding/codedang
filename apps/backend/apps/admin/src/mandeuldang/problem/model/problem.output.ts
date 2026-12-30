@@ -13,7 +13,7 @@ export class MandeuldangProblemOutput extends Problem {
     description:
       'Collaboration role of the requester. Null if the requester is not an Owner, Editor, or Reviewer.'
   })
-  myRole?: `${CollaboratorRole}` | null
+  myRole!: keyof typeof CollaboratorRole | null
 
   @Field(() => Int, {
     nullable: true,
