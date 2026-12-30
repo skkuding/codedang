@@ -1,4 +1,11 @@
-import { IsEmpty, IsOptional, IsString, Matches } from 'class-validator'
+import {
+  IsOptional,
+  IsString,
+  IsNumberString,
+  Matches,
+  IsUrl,
+  IsEmpty
+} from 'class-validator'
 
 export class UpdateUserDto {
   @IsOptional()
@@ -14,8 +21,16 @@ export class UpdateUserDto {
   @IsString()
   readonly realName?: string
 
-  // Student IDs are intentionally immutable after sign-up
-  // to keep whitelist matching reliable.
+  @IsOptional()
+  @IsString()
+  readonly nickname?: string
+
+  @IsOptional()
+  @IsUrl()
+  readonly profileImageUrl?: string
+
+  @IsOptional()
+  @IsNumberString()
   @IsEmpty({ message: 'studentId cannot be updated' })
   readonly studentId?: never
 

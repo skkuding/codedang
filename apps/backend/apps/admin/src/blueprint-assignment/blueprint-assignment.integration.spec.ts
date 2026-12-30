@@ -67,6 +67,7 @@ integration('Blueprint Assignment database transactions', () => {
     const owner = await db.user.create({
       data: {
         username: tag,
+        nickname: tag,
         email: `${tag}@test.invalid`,
         password: '',
         role: Role.User
@@ -314,7 +315,12 @@ integration('Blueprint Assignment database transactions', () => {
     const saved = await service.save(user, courseId, input)
     const tag = randomUUID()
     const leader = await db.user.create({
-      data: { username: tag, email: `${tag}@test.invalid`, password: '' }
+      data: {
+        username: tag,
+        nickname: tag,
+        email: `${tag}@test.invalid`,
+        password: ''
+      }
     })
     await db.userGroup.create({
       data: { userId: leader.id, groupId: groups[0], isGroupLeader: true }

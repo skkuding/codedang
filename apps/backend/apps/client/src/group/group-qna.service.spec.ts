@@ -72,6 +72,7 @@ describe('CourseService - Course QnA', () => {
     return await transaction.user.create({
       data: {
         username: `qna-test-${userSequence}`,
+        nickname: `qna-test-${userSequence}`,
         password: 'test',
         email: `qna-test-${userSequence}@example.com`,
         ...data

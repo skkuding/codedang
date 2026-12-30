@@ -1,7 +1,6 @@
 import { Button } from '@/components/shadcn/button'
 import { Input } from '@/components/shadcn/input'
 import { cn, fetcher, isHttpError, safeFetcher } from '@/libs/utils'
-import { useAuthModalStore } from '@/stores/authModal'
 import { useRecoverAccountModalStore } from '@/stores/recoverAccountModal'
 import { valibotResolver } from '@hookform/resolvers/valibot'
 import { useRef, useState } from 'react'
@@ -15,7 +14,11 @@ const schema = v.object({
   email: v.pipe(v.string(), v.email('Invalid email address'))
 })
 
-export function FindUserId() {
+interface FindUserIdProps {
+  onLogIn: () => void
+}
+
+export function FindUserId({ onLogIn }: FindUserIdProps) {
   const [emailError, setEmailError] = useState<string>('')
   const [wrongEmail, setWrongEmail] = useState<string>('')
   const [idSent, setIdSent] = useState<boolean>(false)
@@ -26,7 +29,6 @@ export function FindUserId() {
   const { nextModal, setFormData } = useRecoverAccountModalStore(
     (state) => state
   )
-  const { showSignIn, showSignUp } = useAuthModalStore((state) => state)
 
   const {
     handleSubmit,
@@ -102,89 +104,72 @@ export function FindUserId() {
   }
 
   return (
-    <>
-      <form
-        onSubmit={handleSubmit(onSubmit)}
-        className="flex w-full flex-col gap-6 px-2"
-      >
-        <div className="flex flex-col gap-1">
-          <p className="text-primary mb-4 text-left font-mono text-xl font-bold">
-            Find User ID
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="flex w-full flex-col gap-6 px-2"
+    >
+      <div className="flex flex-col gap-1">
+        <p className="text-primary mb-8 text-left font-mono text-xl font-bold">
+          Find User ID
+        </p>
+        <Input
+          id="email"
+          type="email"
+          className={cn(
+            inputFocused && 'ring-1 focus-visible:ring-1 disabled:ring-0',
+            errors.email || (emailError && getValues('email') === wrongEmail)
+              ? 'ring-red-500 focus-visible:ring-red-500'
+              : 'focus-visible:ring-primary'
+          )}
+          placeholder="Email Address"
+          {...register('email', {
+            onChange: () => trigger('email')
+          })}
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => trigger('email')}
+          disabled={idSent}
+        />
+        {errors.email && (
+          <p className="text-xs text-red-500">{errors.email?.message}</p>
+        )}
+        {emailError && getValues('email') === wrongEmail && (
+          <p className="whitespace-pre-line text-xs text-red-500">
+            {emailError}
           </p>
-          <Input
-            id="email"
-            type="email"
-            className={cn(
-              inputFocused && 'ring-1 focus-visible:ring-1 disabled:ring-0',
-              errors.email || (emailError && getValues('email') === wrongEmail)
-                ? 'ring-red-500 focus-visible:ring-red-500'
-                : 'focus-visible:ring-primary'
-            )}
-            placeholder="Email Address"
-            {...register('email', {
-              onChange: () => trigger('email')
-            })}
-            onFocus={() => setInputFocused(true)}
-            onBlur={() => trigger('email')}
-            disabled={idSent}
-          />
-          {errors.email && (
-            <p className="text-xs text-red-500">{errors.email?.message}</p>
-          )}
-          {emailError && getValues('email') === wrongEmail && (
-            <p className="whitespace-pre-line text-xs text-red-500">
-              {emailError}
-            </p>
-          )}
-          {idSent && (
-            <p className="mt-4 text-center text-sm text-gray-700">
-              Your user ID is{' '}
-              <span className="text-primary font-bold">
-                sent to your email if registered
-              </span>
-            </p>
-          )}
-        </div>
+        )}
+        {idSent && (
+          <p className="mt-4 text-center text-sm text-gray-700">
+            Your user ID is{' '}
+            <span className="text-primary font-bold">
+              sent to your email if registered
+            </span>
+          </p>
+        )}
+      </div>
 
-        <div className="flex flex-col gap-2">
-          {idSent ? (
-            <Button
-              onClick={() => showSignIn()}
-              type="button"
-              className="font-semibold"
-            >
-              Log in
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="font-semibold"
-            >
-              Find Your User ID
-            </Button>
-          )}
-          <Button
-            type="button"
-            onClick={resetPassword}
-            disabled={resetPending || sentEmail}
-            className={cn(
-              'border-primary text-primary border bg-white font-semibold hover:bg-blue-100'
-            )}
-          >
-            Reset Password
+      <div className="flex flex-col gap-2">
+        {idSent ? (
+          <Button onClick={onLogIn} type="button" className="font-semibold">
+            Log in
           </Button>
-        </div>
-      </form>
-      <div className="absolute bottom-6 flex items-center justify-center">
+        ) : (
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="font-semibold"
+          >
+            Find Your User ID
+          </Button>
+        )}
         <Button
-          onClick={() => showSignUp()}
-          variant={'link'}
-          className="h-5 w-fit p-0 py-2 text-xs text-gray-500"
+          type="button"
+          onClick={resetPassword}
+          disabled={resetPending || sentEmail}
+          className="border-primary text-primary border bg-white font-semibold hover:bg-blue-100"
         >
-          Sign up now
+          Reset Password
         </Button>
       </div>
-    </>
+    </form>
   )
 }

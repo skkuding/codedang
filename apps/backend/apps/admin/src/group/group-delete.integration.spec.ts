@@ -143,6 +143,7 @@ integration('Blueprint Section deletion database transactions', () => {
     const owner = await db.user.create({
       data: {
         username: tag,
+        nickname: tag,
         email: `${tag}@test.invalid`,
         password: '',
         role: Role.User
