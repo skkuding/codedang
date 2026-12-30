@@ -6,9 +6,9 @@ import { use } from 'react'
 import { CreateContestAnnouncement } from './_components/CreateContestAnnouncement'
 import { UpdateHistoryBox } from './_components/UpdateHistoryBox'
 
-export default function AdminAnnouncementPage(props: {
-  params: Promise<{ contestId: string }>
-}) {
+export default function AdminAnnouncementPage(
+  props: PageProps<'/admin/contest/[contestId]/announcement'>
+) {
   const params = use(props.params)
   const contestId = Number(params.contestId)
   return (

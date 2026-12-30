@@ -16,14 +16,9 @@ import { ProblemCard } from '../../_components/ProblemCard'
 import { problemColumns } from '../../assignment/[assignmentId]/_components/Columns'
 import { columns } from './_components/Columns'
 
-interface ExerciseDetailProps {
-  params: Promise<{
-    exerciseId: number
-    courseId: number
-  }>
-}
-
-export default function ExerciseDetail(props: ExerciseDetailProps) {
+export default function ExerciseDetail(
+  props: PageProps<'/course/[courseId]/exercise/[exerciseId]'>
+) {
   const params = use(props.params)
   const exerciseId = Number(params.exerciseId)
   const courseId = Number(params.courseId)

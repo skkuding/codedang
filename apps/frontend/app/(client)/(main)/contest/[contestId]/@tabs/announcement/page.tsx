@@ -3,12 +3,8 @@ import { fetcher } from '@/libs/utils'
 import type { ContestAnnouncement } from '@/types/type'
 import { columns } from './_components/Columns'
 
-interface ContestAnnouncementProps {
-  params: Promise<{ contestId: string }>
-}
-
 export default async function ContestAnnouncement(
-  props: ContestAnnouncementProps
+  props: PageProps<'/contest/[contestId]/announcement'>
 ) {
   const { contestId } = await props.params
   const contestAnnouncements: ContestAnnouncement[] = await fetcher
