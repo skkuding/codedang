@@ -1,5 +1,6 @@
 'use client'
 
+import { auth } from '@/libs/auth'
 import { adminBaseUrl } from '@/libs/constants'
 import {
   ApolloClient,
@@ -10,15 +11,13 @@ import {
 import { setContext } from '@apollo/client/link/context'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import createUploadLink from 'apollo-upload-client/createUploadLink.mjs'
-import type { Session } from 'next-auth'
 import { useState } from 'react'
 
 interface Props {
   children: React.ReactNode
-  session: Session | null
 }
 
-export function ClientApolloProvider({ children, session }: Props) {
+export function ClientApolloProvider({ children }: Props) {
   const [queryClient] = useState(() => new QueryClient())
   const httpLink = createUploadLink({
     uri: adminBaseUrl,
@@ -26,11 +25,12 @@ export function ClientApolloProvider({ children, session }: Props) {
       'Apollo-Require-Preflight': 'true'
     }
   })
-  const authLink = setContext((_, { headers }) => {
+  const authLink = setContext(async (_, { headers }) => {
+    const session = await auth()
     return {
       headers: {
         ...headers,
-        authorization: session?.token.accessToken
+        ...(session && { authorization: session.token.accessToken })
       }
     }
   })
