@@ -13,6 +13,4 @@ export interface KakaoUser extends Express.User {
 export interface OAuthTokenPayload {
   oauthId: string
   provider: Provider
-  /** OAuth를 시작한 브라우저의 state 해시 */
-  binding: string
 }

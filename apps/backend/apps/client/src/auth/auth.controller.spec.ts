@@ -2,11 +2,13 @@ import type { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test, type TestingModule } from '@nestjs/testing'
 import { expect } from 'chai'
-import type { NextFunction, Request, Response } from 'express'
-import { request, type IncomingMessage } from 'node:http'
+import * as cookieParser from 'cookie-parser'
 import { stub } from 'sinon'
-import { KakaoLinkStrategy, KakaoStrategy } from '@libs/auth'
-import { OAUTH_STATE_COOKIE } from '@libs/constants'
+import {
+  KakaoLinkStrategy,
+  KakaoStrategy,
+  OAUTH_STATE_COOKIE
+} from '@libs/auth'
 import { DuplicateFoundException } from '@libs/exception'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
@@ -34,17 +36,16 @@ describe('AuthController', () => {
   })
 
   describe('kakaoLinkCallback', () => {
-    const req = {
-      user: { kakaoId: 'kakao-id' },
-      cookies: { [OAUTH_STATE_COOKIE]: 'state' }
-    }
-    const callback = (redirect = stub()) =>
-      controller.kakaoLinkCallback({ redirect } as never, req as never)
+    const redirect = stub()
+    const callback = () =>
+      controller.kakaoLinkCallback(
+        { redirect } as never,
+        { cookies: {} } as never
+      )
 
     it('should redirect with already-linked error on duplicate', async () => {
       kakaoLink.rejects(new DuplicateFoundException('kakao OAuth account'))
-      const redirect = stub()
-      await callback(redirect)
+      await callback()
       expect(
         redirect.calledOnceWith('https://front/settings?error=already-linked')
       ).to.be.true
@@ -58,16 +59,13 @@ describe('AuthController', () => {
 
   describe('Kakao OAuth routes', () => {
     let app: INestApplication
-    let baseUrl: string
-
-    const get = (path: string) =>
-      new Promise<IncomingMessage>((resolve, reject) => {
-        request(`${baseUrl}${path}`, (res) => {
-          res.resume()
-          resolve(res)
-        })
-          .on('error', reject)
-          .end()
+    const get = async (path: string, state?: string) =>
+      fetch(`${await app.getUrl()}/auth/${path}`, {
+        redirect: 'manual',
+        headers:
+          state === undefined
+            ? {}
+            : { cookie: `${OAUTH_STATE_COOKIE}=${state}` }
       })
 
     before(async () => {
@@ -84,38 +82,37 @@ describe('AuthController', () => {
         ]
       }).compile()
       app = module.createNestApplication({ logger: false })
-      app.use((req: Request, _res: Response, next: NextFunction) => {
-        req.cookies = { [OAUTH_STATE_COOKIE]: 'state' }
-        next()
-      })
+      app.use(cookieParser())
       await app.listen(0, '127.0.0.1')
-      baseUrl = await app.getUrl()
     })
 
-    after(async () => {
-      await app.close()
-    })
+    after(() => app.close())
 
-    for (const path of ['/auth/kakao', '/auth/kakao/link']) {
-      it(`GET ${path} should bind the provider state to the browser`, async () => {
-        const res = await get(path)
-
-        const location = new URL(res.headers.location!)
-        const state = location.searchParams.get('state')
-        expect(location.host).to.equal('kauth.kakao.com')
-        expect(state).to.be.ok
-        expect(res.headers['set-cookie']?.[0]).to.include(
-          `${OAUTH_STATE_COOKIE}=${state};`
+    for (const path of ['kakao', 'kakao/link']) {
+      it(`GET ${path} should bind the state to the browser`, async () => {
+        const { headers } = await get(path)
+        const state = new URL(headers.get('location')!).searchParams.get(
+          'state'
         )
+        expect(state).to.be.ok
+        expect(headers.get('set-cookie'))
+          .to.include(`${OAUTH_STATE_COOKIE}=${state};`)
+          .and.include('HttpOnly; SameSite=Lax')
       })
     }
 
-    for (const path of ['/auth/kakao-callback', '/auth/kakao-link-callback']) {
+    for (const path of ['kakao-callback', 'kakao-link-callback']) {
       it(`GET ${path} should reject a state from another browser`, async () => {
-        expect(
-          (await get(`${path}?code=code&state=other`)).statusCode
-        ).to.equal(401)
-        expect((await get(`${path}?code=code`)).statusCode).to.equal(401)
+        for (const [query, cookie] of [
+          ['&state=other', 'state'],
+          ['&state=state', undefined],
+          ['&state=', ''],
+          ['', 'state'],
+          ['', undefined]
+        ]) {
+          const res = await get(`${path}?code=code${query}`, cookie)
+          expect(res.status).to.equal(401)
+        }
       })
     }
   })

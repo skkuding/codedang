@@ -5,7 +5,7 @@ export * from './guard.decorator'
 export * from './github/github.strategy'
 export * from './kakao/kakao.strategy'
 export * from './kakao/kakao-link.strategy'
-export * from './kakao/oauth-binding'
+export * from './oauth.guard'
 
 export * from './jwt/jwt-auth.module'
 export * from './jwt/jwt-auth.service'

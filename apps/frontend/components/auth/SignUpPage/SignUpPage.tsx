@@ -325,8 +325,7 @@ export function SignUpPage() {
     try {
       await safeFetcher.post('user/sign-up', {
         headers: { 'email-auth': emailAuthToken },
-        // 소셜 연동 시에만 OAuth state 쿠키가 필요하다
-        credentials: oauthToken ? 'include' : 'same-origin',
+        credentials: 'include',
         json: {
           username: data.userId,
           password: data.password,

@@ -17,9 +17,9 @@ import type { Request } from 'express'
 import { ExtractJwt } from 'passport-jwt'
 import {
   type AuthenticatedRequest,
-  getOAuthState,
-  isOAuthBindingValid,
-  JwtAuthService
+  JwtAuthService,
+  OAUTH_STATE_COOKIE,
+  oauthTokenSecret
 } from '@libs/auth'
 import {
   emailAuthenticationPinCacheKey,
@@ -631,16 +631,16 @@ export class UserService {
 
     if (signUpDto.oauthToken) {
       try {
-        const { oauthId, provider, binding } =
+        const { oauthId, provider } =
           await this.jwtService.verifyAsync<OAuthTokenPayload>(
             signUpDto.oauthToken,
-            { secret: this.config.get('JWT_SECRET') }
+            {
+              secret: oauthTokenSecret(
+                this.config.getOrThrow('JWT_SECRET'),
+                req.cookies[OAUTH_STATE_COOKIE]
+              )
+            }
           )
-        if (!isOAuthBindingValid(binding, getOAuthState(req))) {
-          throw new InvalidJwtTokenException(
-            'OAuth token issued to other browser'
-          )
-        }
         await this.createUserOAuth(user.id, provider, oauthId)
       } catch (error) {
         this.logger.warn(

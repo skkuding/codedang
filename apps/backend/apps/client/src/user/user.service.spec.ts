@@ -13,14 +13,14 @@ import { ExtractJwt } from 'passport-jwt'
 import { stub, spy, fake, type SinonStub, type SinonSpy } from 'sinon'
 import {
   type AuthenticatedRequest,
-  createOAuthBinding,
-  JwtAuthService
+  JwtAuthService,
+  OAUTH_STATE_COOKIE,
+  oauthTokenSecret
 } from '@libs/auth'
 import {
   emailAuthenticationPinCacheKey,
   emailSendCountCacheKey
 } from '@libs/cache'
-import { OAUTH_STATE_COOKIE } from '@libs/constants'
 import {
   ConflictFoundException,
   DuplicateFoundException,
@@ -703,11 +703,11 @@ describe('UserService', () => {
     ] as const) {
       it(`should ${name}`, async () => {
         db.user.findUnique.resolves(null)
-        stub(service['jwtService'], 'verifyAsync').resolves({
-          oauthId: 'kakao-id',
-          provider: Provider.kakao,
-          binding: createOAuthBinding('state')
-        } as never)
+        stub(configService, 'getOrThrow').returns('secret')
+        const oauthToken = await jwtService.signAsync(
+          { oauthId: 'kakao-id', provider: Provider.kakao },
+          { secret: oauthTokenSecret('secret', 'state') }
+        )
         const createUserOAuthStub = stub(service, 'createUserOAuth')
 
         const ret = await service.signUp(
@@ -715,7 +715,7 @@ describe('UserService', () => {
             ...authRequestObject,
             cookies: { [OAUTH_STATE_COOKIE]: state }
           } as unknown as Request,
-          { ...signUpDto, oauthToken: 'token' }
+          { ...signUpDto, oauthToken }
         )
 
         expect(ret).to.deep.equal(user)
