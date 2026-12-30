@@ -91,7 +91,7 @@ export class ContestService {
       } = {
         ...rest,
         participants: _count.contestRecord,
-        isRegistered: userId ? registeredContestIds.has(contest.id) : false
+        isRegistered: registeredContestIds.has(contest.id)
       }
 
       if (contest.endTime <= now) {
@@ -467,7 +467,7 @@ export class ContestService {
     const submissionCountMap: Record<number, Record<number, number>> = {}
 
     for (const { userId, problemId, _count } of submissionCounts) {
-      if (userId == null || problemId == null || _count?.id == null) continue
+      if (userId == null) continue
 
       if (!submissionCountMap[userId]) {
         submissionCountMap[userId] = {}
@@ -481,13 +481,13 @@ export class ContestService {
       number,
       Record<number, number>
     > = {}
-    if (contest?.freezeTime && beforeFreezeSubmissionCounts) {
+    if (contest.freezeTime && beforeFreezeSubmissionCounts) {
       for (const {
         userId,
         problemId,
         _count
       } of beforeFreezeSubmissionCounts) {
-        if (userId == null || problemId == null || _count?.id == null) continue
+        if (userId == null) continue
 
         if (!submissionCountMapBeforeFreeze[userId]) {
           submissionCountMapBeforeFreeze[userId] = {}
@@ -1604,7 +1604,7 @@ export class ContestService {
 
     const now = new Date()
 
-    if (!contest.endTime || now < contest.endTime) {
+    if (now < contest.endTime) {
       throw new ForbiddenAccessException(
         'Contest problem statistics are available after the contest ends'
       )
@@ -1665,27 +1665,25 @@ export class ContestService {
     endTime: Date
     allowedLanguages: Language[]
   }) {
-    const [resultGroups] = await Promise.all([
-      this.prisma.submission.groupBy({
-        by: ['result'],
-        where: {
-          contestId,
-          problemId,
-          userId: {
-            not: null
-          },
-          createTime: {
-            gte: startTime,
-            lte: endTime
-          },
-          language: {
-            in: allowedLanguages
-          }
+    const resultGroups = await this.prisma.submission.groupBy({
+      by: ['result'],
+      where: {
+        contestId,
+        problemId,
+        userId: {
+          not: null
         },
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        _count: { _all: true }
-      })
-    ])
+        createTime: {
+          gte: startTime,
+          lte: endTime
+        },
+        language: {
+          in: allowedLanguages
+        }
+      },
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      _count: { _all: true }
+    })
 
     const resultTypes = ContestService.resultTypes
     const counts: Record<(typeof ContestService.resultTypes)[number], number> =
@@ -1869,10 +1867,6 @@ export class ContestService {
   private calculateRanks(
     records: Array<{ solved: number; penalty: number }>
   ): number[] {
-    if (records.length === 0) {
-      return []
-    }
-
     const ranks: number[] = []
     let currentRank = 1
 
@@ -2047,10 +2041,8 @@ export class ContestService {
 
     const submissionCountByProblem: Record<number, number> = {}
     for (const submission of allSubmissions) {
-      if (submission.problemId !== null) {
-        submissionCountByProblem[submission.problemId] =
-          (submissionCountByProblem[submission.problemId] || 0) + 1
-      }
+      submissionCountByProblem[submission.problemId] =
+        (submissionCountByProblem[submission.problemId] || 0) + 1
     }
 
     const problemOrderMap = new Map(
@@ -2061,7 +2053,6 @@ export class ContestService {
     const firstAcceptedTimeByProblem = new Map<number, Date>()
     for (const submission of allSubmissions) {
       if (
-        submission.problemId !== null &&
         submission.result === ResultStatus.Accepted &&
         !firstAcceptedTimeByProblem.has(submission.problemId)
       ) {
@@ -2131,31 +2122,29 @@ export class ContestService {
     })
 
     // 제출 히스토리
-    const submissionHistory = allSubmissions
-      .filter((submission) => submission.problemId !== null)
-      .map((submission) => {
-        const order = problemOrderMap.get(submission.problemId!)
-        const problemLabel =
-          order !== undefined ? String.fromCharCode(65 + order) : '?'
+    const submissionHistory = allSubmissions.map((submission) => {
+      const order = problemOrderMap.get(submission.problemId)
+      const problemLabel =
+        order !== undefined ? String.fromCharCode(65 + order) : '?'
 
-        const firstAcceptedTime = firstAcceptedTimeByProblem.get(
-          submission.problemId!
-        )
-        const isSolved =
-          firstAcceptedTime !== undefined &&
-          submission.createTime >= firstAcceptedTime
+      const firstAcceptedTime = firstAcceptedTimeByProblem.get(
+        submission.problemId
+      )
+      const isSolved =
+        firstAcceptedTime !== undefined &&
+        submission.createTime >= firstAcceptedTime
 
-        return {
-          submissionTime: this.formatElapsedTime(
-            submission.createTime,
-            contest.startTime
-          ),
-          problemLabel,
-          result: submission.result,
-          language: submission.language,
-          isSolved
-        }
-      })
+      return {
+        submissionTime: this.formatElapsedTime(
+          submission.createTime,
+          contest.startTime
+        ),
+        problemLabel,
+        result: submission.result,
+        language: submission.language,
+        isSolved
+      }
+    })
 
     return {
       user: {

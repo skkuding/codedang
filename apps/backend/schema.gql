@@ -70,6 +70,8 @@ type Assignment {
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
   checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -96,6 +98,7 @@ type Assignment {
 }
 
 type AssignmentAvgAggregate {
+  blueprintAssignmentId: Float
   createdById: Float
   groupId: Float
   id: Float
@@ -114,6 +117,7 @@ type AssignmentCount {
 type AssignmentCountAggregate {
   _all: Int!
   autoFinalizeScore: Int!
+  blueprintAssignmentId: Int!
   createTime: Int!
   createdById: Int!
   description: Int!
@@ -135,6 +139,7 @@ type AssignmentCountAggregate {
 
 type AssignmentMaxAggregate {
   autoFinalizeScore: Boolean
+  blueprintAssignmentId: Int
   createTime: DateTime
   createdById: Int
   description: String
@@ -156,6 +161,7 @@ type AssignmentMaxAggregate {
 
 type AssignmentMinAggregate {
   autoFinalizeScore: Boolean
+  blueprintAssignmentId: Int
   createTime: DateTime
   createdById: Int
   description: String
@@ -451,6 +457,7 @@ type AssignmentSubmissionSummaryForUser {
 }
 
 type AssignmentSumAggregate {
+  blueprintAssignmentId: Int
   createdById: Int
   groupId: Int
   id: Int
@@ -463,6 +470,8 @@ type AssignmentWithParticipants {
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
   checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -494,6 +503,8 @@ type AssignmentWithScores {
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
   checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -525,6 +536,383 @@ type AssignmentsGroupedByStatus {
   finished: [AssignmentWithScores!]!
   ongoing: [AssignmentWithScores!]!
   upcoming: [AssignmentWithScores!]!
+}
+
+type BlueprintAssignment {
+  _count: BlueprintAssignmentCount!
+  assignment: [Assignment!]
+  autoFinalizeScore: Boolean!
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
+  blueprintCourse: BlueprintCourse!
+  blueprintCourseId: Int!
+  createTime: DateTime!
+  createdBy: User
+  createdById: Int
+  description: String!
+  enableCopyPaste: Boolean!
+  id: ID!
+  isExercise: Boolean!
+  isJudgeResultVisible: Boolean!
+  isRankVisible: Boolean!
+  isVisible: Boolean!
+  revision: Int!
+  title: String!
+  updateTime: DateTime!
+  week: Int!
+}
+
+type BlueprintAssignmentAvgAggregate {
+  blueprintCourseId: Float
+  createdById: Float
+  id: Float
+  revision: Float
+  week: Float
+}
+
+type BlueprintAssignmentCount {
+  assignment: Int!
+  blueprintAssignmentProblem: Int!
+}
+
+type BlueprintAssignmentCountAggregate {
+  _all: Int!
+  autoFinalizeScore: Int!
+  blueprintCourseId: Int!
+  createTime: Int!
+  createdById: Int!
+  description: Int!
+  enableCopyPaste: Int!
+  id: Int!
+  isExercise: Int!
+  isJudgeResultVisible: Int!
+  isRankVisible: Int!
+  isVisible: Int!
+  revision: Int!
+  title: Int!
+  updateTime: Int!
+  week: Int!
+}
+
+type BlueprintAssignmentMaxAggregate {
+  autoFinalizeScore: Boolean
+  blueprintCourseId: Int
+  createTime: DateTime
+  createdById: Int
+  description: String
+  enableCopyPaste: Boolean
+  id: Int
+  isExercise: Boolean
+  isJudgeResultVisible: Boolean
+  isRankVisible: Boolean
+  isVisible: Boolean
+  revision: Int
+  title: String
+  updateTime: DateTime
+  week: Int
+}
+
+type BlueprintAssignmentMinAggregate {
+  autoFinalizeScore: Boolean
+  blueprintCourseId: Int
+  createTime: DateTime
+  createdById: Int
+  description: String
+  enableCopyPaste: Boolean
+  id: Int
+  isExercise: Boolean
+  isJudgeResultVisible: Boolean
+  isRankVisible: Boolean
+  isVisible: Boolean
+  revision: Int
+  title: String
+  updateTime: DateTime
+  week: Int
+}
+
+type BlueprintAssignmentOutput {
+  assignment: [BlueprintAssignmentSectionOutput!]!
+  autoFinalizeScore: Boolean!
+  blueprintAssignmentProblem: [BlueprintAssignmentProblemSummary!]!
+  blueprintCourseId: Int!
+  createTime: DateTime!
+  createdById: Int
+  description: String!
+  enableCopyPaste: Boolean!
+  id: ID!
+  isExercise: Boolean!
+  isJudgeResultVisible: Boolean!
+  isRankVisible: Boolean!
+  isVisible: Boolean!
+  revision: Int!
+  title: String!
+  updateTime: DateTime!
+  week: Int!
+}
+
+type BlueprintAssignmentProblem {
+  blueprintAssignment: BlueprintAssignment!
+  blueprintAssignmentId: Int!
+  createTime: DateTime!
+  order: Int!
+  problem: Problem!
+  problemId: Int!
+  score: Int!
+  updateTime: DateTime!
+}
+
+type BlueprintAssignmentProblemAvgAggregate {
+  blueprintAssignmentId: Float
+  order: Float
+  problemId: Float
+  score: Float
+}
+
+type BlueprintAssignmentProblemCountAggregate {
+  _all: Int!
+  blueprintAssignmentId: Int!
+  createTime: Int!
+  order: Int!
+  problemId: Int!
+  score: Int!
+  updateTime: Int!
+}
+
+type BlueprintAssignmentProblemMaxAggregate {
+  blueprintAssignmentId: Int
+  createTime: DateTime
+  order: Int
+  problemId: Int
+  score: Int
+  updateTime: DateTime
+}
+
+type BlueprintAssignmentProblemMinAggregate {
+  blueprintAssignmentId: Int
+  createTime: DateTime
+  order: Int
+  problemId: Int
+  score: Int
+  updateTime: DateTime
+}
+
+type BlueprintAssignmentProblemSumAggregate {
+  blueprintAssignmentId: Int
+  order: Int
+  problemId: Int
+  score: Int
+}
+
+type BlueprintAssignmentProblemSummary {
+  blueprintAssignmentId: Int!
+  createTime: DateTime!
+  order: Int!
+  problemId: Int!
+  score: Int!
+  updateTime: DateTime!
+}
+
+input BlueprintAssignmentSectionInput {
+  dueTime: DateTime
+  endTime: DateTime!
+  groupId: Int!
+  isFinalScoreVisible: Boolean
+  isJudgeResultVisible: Boolean
+  isRankVisible: Boolean
+  isVisible: Boolean
+  startTime: DateTime!
+}
+
+type BlueprintAssignmentSectionOutput {
+  autoFinalizeScore: Boolean!
+  description: String!
+  dueTime: DateTime
+  enableCopyPaste: Boolean!
+  endTime: DateTime!
+  groupId: Int!
+  id: ID!
+  isExercise: Boolean!
+  isFinalScoreVisible: Boolean!
+  isJudgeResultVisible: Boolean!
+  isRankVisible: Boolean!
+  isVisible: Boolean!
+  problems: [BlueprintAssignmentSectionProblemOutput!]!
+  startTime: DateTime!
+  title: String!
+  week: Int!
+}
+
+type BlueprintAssignmentSectionProblemOutput {
+  assignmentId: Int!
+  createTime: DateTime!
+  order: Int!
+  problemId: Int!
+  score: Int!
+  solutionReleaseTime: DateTime
+  updateTime: DateTime!
+}
+
+type BlueprintAssignmentSumAggregate {
+  blueprintCourseId: Int
+  createdById: Int
+  id: Int
+  revision: Int
+  week: Int
+}
+
+type BlueprintCourse {
+  _count: BlueprintCourseCount!
+  blueprintAssignment: [BlueprintAssignment!]
+  courseInfo: [CourseInfo!]
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdBy: User
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseAvgAggregate {
+  createdById: Float
+  id: Float
+  week: Float
+}
+
+type BlueprintCourseCount {
+  blueprintAssignment: Int!
+  courseInfo: Int!
+}
+
+type BlueprintCourseCountAggregate {
+  _all: Int!
+  courseNum: Int!
+  courseTitle: Int!
+  createTime: Int!
+  createdById: Int!
+  email: Int!
+  id: Int!
+  office: Int!
+  phoneNum: Int!
+  professor: Int!
+  semester: Int!
+  updateTime: Int!
+  website: Int!
+  week: Int!
+}
+
+type BlueprintCourseDetailOutput {
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  sections: [BlueprintSectionOutput!]!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+input BlueprintCourseInput {
+  courseNum: String!
+  courseTitle: String!
+  email: String
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseListItemOutput {
+  courseNum: String!
+  courseTitle: String!
+  id: ID!
+  sections: [BlueprintSectionOutput!]!
+  semester: String!
+}
+
+type BlueprintCourseMaxAggregate {
+  courseNum: String
+  courseTitle: String
+  createTime: DateTime
+  createdById: Int
+  email: String
+  id: Int
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  updateTime: DateTime
+  website: String
+  week: Int
+}
+
+type BlueprintCourseMinAggregate {
+  courseNum: String
+  courseTitle: String
+  createTime: DateTime
+  createdById: Int
+  email: String
+  id: Int
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  updateTime: DateTime
+  website: String
+  week: Int
+}
+
+type BlueprintCourseOutput {
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseSumAggregate {
+  createdById: Int
+  id: Int
+  week: Int
+}
+
+type BlueprintSectionOutput {
+  """
+  config default value
+  {
+  "showOnList": true,          // show on 'all groups' list
+  "allowJoinFromSearch": true, // can join from 'all groups' list. set to false if `showOnList` is false
+  "allowJoinWithURL": false,
+  "requireApprovalBeforeJoin": true
+  }
+  """
+  config: JSON!
+  courseInfo: SectionCourseInfoOutput
+  groupName: String!
+  id: ID!
+  memberNum: Int!
 }
 
 type CheckRequest {
@@ -1554,6 +1942,8 @@ type ContestsGroupedByStatus {
 }
 
 type CourseInfo {
+  blueprintCourse: BlueprintCourse
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String!
   email: String
@@ -1568,6 +1958,7 @@ type CourseInfo {
 }
 
 type CourseInfoAvgAggregate {
+  blueprintCourseId: Float
   classNum: Float
   groupId: Float
   week: Float
@@ -1575,6 +1966,7 @@ type CourseInfoAvgAggregate {
 
 type CourseInfoCountAggregate {
   _all: Int!
+  blueprintCourseId: Int!
   classNum: Int!
   courseNum: Int!
   email: Int!
@@ -1588,6 +1980,7 @@ type CourseInfoCountAggregate {
 }
 
 type CourseInfoMaxAggregate {
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String
   email: String
@@ -1601,6 +1994,7 @@ type CourseInfoMaxAggregate {
 }
 
 type CourseInfoMinAggregate {
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String
   email: String
@@ -1614,6 +2008,7 @@ type CourseInfoMinAggregate {
 }
 
 type CourseInfoSumAggregate {
+  blueprintCourseId: Int
   classNum: Int
   groupId: Int
   week: Int
@@ -1951,6 +2346,20 @@ input CreateAssignmentInput {
   startTime: DateTime!
   title: String!
   week: Float!
+}
+
+input CreateBlueprintAssignmentInput {
+  autoFinalizeScore: Boolean
+  description: String!
+  enableCopyPaste: Boolean
+  isExercise: Boolean
+  isJudgeResultVisible: Boolean!
+  isRankVisible: Boolean!
+  isVisible: Boolean!
+  operationId: String!
+  sections: [BlueprintAssignmentSectionInput!]!
+  title: String!
+  week: Int!
 }
 
 input CreateContestInput {
@@ -2371,6 +2780,518 @@ enum Level {
   Level5
 }
 
+type MandeuldangApprovalRequest {
+  id: ID!
+  message: String
+  problem: MandeuldangProblem!
+  problemId: Int!
+  rejectionReason: String
+  requester: User!
+  requesterId: Int!
+  reviewedAt: DateTime
+  reviewer: User
+  reviewerId: Int
+  status: MandeuldangApprovalStatus!
+  submittedAt: DateTime!
+}
+
+type MandeuldangApprovalRequestAvgAggregate {
+  id: Float
+  problemId: Float
+  requesterId: Float
+  reviewerId: Float
+}
+
+type MandeuldangApprovalRequestCountAggregate {
+  _all: Int!
+  id: Int!
+  message: Int!
+  problemId: Int!
+  rejectionReason: Int!
+  requesterId: Int!
+  reviewedAt: Int!
+  reviewerId: Int!
+  status: Int!
+  submittedAt: Int!
+}
+
+type MandeuldangApprovalRequestMaxAggregate {
+  id: Int
+  message: String
+  problemId: Int
+  rejectionReason: String
+  requesterId: Int
+  reviewedAt: DateTime
+  reviewerId: Int
+  status: MandeuldangApprovalStatus
+  submittedAt: DateTime
+}
+
+type MandeuldangApprovalRequestMinAggregate {
+  id: Int
+  message: String
+  problemId: Int
+  rejectionReason: String
+  requesterId: Int
+  reviewedAt: DateTime
+  reviewerId: Int
+  status: MandeuldangApprovalStatus
+  submittedAt: DateTime
+}
+
+type MandeuldangApprovalRequestSumAggregate {
+  id: Int
+  problemId: Int
+  requesterId: Int
+  reviewerId: Int
+}
+
+enum MandeuldangApprovalStatus {
+  Approved
+  Pending
+  Rejected
+}
+
+type MandeuldangCollaborator {
+  createTime: DateTime!
+  id: ID!
+  problem: MandeuldangProblem!
+  problemId: Int!
+  role: CollaboratorRole!
+  status: CollaboratorStatus!
+  user: User!
+  userId: Int!
+}
+
+type MandeuldangCollaboratorAvgAggregate {
+  id: Float
+  problemId: Float
+  userId: Float
+}
+
+type MandeuldangCollaboratorCountAggregate {
+  _all: Int!
+  createTime: Int!
+  id: Int!
+  problemId: Int!
+  role: Int!
+  status: Int!
+  userId: Int!
+}
+
+type MandeuldangCollaboratorMaxAggregate {
+  createTime: DateTime
+  id: Int
+  problemId: Int
+  role: CollaboratorRole
+  status: CollaboratorStatus
+  userId: Int
+}
+
+type MandeuldangCollaboratorMinAggregate {
+  createTime: DateTime
+  id: Int
+  problemId: Int
+  role: CollaboratorRole
+  status: CollaboratorStatus
+  userId: Int
+}
+
+type MandeuldangCollaboratorSumAggregate {
+  id: Int
+  problemId: Int
+  userId: Int
+}
+
+type MandeuldangProblem {
+  _count: MandeuldangProblemCount!
+  createTime: DateTime!
+  createdBy: User
+  createdById: Int
+  description: String!
+  difficulty: Level!
+  id: ID!
+  inputDescription: String!
+  languages: [Language!]
+  lastRunPass: Boolean!
+  mandeuldangApprovalRequests: [MandeuldangApprovalRequest!]
+  mandeuldangCollaborators: [MandeuldangCollaborator!]
+  mandeuldangRunRequests: [MandeuldangRunRequest!]
+  mandeuldangSamples: [MandeuldangSample!]
+  mandeuldangSolution: MandeuldangSolution
+  mandeuldangTestFiles: [MandeuldangTestFile!]
+  mandeuldangTools: [MandeuldangTool!]
+  memoryLimit: Int!
+  outputDescription: String!
+  status: MandeuldangProblemStatus!
+  timeLimit: Int!
+  title: String!
+  updateTime: DateTime!
+}
+
+type MandeuldangProblemAvgAggregate {
+  createdById: Float
+  id: Float
+  memoryLimit: Float
+  timeLimit: Float
+}
+
+type MandeuldangProblemCount {
+  mandeuldangApprovalRequests: Int!
+  mandeuldangCollaborators: Int!
+  mandeuldangRunRequests: Int!
+  mandeuldangSamples: Int!
+  mandeuldangTestFiles: Int!
+  mandeuldangTools: Int!
+}
+
+type MandeuldangProblemCountAggregate {
+  _all: Int!
+  createTime: Int!
+  createdById: Int!
+  description: Int!
+  difficulty: Int!
+  id: Int!
+  inputDescription: Int!
+  languages: Int!
+  lastRunPass: Int!
+  memoryLimit: Int!
+  outputDescription: Int!
+  status: Int!
+  timeLimit: Int!
+  title: Int!
+  updateTime: Int!
+}
+
+type MandeuldangProblemMaxAggregate {
+  createTime: DateTime
+  createdById: Int
+  description: String
+  difficulty: Level
+  id: Int
+  inputDescription: String
+  lastRunPass: Boolean
+  memoryLimit: Int
+  outputDescription: String
+  status: MandeuldangProblemStatus
+  timeLimit: Int
+  title: String
+  updateTime: DateTime
+}
+
+type MandeuldangProblemMinAggregate {
+  createTime: DateTime
+  createdById: Int
+  description: String
+  difficulty: Level
+  id: Int
+  inputDescription: String
+  lastRunPass: Boolean
+  memoryLimit: Int
+  outputDescription: String
+  status: MandeuldangProblemStatus
+  timeLimit: Int
+  title: String
+  updateTime: DateTime
+}
+
+enum MandeuldangProblemStatus {
+  Draft
+  PendingApproval
+  Published
+  Ready
+  Rejected
+}
+
+type MandeuldangProblemSumAggregate {
+  createdById: Int
+  id: Int
+  memoryLimit: Int
+  timeLimit: Int
+}
+
+type MandeuldangRunRequest {
+  completedAt: DateTime
+  id: ID!
+  problem: MandeuldangProblem!
+  problemId: Int!
+  requestArgs: JSON
+  requester: User!
+  requesterId: Int!
+  resultCode: Int
+  status: MandeuldangRunStatus!
+  submittedAt: DateTime!
+  toolType: ToolType!
+}
+
+type MandeuldangRunRequestAvgAggregate {
+  id: Float
+  problemId: Float
+  requesterId: Float
+  resultCode: Float
+}
+
+type MandeuldangRunRequestCountAggregate {
+  _all: Int!
+  completedAt: Int!
+  id: Int!
+  problemId: Int!
+  requestArgs: Int!
+  requesterId: Int!
+  resultCode: Int!
+  status: Int!
+  submittedAt: Int!
+  toolType: Int!
+}
+
+type MandeuldangRunRequestMaxAggregate {
+  completedAt: DateTime
+  id: Int
+  problemId: Int
+  requesterId: Int
+  resultCode: Int
+  status: MandeuldangRunStatus
+  submittedAt: DateTime
+  toolType: ToolType
+}
+
+type MandeuldangRunRequestMinAggregate {
+  completedAt: DateTime
+  id: Int
+  problemId: Int
+  requesterId: Int
+  resultCode: Int
+  status: MandeuldangRunStatus
+  submittedAt: DateTime
+  toolType: ToolType
+}
+
+type MandeuldangRunRequestSumAggregate {
+  id: Int
+  problemId: Int
+  requesterId: Int
+  resultCode: Int
+}
+
+enum MandeuldangRunStatus {
+  Failed
+  Pending
+  Running
+  Success
+}
+
+type MandeuldangSample {
+  createTime: DateTime!
+  id: ID!
+  inputText: String!
+  order: Int!
+  outputText: String!
+  problem: MandeuldangProblem!
+  problemId: Int!
+}
+
+type MandeuldangSampleAvgAggregate {
+  id: Float
+  order: Float
+  problemId: Float
+}
+
+type MandeuldangSampleCountAggregate {
+  _all: Int!
+  createTime: Int!
+  id: Int!
+  inputText: Int!
+  order: Int!
+  outputText: Int!
+  problemId: Int!
+}
+
+type MandeuldangSampleMaxAggregate {
+  createTime: DateTime
+  id: Int
+  inputText: String
+  order: Int
+  outputText: String
+  problemId: Int
+}
+
+type MandeuldangSampleMinAggregate {
+  createTime: DateTime
+  id: Int
+  inputText: String
+  order: Int
+  outputText: String
+  problemId: Int
+}
+
+type MandeuldangSampleSumAggregate {
+  id: Int
+  order: Int
+  problemId: Int
+}
+
+type MandeuldangSolution {
+  createTime: DateTime!
+  fileName: String!
+  filePath: String!
+  id: ID!
+  language: Language!
+  problem: MandeuldangProblem!
+  problemId: Int!
+  updateTime: DateTime!
+}
+
+type MandeuldangSolutionAvgAggregate {
+  id: Float
+  problemId: Float
+}
+
+type MandeuldangSolutionCountAggregate {
+  _all: Int!
+  createTime: Int!
+  fileName: Int!
+  filePath: Int!
+  id: Int!
+  language: Int!
+  problemId: Int!
+  updateTime: Int!
+}
+
+type MandeuldangSolutionMaxAggregate {
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  id: Int
+  language: Language
+  problemId: Int
+  updateTime: DateTime
+}
+
+type MandeuldangSolutionMinAggregate {
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  id: Int
+  language: Language
+  problemId: Int
+  updateTime: DateTime
+}
+
+type MandeuldangSolutionSumAggregate {
+  id: Int
+  problemId: Int
+}
+
+type MandeuldangTestFile {
+  baseName: String!
+  createTime: DateTime!
+  fileName: String!
+  filePath: String!
+  fileSize: String!
+  fileType: TestFileType!
+  id: ID!
+  problem: MandeuldangProblem!
+  problemId: Int!
+}
+
+type MandeuldangTestFileAvgAggregate {
+  fileSize: Float
+  id: Float
+  problemId: Float
+}
+
+type MandeuldangTestFileCountAggregate {
+  _all: Int!
+  baseName: Int!
+  createTime: Int!
+  fileName: Int!
+  filePath: Int!
+  fileSize: Int!
+  fileType: Int!
+  id: Int!
+  problemId: Int!
+}
+
+type MandeuldangTestFileMaxAggregate {
+  baseName: String
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  fileSize: String
+  fileType: TestFileType
+  id: Int
+  problemId: Int
+}
+
+type MandeuldangTestFileMinAggregate {
+  baseName: String
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  fileSize: String
+  fileType: TestFileType
+  id: Int
+  problemId: Int
+}
+
+type MandeuldangTestFileSumAggregate {
+  fileSize: String
+  id: Int
+  problemId: Int
+}
+
+type MandeuldangTool {
+  createTime: DateTime!
+  fileName: String!
+  filePath: String!
+  id: ID!
+  problem: MandeuldangProblem!
+  problemId: Int!
+  toolType: ToolType!
+  updateTime: DateTime!
+}
+
+type MandeuldangToolAvgAggregate {
+  id: Float
+  problemId: Float
+}
+
+type MandeuldangToolCountAggregate {
+  _all: Int!
+  createTime: Int!
+  fileName: Int!
+  filePath: Int!
+  id: Int!
+  problemId: Int!
+  toolType: Int!
+  updateTime: Int!
+}
+
+type MandeuldangToolMaxAggregate {
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  id: Int
+  problemId: Int
+  toolType: ToolType
+  updateTime: DateTime
+}
+
+type MandeuldangToolMinAggregate {
+  createTime: DateTime
+  fileName: String
+  filePath: String
+  id: Int
+  problemId: Int
+  toolType: ToolType
+  updateTime: DateTime
+}
+
+type MandeuldangToolSumAggregate {
+  id: Int
+  problemId: Int
+}
+
 type Match {
   endInFirst: Position!
   endInSecond: Position!
@@ -2387,6 +3308,8 @@ type Mutation {
   cloneCourseNotices(courseNoticeIds: [Int!]!, groupId: Int!): [CourseNotice!]!
   createAnnouncement(contestId: Int!, input: CreateAnnouncementInput!): Announcement!
   createAssignment(groupId: Int!, input: CreateAssignmentInput!): Assignment!
+  createBlueprintAssignment(blueprintCourseId: Int!, input: CreateBlueprintAssignmentInput!): BlueprintAssignmentOutput!
+  createBlueprintCourse(input: BlueprintCourseInput!): BlueprintCourseOutput!
   createContest(input: CreateContestInput!): Contest!
   createContestQnAComment(content: String!, contestId: Int!, order: Int!): ContestQnAComment!
   createCourse(input: CourseInput!): Group!
@@ -2398,6 +3321,7 @@ type Mutation {
   createTestcases(input: CreateTestcasesInput!): [ProblemTestcaseId!]!
   createWhitelist(groupId: Int!, studentIds: [String!]!): Float!
   deleteAssignment(assignmentId: Int!, groupId: Int!): Assignment!
+  deleteBlueprintCourse(blueprintCourseId: Int!): BlueprintCourseOutput!
   deleteContest(contestId: Int!): Contest!
   deleteContestQnA(contestId: Int!, order: Int!): ContestQnA!
   deleteContestQnAComment(commentOrder: Int!, contestId: Int!, qnAOrder: Int!): ContestQnAComment!
@@ -2407,6 +3331,7 @@ type Mutation {
   deleteCourseQnAComment(commentOrder: Int!, groupId: Int!, qnaOrder: Int!): CourseQnAComment!
   deleteFile(filename: String!): File!
   deleteGroupMember(groupId: Int!, userId: Int!): UserGroup!
+  deleteMandeuldangTool(problemId: Int!, toolType: ToolType!): MandeuldangTool!
   deleteNotice(noticeId: Int!): Notice!
   deleteProblem(id: Int!): ProblemWithIsVisible!
   deleteTag(tagName: String!): Tag!
@@ -2424,12 +3349,15 @@ type Mutation {
   removeProblemsFromContest(contestId: Int!, problemIds: [Int!]!): [ContestProblem!]!
   removeUserFromContest(contestId: Int!, userId: Int!): UserContest!
   revokeInvitation(groupId: Int!): String!
+  runGenerator(generatorArgs: [String!]!, problemId: Int!, testcaseCount: Int!): MandeuldangRunRequest!
+  runValidator(problemId: Int!): MandeuldangRunRequest!
   toggleContestQnAResolved(contestId: Int!, qnAOrder: Int!): ContestQnA!
   updateAnnouncement(contestId: Int!, input: UpdateAnnouncementInput!): Announcement!
   updateAssignment(groupId: Int!, input: UpdateAssignmentInput!): Assignment!
   updateAssignmentProblemRecord(groupId: Int!, input: UpdateAssignmentProblemRecordInput!): AssignmentProblemRecord!
   updateAssignmentProblems(assignmentId: Int!, assignmentProblemUpdateInput: [AssignmentProblemUpdateInput!]!, groupId: Int!): [AssignmentProblem!]!
   updateAssignmentProblemsOrder(assignmentId: Int!, groupId: Int!, orders: [Int!]!): [AssignmentProblem!]!
+  updateBlueprintCourse(blueprintCourseId: Int!, input: UpdateBlueprintCourseInput!): BlueprintCourseOutput!
   updateContest(contestId: Int!, input: UpdateContestInput!): Contest!
   updateContestProblemsOrder(contestId: Int!, orders: [Int!]!): [ContestProblem!]!
   updateContestProblemsScore(contestId: Int!, problemIdsWithScore: [ProblemScoreInput!]!): [ContestProblem!]!
@@ -2444,6 +3372,7 @@ type Mutation {
   updateWorkbookProblemsOrder(groupId: Int!, orders: [Int!]!, workbookId: Int!): [WorkbookProblem!]!
   uploadFile(input: UploadFileInput!): FileSource!
   uploadImage(input: UploadFileInput!): FileSource!
+  uploadMandeuldangTool(input: UploadMandeuldangToolInput!): MandeuldangTool!
   uploadProblems(input: UploadFileInput!): [ProblemWithIsVisible!]!
   uploadTestcase(input: UploadFileInput!, problemId: Int!): ProblemTestcase!
   uploadTestcaseZip(input: UploadTestcaseZipInput!): [ProblemTestcaseId!]!
@@ -2657,446 +3586,6 @@ type PlagiarismClusterSumAggregate {
   strength: Float
 }
 
-type PolygonApprovalRequest {
-  id: ID!
-  message: String
-  problem: PolygonProblem!
-  problemId: Int!
-  rejectionReason: String
-  requester: User!
-  requesterId: Int!
-  reviewedAt: DateTime
-  reviewer: User
-  reviewerId: Int
-  status: PolygonApprovalStatus!
-  submittedAt: DateTime!
-}
-
-type PolygonApprovalRequestAvgAggregate {
-  id: Float
-  problemId: Float
-  requesterId: Float
-  reviewerId: Float
-}
-
-type PolygonApprovalRequestCountAggregate {
-  _all: Int!
-  id: Int!
-  message: Int!
-  problemId: Int!
-  rejectionReason: Int!
-  requesterId: Int!
-  reviewedAt: Int!
-  reviewerId: Int!
-  status: Int!
-  submittedAt: Int!
-}
-
-type PolygonApprovalRequestMaxAggregate {
-  id: Int
-  message: String
-  problemId: Int
-  rejectionReason: String
-  requesterId: Int
-  reviewedAt: DateTime
-  reviewerId: Int
-  status: PolygonApprovalStatus
-  submittedAt: DateTime
-}
-
-type PolygonApprovalRequestMinAggregate {
-  id: Int
-  message: String
-  problemId: Int
-  rejectionReason: String
-  requesterId: Int
-  reviewedAt: DateTime
-  reviewerId: Int
-  status: PolygonApprovalStatus
-  submittedAt: DateTime
-}
-
-type PolygonApprovalRequestSumAggregate {
-  id: Int
-  problemId: Int
-  requesterId: Int
-  reviewerId: Int
-}
-
-enum PolygonApprovalStatus {
-  Approved
-  Pending
-  Rejected
-}
-
-type PolygonCollaborator {
-  createTime: DateTime!
-  id: ID!
-  problem: PolygonProblem!
-  problemId: Int!
-  role: CollaboratorRole!
-  status: CollaboratorStatus!
-  user: User!
-  userId: Int!
-}
-
-type PolygonCollaboratorAvgAggregate {
-  id: Float
-  problemId: Float
-  userId: Float
-}
-
-type PolygonCollaboratorCountAggregate {
-  _all: Int!
-  createTime: Int!
-  id: Int!
-  problemId: Int!
-  role: Int!
-  status: Int!
-  userId: Int!
-}
-
-type PolygonCollaboratorMaxAggregate {
-  createTime: DateTime
-  id: Int
-  problemId: Int
-  role: CollaboratorRole
-  status: CollaboratorStatus
-  userId: Int
-}
-
-type PolygonCollaboratorMinAggregate {
-  createTime: DateTime
-  id: Int
-  problemId: Int
-  role: CollaboratorRole
-  status: CollaboratorStatus
-  userId: Int
-}
-
-type PolygonCollaboratorSumAggregate {
-  id: Int
-  problemId: Int
-  userId: Int
-}
-
-type PolygonProblem {
-  _count: PolygonProblemCount!
-  createTime: DateTime!
-  createdBy: User
-  createdById: Int
-  description: String!
-  difficulty: Level!
-  id: ID!
-  inputDescription: String!
-  languages: [Language!]
-  lastRunPass: Boolean!
-  memoryLimit: Int!
-  outputDescription: String!
-  polygonApprovalRequests: [PolygonApprovalRequest!]
-  polygonCollaborators: [PolygonCollaborator!]
-  polygonSamples: [PolygonSample!]
-  polygonSolution: PolygonSolution
-  polygonTestFiles: [PolygonTestFile!]
-  polygonTools: [PolygonTool!]
-  status: PolygonProblemStatus!
-  timeLimit: Int!
-  title: String!
-  updateTime: DateTime!
-}
-
-type PolygonProblemAvgAggregate {
-  createdById: Float
-  id: Float
-  memoryLimit: Float
-  timeLimit: Float
-}
-
-type PolygonProblemCount {
-  polygonApprovalRequests: Int!
-  polygonCollaborators: Int!
-  polygonSamples: Int!
-  polygonTestFiles: Int!
-  polygonTools: Int!
-}
-
-type PolygonProblemCountAggregate {
-  _all: Int!
-  createTime: Int!
-  createdById: Int!
-  description: Int!
-  difficulty: Int!
-  id: Int!
-  inputDescription: Int!
-  languages: Int!
-  lastRunPass: Int!
-  memoryLimit: Int!
-  outputDescription: Int!
-  status: Int!
-  timeLimit: Int!
-  title: Int!
-  updateTime: Int!
-}
-
-type PolygonProblemMaxAggregate {
-  createTime: DateTime
-  createdById: Int
-  description: String
-  difficulty: Level
-  id: Int
-  inputDescription: String
-  lastRunPass: Boolean
-  memoryLimit: Int
-  outputDescription: String
-  status: PolygonProblemStatus
-  timeLimit: Int
-  title: String
-  updateTime: DateTime
-}
-
-type PolygonProblemMinAggregate {
-  createTime: DateTime
-  createdById: Int
-  description: String
-  difficulty: Level
-  id: Int
-  inputDescription: String
-  lastRunPass: Boolean
-  memoryLimit: Int
-  outputDescription: String
-  status: PolygonProblemStatus
-  timeLimit: Int
-  title: String
-  updateTime: DateTime
-}
-
-enum PolygonProblemStatus {
-  Draft
-  PendingApproval
-  Published
-  Ready
-  Rejected
-}
-
-type PolygonProblemSumAggregate {
-  createdById: Int
-  id: Int
-  memoryLimit: Int
-  timeLimit: Int
-}
-
-type PolygonSample {
-  createTime: DateTime!
-  id: ID!
-  inputText: String!
-  order: Int!
-  outputText: String!
-  problem: PolygonProblem!
-  problemId: Int!
-}
-
-type PolygonSampleAvgAggregate {
-  id: Float
-  order: Float
-  problemId: Float
-}
-
-type PolygonSampleCountAggregate {
-  _all: Int!
-  createTime: Int!
-  id: Int!
-  inputText: Int!
-  order: Int!
-  outputText: Int!
-  problemId: Int!
-}
-
-type PolygonSampleMaxAggregate {
-  createTime: DateTime
-  id: Int
-  inputText: String
-  order: Int
-  outputText: String
-  problemId: Int
-}
-
-type PolygonSampleMinAggregate {
-  createTime: DateTime
-  id: Int
-  inputText: String
-  order: Int
-  outputText: String
-  problemId: Int
-}
-
-type PolygonSampleSumAggregate {
-  id: Int
-  order: Int
-  problemId: Int
-}
-
-type PolygonSolution {
-  createTime: DateTime!
-  fileName: String!
-  filePath: String!
-  id: ID!
-  language: Language!
-  problem: PolygonProblem!
-  problemId: Int!
-  updateTime: DateTime!
-}
-
-type PolygonSolutionAvgAggregate {
-  id: Float
-  problemId: Float
-}
-
-type PolygonSolutionCountAggregate {
-  _all: Int!
-  createTime: Int!
-  fileName: Int!
-  filePath: Int!
-  id: Int!
-  language: Int!
-  problemId: Int!
-  updateTime: Int!
-}
-
-type PolygonSolutionMaxAggregate {
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  id: Int
-  language: Language
-  problemId: Int
-  updateTime: DateTime
-}
-
-type PolygonSolutionMinAggregate {
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  id: Int
-  language: Language
-  problemId: Int
-  updateTime: DateTime
-}
-
-type PolygonSolutionSumAggregate {
-  id: Int
-  problemId: Int
-}
-
-type PolygonTestFile {
-  baseName: String!
-  createTime: DateTime!
-  fileName: String!
-  filePath: String!
-  fileSize: String!
-  fileType: TestFileType!
-  id: ID!
-  problem: PolygonProblem!
-  problemId: Int!
-}
-
-type PolygonTestFileAvgAggregate {
-  fileSize: Float
-  id: Float
-  problemId: Float
-}
-
-type PolygonTestFileCountAggregate {
-  _all: Int!
-  baseName: Int!
-  createTime: Int!
-  fileName: Int!
-  filePath: Int!
-  fileSize: Int!
-  fileType: Int!
-  id: Int!
-  problemId: Int!
-}
-
-type PolygonTestFileMaxAggregate {
-  baseName: String
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  fileSize: String
-  fileType: TestFileType
-  id: Int
-  problemId: Int
-}
-
-type PolygonTestFileMinAggregate {
-  baseName: String
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  fileSize: String
-  fileType: TestFileType
-  id: Int
-  problemId: Int
-}
-
-type PolygonTestFileSumAggregate {
-  fileSize: String
-  id: Int
-  problemId: Int
-}
-
-type PolygonTool {
-  createTime: DateTime!
-  fileName: String!
-  filePath: String!
-  id: ID!
-  problem: PolygonProblem!
-  problemId: Int!
-  toolType: ToolType!
-  updateTime: DateTime!
-}
-
-type PolygonToolAvgAggregate {
-  id: Float
-  problemId: Float
-}
-
-type PolygonToolCountAggregate {
-  _all: Int!
-  createTime: Int!
-  fileName: Int!
-  filePath: Int!
-  id: Int!
-  problemId: Int!
-  toolType: Int!
-  updateTime: Int!
-}
-
-type PolygonToolMaxAggregate {
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  id: Int
-  problemId: Int
-  toolType: ToolType
-  updateTime: DateTime
-}
-
-type PolygonToolMinAggregate {
-  createTime: DateTime
-  fileName: String
-  filePath: String
-  id: Int
-  problemId: Int
-  toolType: ToolType
-  updateTime: DateTime
-}
-
-type PolygonToolSumAggregate {
-  id: Int
-  problemId: Int
-}
-
 type Position {
   column: Int!
   line: Int!
@@ -3110,6 +3599,7 @@ type Problem {
   acceptedRate: Float!
   announcement: [Announcement!]
   assignmentProblem: [AssignmentProblem!]
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
   contestProblem: [ContestProblem!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -3175,6 +3665,7 @@ type ProblemCount {
   ContestQnA: Int!
   announcement: Int!
   assignmentProblem: Int!
+  blueprintAssignmentProblem: Int!
   contestProblem: Int!
   courseQnA: Int!
   problemTag: Int!
@@ -3472,6 +3963,7 @@ type ProblemWithIsVisible {
   acceptedRate: Float!
   announcement: [Announcement!]
   assignmentProblem: [AssignmentProblem!]
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
   contestProblem: [ContestProblem!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -3606,6 +4098,8 @@ type Query {
   getAssignmentSubmissions(cursor: Int, groupId: Int!, input: GetAssignmentSubmissionsInput!, order: String, take: Int = 10): [AssignmentSubmission!]!
   getAssignments(cursor: Int, groupId: Int!, isExercise: Boolean, take: Int! = 10): [AssignmentWithParticipants!]!
   getAssignmentsByProblemId(problemId: Int!): AssignmentsGroupedByStatus!
+  getBlueprintCourse(blueprintCourseId: Int!): BlueprintCourseDetailOutput!
+  getBlueprintCourses: [BlueprintCourseListItemOutput!]!
   getCheckRequests(assignmentId: Int!, groupId: Int!, problemId: Int!): [CheckRequest!]!
   getCheckResultDetails(groupId: Int!, resultId: Int!): GetCheckResultDetailOutput!
   getCluster(clusterId: Int!, groupId: Int!): GetClusterOutput!
@@ -3696,6 +4190,20 @@ input ScoreWeights {
 
   """점수 가중치 분자"""
   scoreWeightNumerator: Int
+}
+
+type SectionCourseInfoOutput {
+  blueprintCourseId: Int
+  classNum: Int
+  courseNum: String!
+  email: String
+  groupId: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  website: String
+  week: Int!
 }
 
 input Snippet {
@@ -4268,6 +4776,18 @@ input UpdateAssignmentProblemRecordInput {
   userId: Int!
 }
 
+input UpdateBlueprintCourseInput {
+  courseNum: String
+  courseTitle: String
+  email: String
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  website: String
+  week: Int
+}
+
 input UpdateContestInput {
   description: String
   enableCopyPaste: Boolean
@@ -4410,6 +4930,12 @@ input UploadFileInput {
   file: Upload!
 }
 
+input UploadMandeuldangToolInput {
+  file: Upload!
+  problemId: Int!
+  toolType: ToolType!
+}
+
 input UploadTestcaseZipInput {
   file: Upload!
   problemId: Int!
@@ -4426,12 +4952,19 @@ type User {
   CheckRequest: [CheckRequest!]
   CourseNotice: [CourseNotice!]
   CourseNoticeComment: [CourseNoticeComment!]
+  MandeuldangApprovalRequests: [MandeuldangApprovalRequest!]
+  MandeuldangCollaborations: [MandeuldangCollaborator!]
+  MandeuldangProblems: [MandeuldangProblem!]
+  MandeuldangReviewedApprovals: [MandeuldangApprovalRequest!]
+  MandeuldangRunRequests: [MandeuldangRunRequest!]
   NotificationRecord: [NotificationRecord!]
   PushSubscription: [PushSubscription!]
   UpdateHistory: [UpdateHistory!]
   _count: UserCount!
   assignment: [Assignment!]
   assignmentRecord: [AssignmentRecord!]
+  blueprintAssignment: [BlueprintAssignment!]
+  blueprintCourse: [BlueprintCourse!]
   canCreateContest: Boolean!
   canCreateCourse: Boolean!
   college: String
@@ -4448,10 +4981,6 @@ type User {
   lastLogin: DateTime
   major: String
   notice: [Notice!]
-  polygonApprovalRequests: [PolygonApprovalRequest!]
-  polygonCollaborations: [PolygonCollaborator!]
-  polygonProblems: [PolygonProblem!]
-  polygonReviewedApprovals: [PolygonApprovalRequest!]
   problem: [Problem!]
   role: Role!
   studentId: String!
@@ -4570,11 +5099,18 @@ type UserCount {
   CheckRequest: Int!
   CourseNotice: Int!
   CourseNoticeComment: Int!
+  MandeuldangApprovalRequests: Int!
+  MandeuldangCollaborations: Int!
+  MandeuldangProblems: Int!
+  MandeuldangReviewedApprovals: Int!
+  MandeuldangRunRequests: Int!
   NotificationRecord: Int!
   PushSubscription: Int!
   UpdateHistory: Int!
   assignment: Int!
   assignmentRecord: Int!
+  blueprintAssignment: Int!
+  blueprintCourse: Int!
   contest: Int!
   contestRecord: Int!
   createdCourseQnAComments: Int!
@@ -4583,10 +5119,6 @@ type UserCount {
   createdQnAs: Int!
   file: Int!
   notice: Int!
-  polygonApprovalRequests: Int!
-  polygonCollaborations: Int!
-  polygonProblems: Int!
-  polygonReviewedApprovals: Int!
   problem: Int!
   submission: Int!
   testSubmission: Int!

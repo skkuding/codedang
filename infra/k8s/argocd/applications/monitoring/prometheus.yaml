@@ -41,6 +41,9 @@ spec:
         - repoURL: https://github.com/skkuding/codedang
           targetRevision: '{{.branch}}'
           ref: codedang
+        - repoURL: https://github.com/skkuding/codedang
+          targetRevision: '{{.branch}}'
+          path: infra/k8s/monitoring/prometheus/alertmanager
       destination:
         name: '{{.env}}'
         namespace: monitoring-prometheus

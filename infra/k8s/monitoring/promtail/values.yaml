@@ -71,10 +71,15 @@ config:
           labels:
             job: systemd-journal
           matches: >-
-            _SYSTEMD_UNIT=k3s.service
-            _SYSTEMD_UNIT=k3s-agent.service
+            _SYSTEMD_UNIT=init.scope
+            _SYSTEMD_UNIT=systemd-journald.service
+            _SYSTEMD_UNIT=kubelet.service
             _SYSTEMD_UNIT=containerd.service
             _SYSTEMD_UNIT=systemd-logind.service
+            _SYSTEMD_UNIT=iscsid.service
+            _SYSTEMD_UNIT=NetworkManager.service
+            _SYSTEMD_UNIT=networking.service
+            _SYSTEMD_UNIT=systemd-timesyncd.service
         relabel_configs:
           - source_labels: ['__journal__systemd_unit']
             target_label: unit

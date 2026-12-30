@@ -1,0 +1,67 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: global
+  namespace: monitoring-prometheus
+spec:
+  route:
+    # severity 포함: critical 과 warning 이 한 메시지로 합쳐져 가려지지 않게
+    groupBy: ['namespace', 'alertname', 'severity']
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    receiver: discord
+    routes:
+      # TODO: send Watchdog to Sentry Crons as an external heartbeat
+      - matchers:
+          - name: alertname
+            value: Watchdog
+            matchType: '='
+        receiver: 'null'
+  # kube-prometheus-stack 기본 inhibit_rules. (주의: 생략시 적용X)
+  inhibitRules:
+    # critical 이 울리면 같은 알림의 warning·info 는 보내지 않음
+    - sourceMatch:
+        - name: severity
+          value: critical
+          matchType: '='
+      targetMatch:
+        - name: severity
+          value: warning|info
+          matchType: '=~'
+      equal: ['namespace', 'alertname']
+    # warning 이 울리면 같은 알림의 info 는 보내지 않음
+    - sourceMatch:
+        - name: severity
+          value: warning
+          matchType: '='
+      targetMatch:
+        - name: severity
+          value: info
+          matchType: '='
+      equal: ['namespace', 'alertname']
+    # warning·critical 이 없는 namespace 의 info 알림은 보내지 않음
+    - sourceMatch:
+        - name: alertname
+          value: InfoInhibitor
+          matchType: '='
+      targetMatch:
+        - name: severity
+          value: info
+          matchType: '='
+      equal: ['namespace']
+    # 위 규칙용 InfoInhibitor 자체는 보내지 않음
+    - targetMatch:
+        - name: alertname
+          value: InfoInhibitor
+          matchType: '='
+  receivers:
+    # 보낼 곳이 없는 receiver: 위 Watchdog route 가 알림을 버리는 데 씀
+    - name: 'null'
+    - name: discord
+      discordConfigs:
+        # monitoring-grafana 의 원본을 reflector 가 이 namespace 로 복제
+        - apiURL:
+            name: discord-webhook
+            key: DISCORD_WEBHOOK_URL
+          sendResolved: true
