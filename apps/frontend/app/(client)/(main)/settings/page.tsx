@@ -2,12 +2,11 @@
 
 import { allMajors } from '@/libs/constants'
 import { cn } from '@/libs/utils'
-import invisibleIcon from '@/public/icons/invisible.svg'
-import visibleIcon from '@/public/icons/visible.svg'
+import InvisibleIcon from '@/public/icons/invisible.svg'
+import VisibleIcon from '@/public/icons/visible.svg'
 import type { SettingsFormat } from '@/types/type'
 import { valibotResolver } from '@hookform/resolvers/valibot'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import Image from 'next/image'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -20,6 +19,7 @@ import { DeleteAccountSection } from './_components/DeleteAccountSection'
 import { EmailVerificationSection } from './_components/EmailVerificationSection'
 import { NicknameSection } from './_components/NicknameSection'
 import { ProfilePhotoSection } from './_components/ProfilePhotoSection'
+import { PushNotificationSection } from './_components/PushNotificationSection'
 import { SettingsProvider } from './_components/context'
 import { useCheckPassword } from './_libs/hooks/useCheckPassword'
 import { getSchema } from './_libs/schemas'
@@ -166,8 +166,8 @@ export default function Page() {
       !isSamePassword) ||
     (Boolean(realName) &&
       realName !== (defaultProfileValues.userProfile?.realName ?? '')) ||
-    majorValue !== defaultProfileValues.major ||
-    collegeValue !== defaultProfileValues.college ||
+    majorValue !== (defaultProfileValues.major ?? '') ||
+    collegeValue !== (defaultProfileValues.college ?? '') ||
     Boolean(nickname && nickname !== defaultProfileValues.nickname)
 
   useEffect(() => {
@@ -196,10 +196,10 @@ export default function Page() {
     if (data.realName !== defaultProfileValues.userProfile?.realName) {
       updatePayload.realName = data.realName
     }
-    if (majorValue !== defaultProfileValues.major) {
+    if (majorValue !== (defaultProfileValues.major ?? '')) {
       updatePayload.major = majorValue
     }
-    if (collegeValue !== defaultProfileValues.college) {
+    if (collegeValue !== (defaultProfileValues.college ?? '')) {
       updatePayload.college = collegeValue
     }
     if (isPasswordCorrect && isPasswordsMatch && !isSamePassword) {
@@ -347,7 +347,6 @@ export default function Page() {
               </div>
             </section>
 
-<<<<<<< HEAD
             <section className="flex flex-col gap-5">
               <h2 className="text-2xl font-semibold leading-[1.3] tracking-[-0.72px]">
                 이메일 인증
@@ -361,6 +360,13 @@ export default function Page() {
               </h2>
               <EmailNotificationSection />
             </section> */}
+
+            <section className="flex flex-col gap-5">
+              <h2 className="text-2xl font-semibold leading-[1.3] tracking-[-0.72px]">
+                푸시 알림
+              </h2>
+              <PushNotificationSection />
+            </section>
 
             <section className="flex flex-col gap-5">
               <h2 className="text-2xl font-semibold leading-[1.3] tracking-[-0.72px]">
@@ -390,12 +396,11 @@ export default function Page() {
                         className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
                         onClick={() => setPasswordShow((v) => !v)}
                       >
-                        <Image
-                          src={passwordShow ? visibleIcon : invisibleIcon}
-                          alt=""
-                          width={20}
-                          height={20}
-                        />
+                        {passwordShow ? (
+                          <VisibleIcon className="text-color-blue-60 size-5" />
+                        ) : (
+                          <InvisibleIcon className="size-5 text-[#333333]" />
+                        )}
                       </button>
                     </div>
                     <button
@@ -444,12 +449,11 @@ export default function Page() {
                       className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
                       onClick={() => setNewPasswordShow((v) => !v)}
                     >
-                      <Image
-                        src={newPasswordShow ? visibleIcon : invisibleIcon}
-                        alt=""
-                        width={20}
-                        height={20}
-                      />
+                      {newPasswordShow ? (
+                        <VisibleIcon className="text-color-blue-60 size-5" />
+                      ) : (
+                        <InvisibleIcon className="size-5 text-[#333333]" />
+                      )}
                     </button>
                   </div>
                   {isSamePassword && (
@@ -489,12 +493,11 @@ export default function Page() {
                       className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
                       onClick={() => setConfirmPasswordShow((v) => !v)}
                     >
-                      <Image
-                        src={confirmPasswordShow ? visibleIcon : invisibleIcon}
-                        alt=""
-                        width={20}
-                        height={20}
-                      />
+                      {confirmPasswordShow ? (
+                        <VisibleIcon className="text-color-blue-60 size-5" />
+                      ) : (
+                        <InvisibleIcon className="size-5 text-[#333333]" />
+                      )}
                     </button>
                   </div>
                   {getValues('confirmPassword') && (
@@ -541,23 +544,6 @@ export default function Page() {
             <DeleteAccountSection />
           </div>
         </div>
-=======
-          {/* Name */}
-          <NameSection realName={realName} />
-          {/* Student ID */}
-          <StudentIdSection />
-          {/* Major */}
-          <MajorSection />
-          {/* Push Notifications */}
-          <PushNotificationSection />
-          {/* Save Button */}
-          <SaveButton
-            saveAble={saveAble}
-            saveAbleUpdateNow={saveAbleUpdateNow}
-            onSubmitClick={onSubmitClick}
-          />
-        </form>
->>>>>>> origin/main
       </SettingsProvider>
 
       <ConfirmModal
