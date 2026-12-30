@@ -25,7 +25,7 @@ resource "sentry_cron_monitor" "node" {
   project      = sentry_project.infra.slug
   # The DaemonSet builds this slug from the node name.
   slug        = "node-${each.key}"
-  name        = "[${local.environment_labels[each.value.environment]}] 서버 ${each.key} 살아 있음"
+  name        = "[${local.environment_labels[each.value.environment]}] 서버 ${each.key} 생존 확인"
   description = "서버 ${each.key} 가 1분마다 보내는 신호가 3번 연속 오지 않으면 장애로 봅니다. 서버가 꺼졌거나, 학교 인터넷이 끊겼거나, 신호를 보내는 파드(node-heartbeat)가 그 서버에서 돌지 않는 경우입니다."
 
   owner = {
