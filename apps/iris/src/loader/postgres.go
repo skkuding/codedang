@@ -289,6 +289,34 @@ func (p *Postgres) DeletePending(ctx context.Context, ids []int) ([]int, error) 
 	return deleted, nil
 }
 
+// GetActiveIds returns the ids of testcases that are not outdated.
+func (p *Postgres) GetActiveIds(ctx context.Context, problemId string) ([]int, error) {
+	rows, err := p.client.QueryContext(
+		ctx,
+		`SELECT id FROM public.problem_testcase
+		 WHERE problem_id = $1 AND is_outdated = false
+		 ORDER BY id`,
+		problemId,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get active testcase ids: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to read active testcase id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to get active testcase ids: %w", err)
+	}
+	return ids, nil
+}
+
 func (p *Postgres) Get(ctx context.Context, key string, eType ElementType) ([]ElementOut, error) {
 	const base = `SELECT id, input, output, is_hidden_testcase
 FROM public.problem_testcase

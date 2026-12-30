@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -52,36 +51,8 @@ func NewS3Manager(bucket string) (*S3Manager, error) {
 	return &S3Manager{client: client, bucket: bucket}, nil
 }
 
-func (s *S3Manager) Get(problemId string) ([]ElementOut, error) {
-	output, err := s.client.ListObjectsV2(context.TODO(), &s3.ListObjectsV2Input{
-		Bucket: aws.String(s.bucket),
-		Prefix: aws.String(problemId + "/"),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to list objects: %w", err)
-	}
-
-	// Assume that the directory structure of the S3 bucket is as follows:
-	// <problemId>/
-	//   ├── <testcaseId>.in
-	//   ├── <testcaseId>.out
-	//   └── ...
-	//
-	// Since ElementOut contains input and output both, we need to read both at the same time
-	// and return them as a single element. For this, we will parse file names and get the list
-	// of testcaseIds.
-	var testcaseIds []string
-	for _, obj := range output.Contents {
-		if obj.Key != nil {
-			// filename: <problemId>/<testcaseId>.in
-			fileName := *obj.Key
-			if len(fileName) > 3 && fileName[len(fileName)-3:] == ".in" {
-				id := fileName[len(problemId)+1 : len(fileName)-3]
-				testcaseIds = append(testcaseIds, id)
-			}
-		}
-	}
-
+// Get reads only the testcases in testcaseIds.
+func (s *S3Manager) Get(problemId string, testcaseIds []int) ([]ElementOut, error) {
 	if len(testcaseIds) == 0 {
 		return nil, fmt.Errorf("no testcases found for problemId: %s", problemId)
 	}
@@ -91,9 +62,9 @@ func (s *S3Manager) Get(problemId string) ([]ElementOut, error) {
 
 	// Process each testcase in a goroutine
 	for _, id := range testcaseIds {
-		go func(id string, resultChan chan<- ElementOut, errChan chan<- error) {
-			inKey := problemId + "/" + id + ".in"
-			outKey := problemId + "/" + id + ".out"
+		go func(id int, resultChan chan<- ElementOut, errChan chan<- error) {
+			inKey := fmt.Sprintf("%s/%d.in", problemId, id)
+			outKey := fmt.Sprintf("%s/%d.out", problemId, id)
 
 			outputInFile, err := s.client.GetObject(context.TODO(), &s3.GetObjectInput{
 				Bucket: aws.String(s.bucket),
@@ -127,12 +98,6 @@ func (s *S3Manager) Get(problemId string) ([]ElementOut, error) {
 				return
 			}
 
-			idInt, err := strconv.Atoi(id)
-			if err != nil {
-				errChan <- fmt.Errorf("failed to convert id to int: %w", err)
-				return
-			}
-
 			outputInTags, err := s.client.GetObjectTagging(context.TODO(), &s3.GetObjectTaggingInput{
 				Bucket: aws.String(s.bucket),
 				Key:    aws.String(inKey),
@@ -151,7 +116,7 @@ func (s *S3Manager) Get(problemId string) ([]ElementOut, error) {
 			}
 
 			resultChan <- ElementOut{
-				Id:     idInt,
+				Id:     id,
 				In:     string(bodyIn),
 				Out:    string(bodyOut),
 				Hidden: isHidden,

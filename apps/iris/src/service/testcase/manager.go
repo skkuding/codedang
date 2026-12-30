@@ -14,16 +14,22 @@ type TestcaseReader interface {
 	GetTestcase(ctx context.Context, problemId string, testcaseFilter TestcaseFilterCode) (Testcase, error)
 }
 
+type TestcaseIdReader interface {
+	GetTestcaseByIds(problemId string, ids []int) (Testcase, error)
+}
+
 type TestcaseWriter interface {
 	SaveTestcase(ctx context.Context, problemId string, hidden bool, data []loader.ElementIn) ([]int, error)
 }
 
 type TestcaseManager interface {
 	TestcaseReader
+	TestcaseIdReader
 	TestcaseWriter
 }
 
 type testcaseDatabase interface {
+	GetActiveIds(ctx context.Context, problemId string) ([]int, error)
 	Get(ctx context.Context, key string, eType loader.ElementType) ([]loader.ElementOut, error)
 	SavePending(ctx context.Context, elements []loader.ElementIn) ([]int, error)
 	Activate(ctx context.Context, problemID int, ids []int) error
@@ -31,7 +37,7 @@ type testcaseDatabase interface {
 }
 
 type testcaseObjectStore interface {
-	Get(problemId string) ([]loader.ElementOut, error)
+	Get(problemId string, testcaseIds []int) ([]loader.ElementOut, error)
 	Put(ctx context.Context, problemId int, id int, element loader.ElementIn) error
 	Delete(ctx context.Context, problemId int, ids []int) error
 }
@@ -182,7 +188,12 @@ func (t *testcaseManager) discardPending(ctx context.Context, problemID int, ids
 }
 
 func (t *testcaseManager) GetTestcase(ctx context.Context, problemId string, testcaseFilter TestcaseFilterCode) (Testcase, error) {
-	data, err := t.s3Manager.Get(problemId)
+	activeIds, err := t.database.GetActiveIds(ctx, problemId)
+	if err != nil {
+		return Testcase{}, fmt.Errorf("GetTestcase: %w", err)
+	}
+
+	data, err := t.s3Manager.Get(problemId, activeIds)
 	if err != nil {
 		switch testcaseFilter {
 		case ALL:
@@ -226,4 +237,13 @@ func (t *testcaseManager) GetTestcase(ctx context.Context, problemId string, tes
 	}
 
 	return testcase, nil
+}
+
+// GetTestcaseByIds returns the given testcases even if they are pending.
+func (t *testcaseManager) GetTestcaseByIds(problemId string, ids []int) (Testcase, error) {
+	data, err := t.s3Manager.Get(problemId, ids)
+	if err != nil {
+		return Testcase{}, fmt.Errorf("GetTestcaseByIds: %w", err)
+	}
+	return Testcase{Elements: data}, nil
 }

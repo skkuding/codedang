@@ -310,3 +310,35 @@ func TestPostgresGet_IterationError(t *testing.T) {
 	require.EqualError(t, err, "database fetch error: row iteration failed")
 	require.Nil(t, got)
 }
+
+const postgresGetActiveIdsQuery = `
+	SELECT id FROM public.problem_testcase
+	WHERE problem_id = $1 AND is_outdated = false
+	ORDER BY id
+`
+
+func TestPostgresGetActiveIds(t *testing.T) {
+	p, mock := newPostgresGetTest(t)
+	mock.ExpectQuery(postgresGetActiveIdsQuery).
+		WithArgs("42").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10).AddRow(20)).
+		RowsWillBeClosed()
+
+	got, err := p.GetActiveIds(context.Background(), "42")
+
+	require.NoError(t, err)
+	require.Equal(t, []int{10, 20}, got)
+}
+
+func TestPostgresGetActiveIds_QueryError(t *testing.T) {
+	p, mock := newPostgresGetTest(t)
+	wantErr := errors.New("query failed")
+	mock.ExpectQuery(postgresGetActiveIdsQuery).
+		WithArgs("42").
+		WillReturnError(wantErr)
+
+	got, err := p.GetActiveIds(context.Background(), "42")
+
+	require.ErrorIs(t, err, wantErr)
+	require.Nil(t, got)
+}
