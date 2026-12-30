@@ -336,4 +336,39 @@ describe('AuthService', () => {
       expect(setSpy.calledTwice).to.be.true
     })
   })
+
+  describe('socialLink', () => {
+    it('passes optional OAuth token metadata to userService.createUserOAuth', async () => {
+      const expiresAt = new Date('2027-01-01T00:00:00.000Z')
+      const tokenData = {
+        accessToken: 'oauth-access-token',
+        refreshToken: 'oauth-refresh-token',
+        idToken: null,
+        tokenType: 'bearer',
+        scope: 'read:user',
+        accessTokenExpiresTime: expiresAt
+      }
+      const createUserOAuthStub = stub().resolves()
+      service['userService'].createUserOAuth = createUserOAuthStub
+      service['prisma'].userOAuth = {
+        findUnique: stub().resolves(null)
+      }
+      stub(service, 'verifyOAuthToken').resolves({
+        oauthId: 'github-456',
+        provider: 'github',
+        ...tokenData
+      })
+
+      await service.socialLink(user.id, { oauthToken: 'signed-oauth-token' })
+
+      expect(
+        createUserOAuthStub.calledOnceWithExactly(
+          user.id,
+          'github',
+          'github-456',
+          tokenData
+        )
+      ).to.be.true
+    })
+  })
 })
