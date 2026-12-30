@@ -705,6 +705,7 @@ export class AssignmentService {
           const newAssignment = await tx.assignment.create({
             data: {
               ...assignmentDataToCopy,
+              blueprintAssignmentId: null,
               title: 'Copy of ' + title,
               createdById: userId,
               groupId,
