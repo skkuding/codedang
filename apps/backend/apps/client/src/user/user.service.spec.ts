@@ -744,12 +744,7 @@ describe('UserService', () => {
         provider: Provider.kakao,
         ...tokenData
       })
-      const createUserOAuthStub = stub(service, 'createUserOAuth').resolves({
-        id: 'kakao-123',
-        userId: user.id,
-        provider: Provider.kakao,
-        ...tokenData
-      })
+      const createUserOAuthStub = stub(service, 'createUserOAuth').resolves()
 
       await service.signUp(authRequestObject, validDto)
 
