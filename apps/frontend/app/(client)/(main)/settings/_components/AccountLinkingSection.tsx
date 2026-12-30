@@ -68,7 +68,8 @@ export function AccountLinkingSection() {
       const link = async () => {
         try {
           await safeFetcherWithAuth.post('auth/social-link', {
-            json: { oauthToken }
+            json: { oauthToken },
+            credentials: 'include'
           })
           toast.success('카카오 계정이 연결되었습니다')
           setLocallyLinked((prev) => new Set([...prev, 'kakao']))

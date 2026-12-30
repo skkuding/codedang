@@ -17,6 +17,17 @@ export const REFRESH_TOKEN_COOKIE_OPTIONS = {
 }
 export const EMAIL_AUTH_EXPIRE_TIME = 5 * SECONDS_PER_MINUTE
 export const OAUTH_TOKEN_EXPIRE_TIME = 30 * SECONDS_PER_MINUTE
+export const OAUTH_STATE_COOKIE = 'oauth_state'
+export const OAUTH_STATE_COOKIE_OPTIONS = {
+  // Covers the provider login (up to one lifetime) and the issued oauthToken's lifetime
+  maxAge: 2 * 1000 * OAUTH_TOKEN_EXPIRE_TIME,
+  httpOnly: true,
+  // Lax is required because the provider redirects back from another site
+  sameSite: 'lax' as const,
+  secure:
+    process.env.APP_ENV === 'production' || process.env.APP_ENV === 'stage',
+  path: '/'
+}
 
 /** Cache Expiration Settings (in milliseconds) */
 export const PUBLICIZING_REQUEST_EXPIRE_TIME = 7 * SECONDS_PER_DAY * 1000

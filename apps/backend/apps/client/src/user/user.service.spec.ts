@@ -11,11 +11,16 @@ import type { Request } from 'express'
 import { Exception } from 'handlebars'
 import { ExtractJwt } from 'passport-jwt'
 import { stub, spy, fake, type SinonStub, type SinonSpy } from 'sinon'
-import { type AuthenticatedRequest, JwtAuthService } from '@libs/auth'
+import {
+  type AuthenticatedRequest,
+  createOAuthBinding,
+  JwtAuthService
+} from '@libs/auth'
 import {
   emailAuthenticationPinCacheKey,
   emailSendCountCacheKey
 } from '@libs/cache'
+import { OAUTH_STATE_COOKIE } from '@libs/constants'
 import {
   ConflictFoundException,
   DuplicateFoundException,
@@ -320,6 +325,40 @@ describe('UserService', () => {
         service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
       ).to.be.rejectedWith(DuplicateFoundException)
       expect(createPinAndSendEmailSpy.called).to.be.false
+    })
+
+    it('should create pin and send email to non-skku email', async () => {
+      db.user.findUnique.resolves(null)
+
+      await service.sendPinForRegisterNewEmail(
+        { email: 'example@example.com' },
+        IP
+      )
+      expect(createPinAndSendEmailSpy.calledOnceWith('example@example.com')).to
+        .be.true
+    })
+
+    it('should not create pin and send email if limit exceeded', async () => {
+      db.user.findUnique.resolves(null)
+      redisEvalStub.resolves(2)
+
+      await expect(
+        service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
+      ).to.be.rejectedWith(TooManyRequestsException)
+      expect(createPinAndSendEmailSpy.called).to.be.false
+    })
+
+    it('should use send limits from config', async () => {
+      db.user.findUnique.resolves(null)
+      const configGet = stub(configService, 'get') as SinonStub
+      configGet.withArgs('EMAIL_AUTH_PIN_SEND_COOLDOWN_SECONDS').returns('30')
+      configGet.withArgs('EMAIL_AUTH_PIN_SEND_HOURLY_LIMIT').returns('1')
+      redisEvalStub.onSecondCall().resolves(2)
+
+      await expect(
+        service.sendPinForRegisterNewEmail(emailAuthJwtPayload, IP)
+      ).to.be.rejectedWith(TooManyRequestsException)
+      expect(redisEvalStub.firstCall.args[1].arguments).to.deep.equal(['30000'])
     })
   })
 
@@ -657,6 +696,32 @@ describe('UserService', () => {
       expect(createUserSpy.calledOnce).to.be.true
       expect(createUserProfileSpy.calledOnce).to.be.true
     })
+
+    for (const [name, state, linked] of [
+      ['link the OAuth account for the browser that started it', 'state', true],
+      ['not link the OAuth account for another browser', 'other', false]
+    ] as const) {
+      it(`should ${name}`, async () => {
+        db.user.findUnique.resolves(null)
+        stub(service['jwtService'], 'verifyAsync').resolves({
+          oauthId: 'kakao-id',
+          provider: Provider.kakao,
+          binding: createOAuthBinding('state')
+        } as never)
+        const createUserOAuthStub = stub(service, 'createUserOAuth')
+
+        const ret = await service.signUp(
+          {
+            ...authRequestObject,
+            cookies: { [OAUTH_STATE_COOKIE]: state }
+          } as unknown as Request,
+          { ...signUpDto, oauthToken: 'token' }
+        )
+
+        expect(ret).to.deep.equal(user)
+        expect(createUserOAuthStub.called).to.equal(linked)
+      })
+    }
 
     it('should delete pin', async () => {
       await service.signUp(authRequestObject, signUpDto)

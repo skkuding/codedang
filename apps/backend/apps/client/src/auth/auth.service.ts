@@ -9,7 +9,12 @@ import { AxiosError } from 'axios'
 import { Cache } from 'cache-manager'
 import type { Response } from 'express'
 import { randomUUID } from 'node:crypto'
-import { JwtAuthService, type JwtPayload } from '@libs/auth'
+import {
+  createOAuthBinding,
+  isOAuthBindingValid,
+  JwtAuthService,
+  type JwtPayload
+} from '@libs/auth'
 import { refreshTokenCacheKey } from '@libs/cache'
 import {
   ACCESS_TOKEN_EXPIRE_TIME,
@@ -174,8 +179,12 @@ export class AuthService {
     )
   }
 
-  async socialLink(userId: number, dto: SocialLinkDto) {
-    const { oauthId, provider } = await this.verifyOAuthToken(dto.oauthToken)
+  async socialLink(userId: number, dto: SocialLinkDto, oauthState?: string) {
+    const { oauthId, provider, binding } = await this.verifyOAuthToken(
+      dto.oauthToken
+    )
+    if (!isOAuthBindingValid(binding, oauthState))
+      throw new InvalidJwtTokenException('OAuth token issued to other browser')
 
     const existingProvider = await this.prisma.userOAuth.findUnique({
       where: {
@@ -306,7 +315,7 @@ export class AuthService {
     )
   }
 
-  async kakaoLogin(kakaoUser: KakaoUser) {
+  async kakaoLogin(kakaoUser: KakaoUser, oauthState: string) {
     const { kakaoId } = kakaoUser
 
     const userOAuth = await this.prisma.userOAuth.findUnique({
@@ -321,7 +330,11 @@ export class AuthService {
 
     if (!userOAuth) {
       const oauthToken = await this.jwtService.signAsync(
-        { oauthId: kakaoId, provider: 'kakao' } satisfies OAuthTokenPayload,
+        {
+          oauthId: kakaoId,
+          provider: 'kakao',
+          binding: createOAuthBinding(oauthState)
+        } satisfies OAuthTokenPayload,
         { expiresIn: OAUTH_TOKEN_EXPIRE_TIME }
       )
       return {
@@ -349,7 +362,7 @@ export class AuthService {
     return { jwtTokens }
   }
 
-  async kakaoLink(kakaoUser: KakaoUser) {
+  async kakaoLink(kakaoUser: KakaoUser, oauthState: string) {
     const { kakaoId } = kakaoUser
 
     const userOAuth = await this.prisma.userOAuth.findUnique({
@@ -367,7 +380,11 @@ export class AuthService {
     }
 
     const oauthToken = await this.jwtService.signAsync(
-      { oauthId: kakaoId, provider: 'kakao' } satisfies OAuthTokenPayload,
+      {
+        oauthId: kakaoId,
+        provider: 'kakao',
+        binding: createOAuthBinding(oauthState)
+      } satisfies OAuthTokenPayload,
       { expiresIn: OAUTH_TOKEN_EXPIRE_TIME }
     )
     return { oauthToken }

@@ -15,7 +15,12 @@ import { Cache } from 'cache-manager'
 import { randomInt } from 'crypto'
 import type { Request } from 'express'
 import { ExtractJwt } from 'passport-jwt'
-import { type AuthenticatedRequest, JwtAuthService } from '@libs/auth'
+import {
+  type AuthenticatedRequest,
+  getOAuthState,
+  isOAuthBindingValid,
+  JwtAuthService
+} from '@libs/auth'
 import {
   emailAuthenticationPinCacheKey,
   emailSendCountCacheKey
@@ -227,11 +232,6 @@ export class UserService {
     { email }: UserEmailDto,
     ip: string
   ): Promise<string> {
-    if (!email.endsWith('@skku.edu')) {
-      this.logger.debug('invalid email domain', { email })
-      throw new UnprocessableDataException('Only @skku.edu emails are allowed')
-    }
-
     // Count before the duplicate check so account existence cannot be probed without limit.
     await this.enforcePinSendLimit(email, ip)
 
@@ -631,11 +631,16 @@ export class UserService {
 
     if (signUpDto.oauthToken) {
       try {
-        const { oauthId, provider } =
+        const { oauthId, provider, binding } =
           await this.jwtService.verifyAsync<OAuthTokenPayload>(
             signUpDto.oauthToken,
             { secret: this.config.get('JWT_SECRET') }
           )
+        if (!isOAuthBindingValid(binding, getOAuthState(req))) {
+          throw new InvalidJwtTokenException(
+            'OAuth token issued to other browser'
+          )
+        }
         await this.createUserOAuth(user.id, provider, oauthId)
       } catch (error) {
         this.logger.warn(

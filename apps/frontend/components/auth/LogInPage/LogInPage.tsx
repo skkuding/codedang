@@ -114,7 +114,8 @@ export function LogInPage() {
         if (oauthToken) {
           try {
             await safeFetcherWithAuth.post('auth/social-link', {
-              json: { oauthToken }
+              json: { oauthToken },
+              credentials: 'include'
             })
             clearOauthToken()
             justLinkedSocial = true

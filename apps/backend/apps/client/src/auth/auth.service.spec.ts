@@ -11,7 +11,7 @@ import type { Cache } from 'cache-manager'
 import { expect } from 'chai'
 import type Sinon from 'sinon'
 import { stub } from 'sinon'
-import { JwtAuthService } from '@libs/auth'
+import { createOAuthBinding, JwtAuthService } from '@libs/auth'
 import { refreshTokenCacheKey } from '@libs/cache'
 import {
   EntityNotExistException,
@@ -93,6 +93,49 @@ describe('AuthService', () => {
 
   it('should be defined', () => {
     expect(service).to.be.ok
+  })
+
+  describe('socialLink', () => {
+    const createUserOAuth = stub().resolves()
+
+    beforeEach(() => {
+      createUserOAuth.resetHistory()
+      service['userService'] = { ...userMock, createUserOAuth }
+      service['prisma'] = { userOAuth: { findUnique: stub().resolves(null) } }
+      service['config'] = { get: () => 'secret' }
+      service['jwtService'] = new JwtService({ secret: 'secret' })
+    })
+
+    it('should link the account for the browser that started OAuth', async () => {
+      const dto = await service.kakaoLink({ kakaoId: 'kakao-id' }, 'state')
+
+      await service.socialLink(user.id, dto, 'state')
+
+      expect(createUserOAuth.calledOnceWith(user.id, 'kakao', 'kakao-id')).to.be
+        .true
+    })
+
+    for (const state of ['other', undefined]) {
+      it(`should reject a copied token when the browser state is ${state}`, async () => {
+        for (const issue of ['kakaoLink', 'kakaoLogin']) {
+          const dto = await service[issue]({ kakaoId: 'kakao-id' }, 'state')
+          await expect(
+            service.socialLink(user.id, dto, state)
+          ).to.be.rejectedWith(InvalidJwtTokenException)
+        }
+        expect(createUserOAuth.called).to.be.false
+      })
+    }
+
+    it('should not expose the browser state in the token', async () => {
+      const { oauthToken } = await service.kakaoLink(
+        { kakaoId: 'kakao-id' },
+        'state'
+      )
+      expect(service['jwtService'].decode(oauthToken).binding).to.equal(
+        createOAuthBinding('state')
+      )
+    })
   })
 
   describe('issueJwtTokens', () => {

@@ -18,9 +18,17 @@ import { Request, Response } from 'express'
 import {
   AuthenticatedRequest,
   AuthNotNeededIfPublic,
+  getOAuthState,
+  oauthCallbackGuard,
+  oauthStartGuard,
   type JwtTokens
 } from '@libs/auth'
-import { REFRESH_TOKEN_COOKIE_OPTIONS } from '@libs/constants'
+import {
+  OAUTH_STATE_COOKIE,
+  OAUTH_STATE_COOKIE_OPTIONS,
+  REFRESH_TOKEN_COOKIE_OPTIONS
+} from '@libs/constants'
+import { DuplicateFoundException } from '@libs/exception'
 import { AuthService } from './auth.service'
 import { LoginUserDto } from './dto/login-user.dto'
 import { SocialLinkDto } from './dto/social-link.dto'
@@ -61,15 +69,21 @@ export class AuthController {
    * 로그인된 유저의 계정에 소셜 계정을 연동함.
    * @param {SocialLinkDto} socialLinkDto - 소셜 로그인 콜백에서 발급된 oauthToken
    * @param {AuthenticatedRequest} req - 인증된 리퀘스트 객체
-   * @throws {InvalidJwtTokenException} oauthToken이 유효하지 않거나 만료된 경우
+   * @throws {InvalidJwtTokenException} oauthToken이 유효하지 않거나 만료된 경우, 또는 소셜 로그인을 시작한 브라우저의 요청이 아닌 경우
    * @throws {DuplicateFoundException} 해당 provider가 이미 연동되어 있거나, 해당 소셜 계정이 다른 유저에게 이미 연동된 경우
    */
   @Post('social-link')
   async socialLink(
     @Body() socialLinkDto: SocialLinkDto,
-    @Req() req: AuthenticatedRequest
+    @Req() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) res: Response
   ) {
-    await this.authService.socialLink(req.user.id, socialLinkDto)
+    await this.authService.socialLink(
+      req.user.id,
+      socialLinkDto,
+      getOAuthState(req)
+    )
+    res.clearCookie(OAUTH_STATE_COOKIE, OAUTH_STATE_COOKIE_OPTIONS)
   }
 
   /**
@@ -153,7 +167,7 @@ export class AuthController {
   /** Kakao Login page로 이동 */
   @AuthNotNeededIfPublic()
   @Get('kakao')
-  @UseGuards(AuthGuard('kakao'))
+  @UseGuards(oauthStartGuard('kakao'))
   async moveToKakaoLogin() {
     /* 자동으로 kakao login page로 redirection */
   }
@@ -161,10 +175,13 @@ export class AuthController {
   /** Kakao login page에서 로그인에 성공한 후 이 endpoint로 redirection */
   @AuthNotNeededIfPublic()
   @Get('kakao-callback')
-  @UseGuards(AuthGuard('kakao'))
+  @UseGuards(oauthCallbackGuard('kakao'))
   async kakaoLogin(@Res() res: Response, @Req() req: Request) {
     const kakaoUser = req.user as KakaoUser
-    const result = await this.authService.kakaoLogin(kakaoUser)
+    const result = await this.authService.kakaoLogin(
+      kakaoUser,
+      getOAuthState(req)!
+    )
     const frontendUrl = this.configService.getOrThrow('FRONTEND_URL')
 
     if ('oauthToken' in result) {
@@ -180,7 +197,7 @@ export class AuthController {
   /** 소셜 계정 연동을 위해 Kakao Login page로 이동 */
   @AuthNotNeededIfPublic()
   @Get('kakao/link')
-  @UseGuards(AuthGuard('kakao-link'))
+  @UseGuards(oauthStartGuard('kakao-link'))
   async moveToKakaoLink() {
     /* 자동으로 kakao login page로 redirection */
   }
@@ -188,15 +205,19 @@ export class AuthController {
   /** 소셜 계정 연동을 위한 Kakao callback */
   @AuthNotNeededIfPublic()
   @Get('kakao-link-callback')
-  @UseGuards(AuthGuard('kakao-link'))
+  @UseGuards(oauthCallbackGuard('kakao-link'))
   async kakaoLinkCallback(@Res() res: Response, @Req() req: Request) {
     const kakaoUser = req.user as KakaoUser
     const frontendUrl = this.configService.getOrThrow('FRONTEND_URL')
 
     try {
-      const { oauthToken } = await this.authService.kakaoLink(kakaoUser)
+      const { oauthToken } = await this.authService.kakaoLink(
+        kakaoUser,
+        getOAuthState(req)!
+      )
       return res.redirect(`${frontendUrl}/settings?oauthToken=${oauthToken}`)
-    } catch {
+    } catch (error) {
+      if (!(error instanceof DuplicateFoundException)) throw error
       return res.redirect(`${frontendUrl}/settings?error=already-linked`)
     }
   }

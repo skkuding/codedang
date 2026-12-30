@@ -30,7 +30,6 @@ const bootstrap = async () => {
       origin: 'http://localhost:5525',
       credentials: true,
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-      allowedHeaders: ['*'],
       exposedHeaders: ['Content-Type', 'Authorization', 'Email-Auth']
     })
     const config = new DocumentBuilder()
