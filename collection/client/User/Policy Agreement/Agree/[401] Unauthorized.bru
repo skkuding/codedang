@@ -1,0 +1,27 @@
+meta {
+  name: [401] Unauthorized
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/user/policy-agreement
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "policyIds": [1]
+  }
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  # Agree Policies - Unauthorized
+
+  로그인 없이 호출하면 `401`.
+}

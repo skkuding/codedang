@@ -1,0 +1,35 @@
+meta {
+  name: [422] Missing Agreement
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/user/sign-up
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "noagree",
+    "password": "it'smehi",
+    "email": "noagree@g.skku.edu",
+    "realName": "No Agreement",
+    "studentId": "2019000113",
+    "affiliation": "College of Computing and Informatics",
+    "major": "Software",
+    "agreedPolicyIds": [1],
+    "isOver14": true
+  }
+}
+
+assert {
+  res.status: eq 422
+}
+
+docs {
+  # Sign Up - Missing Agreement
+
+  시행 중인 현재 버전 전체가 `agreedPolicyIds`에 포함되지 않으면 `422`.
+}

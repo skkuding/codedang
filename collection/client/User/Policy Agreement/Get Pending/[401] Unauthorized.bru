@@ -1,0 +1,21 @@
+meta {
+  name: [401] Unauthorized
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/user/policy-agreement/pending
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  # Get Pending - Unauthorized
+
+  로그인 없이 호출하면 `401`.
+}
