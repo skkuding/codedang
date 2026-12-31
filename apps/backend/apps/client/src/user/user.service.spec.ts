@@ -33,6 +33,7 @@ import {
 import { PrismaService } from '@libs/prisma'
 import { EmailService } from '@client/email/email.service'
 import { GroupService } from '@client/group/group.service'
+import { PolicyService } from '@client/policy/policy.service'
 import { UpdateUserDto } from './dto/updateUser.dto'
 import { UserService } from './user.service'
 
@@ -121,10 +122,22 @@ const db = {
     findMany: stub(),
     groupBy: stub()
   },
+  userOAuth: {
+    create: stub()
+  },
+  userPolicyAgreement: {
+    createMany: stub().resolves({ count: 0 }),
+    findMany: stub().resolves([])
+  },
+  policy: {
+    findMany: stub().resolves([])
+  },
   group: {
     findMany: stub()
-  }
+  },
+  $transaction: stub()
 }
+db.$transaction.callsFake(async (fn: (tx: typeof db) => unknown) => fn(db))
 
 describe('UserService', () => {
   let service: UserService
@@ -145,6 +158,7 @@ describe('UserService', () => {
         JwtService,
         JwtAuthService,
         ConfigService,
+        PolicyService,
         { provide: PrismaService, useValue: db },
         { provide: CACHE_MANAGER, useValue: cacheMock },
         { provide: MailerService, useValue: mailerMock }
@@ -656,6 +670,7 @@ describe('UserService', () => {
   })
 
   describe('signUp', () => {
+    const CURRENT_POLICY_IDS = [1, 2]
     const signUpDto = {
       username: user.username,
       password: user.password,
@@ -663,11 +678,11 @@ describe('UserService', () => {
       realName: profile.realName,
       nickname: user.nickname,
       jobType: user.jobType,
-      college: 'test'
+      college: 'test',
+      agreedPolicyIds: [...CURRENT_POLICY_IDS],
+      isOver14: true
     }
 
-    let createUserSpy: SinonSpy
-    let createUserProfileSpy: SinonSpy
     let deletePinFromCacheSpy: SinonSpy
     beforeEach(() => {
       service.verifyJwtFromRequestHeader = fake.resolves({
@@ -676,9 +691,31 @@ describe('UserService', () => {
         exp: 0,
         iss: ''
       })
-      createUserSpy = spy(service, 'createUser')
-      createUserProfileSpy = spy(service, 'createUserProfile')
       deletePinFromCacheSpy = stub(service, 'deletePinFromCache')
+
+      db.user.create.resetHistory()
+      db.user.create.resolves(user)
+      db.userProfile.create.resetHistory()
+      db.userProfile.create.resolves(profile)
+      db.userOAuth.create.resetHistory()
+      db.userPolicyAgreement.createMany.resetHistory()
+      db.userPolicyAgreement.createMany.resolves({ count: 2 })
+      db.policy.findMany.resolves([
+        {
+          id: CURRENT_POLICY_IDS[0],
+          type: 'TermsOfService',
+          version: new Date('2027-01-01'),
+          requiresReagreement: true,
+          createTime: new Date()
+        },
+        {
+          id: CURRENT_POLICY_IDS[1],
+          type: 'Privacy',
+          version: new Date('2027-01-01'),
+          requiresReagreement: true,
+          createTime: new Date()
+        }
+      ])
 
       db.user.findUniqueOrThrow.resolves({ username: signUpDto.username })
     })
@@ -693,8 +730,9 @@ describe('UserService', () => {
 
       const ret = await service.signUp(authRequestObject, signUpDto)
       expect(ret).to.deep.equal(user)
-      expect(createUserSpy.calledOnce).to.be.true
-      expect(createUserProfileSpy.calledOnce).to.be.true
+      expect(db.user.create.calledOnce).to.be.true
+      expect(db.userProfile.create.calledOnce).to.be.true
+      expect(db.userPolicyAgreement.createMany.calledOnce).to.be.true
     })
 
     for (const [name, state, linked] of [
@@ -708,7 +746,6 @@ describe('UserService', () => {
           { oauthId: 'kakao-id', provider: Provider.kakao },
           { secret: oauthTokenSecret('secret', 'state') }
         )
-        const createUserOAuthStub = stub(service, 'createUserOAuth')
 
         const ret = await service.signUp(
           {
@@ -719,11 +756,12 @@ describe('UserService', () => {
         )
 
         expect(ret).to.deep.equal(user)
-        expect(createUserOAuthStub.called).to.equal(linked)
+        expect(db.userOAuth.create.called).to.equal(linked)
       })
     }
 
     it('should delete pin', async () => {
+      db.user.findUnique.resolves(null)
       await service.signUp(authRequestObject, signUpDto)
       expect(deletePinFromCacheSpy.calledOnce).to.be.true
       expect(deletePinFromCacheSpy.firstCall.firstArg).to.be.equal(
@@ -739,7 +777,7 @@ describe('UserService', () => {
       await expect(
         service.signUp(authRequestObject, signUpDto)
       ).to.be.rejectedWith(InvalidJwtTokenException)
-      expect(createUserSpy.calledOnce).to.be.false
+      expect(db.user.create.called).to.be.false
     })
 
     it('should not sign up with non-authenticated email', async () => {
@@ -752,7 +790,34 @@ describe('UserService', () => {
           studentId: ''
         })
       ).to.be.rejectedWith(UnprocessableDataException)
-      expect(createUserSpy.calledOnce).to.be.false
+      expect(db.user.create.called).to.be.false
+    })
+
+    it('should not sign up when user is under 14', async () => {
+      await expect(
+        service.signUp(authRequestObject, { ...signUpDto, isOver14: false })
+      ).to.be.rejectedWith(UnprocessableDataException)
+      expect(db.user.create.called).to.be.false
+    })
+
+    it('should not sign up when a current policy is missing', async () => {
+      await expect(
+        service.signUp(authRequestObject, {
+          ...signUpDto,
+          agreedPolicyIds: [CURRENT_POLICY_IDS[0]]
+        })
+      ).to.be.rejectedWith(UnprocessableDataException)
+      expect(db.user.create.called).to.be.false
+    })
+
+    it('should not sign up with an outdated policy id', async () => {
+      await expect(
+        service.signUp(authRequestObject, {
+          ...signUpDto,
+          agreedPolicyIds: [...CURRENT_POLICY_IDS, 999]
+        })
+      ).to.be.rejectedWith(UnprocessableDataException)
+      expect(db.user.create.called).to.be.false
     })
 
     it('should not sign up with existing username', async () => {
@@ -761,7 +826,7 @@ describe('UserService', () => {
       await expect(
         service.signUp(authRequestObject, signUpDto)
       ).to.be.rejectedWith(DuplicateFoundException)
-      expect(createUserSpy.calledOnce).to.be.false
+      expect(db.user.create.called).to.be.false
     })
 
     it('should not sign up with bad username', async () => {
@@ -771,7 +836,7 @@ describe('UserService', () => {
       await expect(
         service.signUp(authRequestObject, signUpDto)
       ).to.be.rejectedWith(UnprocessableDataException)
-      expect(createUserSpy.calledOnce).to.be.false
+      expect(db.user.create.called).to.be.false
     })
 
     it('should not sign up with bad password', async () => {
@@ -781,7 +846,7 @@ describe('UserService', () => {
       await expect(
         service.signUp(authRequestObject, signUpDto)
       ).to.be.rejectedWith(UnprocessableDataException)
-      expect(createUserSpy.calledOnce).to.be.false
+      expect(db.user.create.called).to.be.false
     })
   })
 

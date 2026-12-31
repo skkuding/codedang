@@ -52,6 +52,11 @@ enum ProblemField {
   hint
 }
 
+enum PolicyType {
+  TermsOfService
+  Privacy
+}
+
 model User {
   id                       Int                @id @default(autoincrement())
   username                 String             @unique
@@ -99,8 +104,9 @@ model User {
   MandeuldangApprovalRequests  MandeuldangApprovalRequest[] @relation("MandeuldangApprovalRequester")
   MandeuldangReviewedApprovals MandeuldangApprovalRequest[] @relation("MandeuldangApprovalReviewer")
   MandeuldangRunRequests       MandeuldangRunRequest[]      @relation("MandeuldangRunRequester")
-  blueprintCourse BlueprintCourse[]
-  blueprintAssignment BlueprintAssignment[]
+  blueprintCourse              BlueprintCourse[]
+  blueprintAssignment          BlueprintAssignment[]
+  userPolicyAgreement          UserPolicyAgreement[]
 
   @@map("user")
 }
@@ -1357,4 +1363,27 @@ model BlueprintAssignmentSave {
 
   @@index([blueprintAssignmentId])
   @@map("blueprint_assignment_save")
+}
+
+model Policy {
+  id                  Int                   @id @default(autoincrement())
+  type                PolicyType
+  version             DateTime              @db.Date // 시행일
+  requiresReagreement Boolean               @default(true) @map("requires_reagreement")
+  createTime          DateTime              @default(now()) @map("create_time")
+  agreements          UserPolicyAgreement[]
+
+  @@unique([type, version])
+  @@map("policy")
+}
+
+model UserPolicyAgreement {
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   Int      @map("user_id")
+  policy   Policy   @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  policyId Int      @map("policy_id")
+  agreedAt DateTime @default(now()) @map("agreed_at")
+
+  @@id([userId, policyId])
+  @@map("user_policy_agreement")
 }

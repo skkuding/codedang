@@ -1,8 +1,12 @@
 import { JobType } from '@prisma/client'
 import {
+  ArrayNotEmpty,
   IsAlphanumeric,
+  IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumberString,
   IsOptional,
@@ -50,4 +54,12 @@ export class SignUpDto {
   @IsOptional()
   @IsString()
   readonly oauthToken?: string
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  readonly agreedPolicyIds: number[]
+
+  @IsBoolean()
+  readonly isOver14: boolean
 }

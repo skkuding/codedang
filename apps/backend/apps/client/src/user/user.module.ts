@@ -4,6 +4,7 @@ import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt'
 import { JwtAuthModule } from '@libs/auth'
 import { EmailModule } from '@client/email/email.module'
 import { GroupModule } from '@client/group/group.module'
+import { PolicyModule } from '@client/policy/policy.module'
 import {
   UserController,
   EmailAuthenticationController
@@ -28,7 +29,8 @@ import { UserService } from './user.service'
       inject: [ConfigService]
     }),
     JwtAuthModule,
-    GroupModule
+    GroupModule,
+    PolicyModule
   ],
   controllers: [UserController, EmailAuthenticationController],
   providers: [UserService],
