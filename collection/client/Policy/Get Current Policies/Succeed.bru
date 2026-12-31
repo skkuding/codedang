@@ -1,0 +1,28 @@
+meta {
+  name: Succeed
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/policy
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+  res.body[0].id: isNumber
+  res.body[0].type: isString
+  res.body[0].version: isString
+}
+
+docs {
+  # Get Current Policies
+
+  시행 중인 각 문서(TermsOfService, Privacy)의 현재 버전을 반환합니다.
+
+  - 로그인 불필요
+  - 반환 필드: `id`, `type`, `version` (YYYY-MM-DD, KST 기준)
+}

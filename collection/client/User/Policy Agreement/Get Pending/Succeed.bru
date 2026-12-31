@@ -1,0 +1,26 @@
+meta {
+  name: Succeed
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/user/policy-agreement/pending
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+}
+
+script:pre-request {
+  await require("./login").loginUser(req);
+}
+
+docs {
+  # Get Pending Policy Agreements
+
+  로그인한 사용자가 아직 동의하지 않은 현재 버전들의 정책을 반환합니다. 없으면 `[]`.
+}

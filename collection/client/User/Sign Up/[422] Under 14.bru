@@ -1,0 +1,35 @@
+meta {
+  name: [422] Under 14
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/user/sign-up
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "under14",
+    "password": "it'smehi",
+    "email": "under14@g.skku.edu",
+    "realName": "Under Fourteen",
+    "studentId": "2019000112",
+    "affiliation": "College of Computing and Informatics",
+    "major": "Software",
+    "agreedPolicyIds": [1, 2],
+    "isOver14": false
+  }
+}
+
+assert {
+  res.status: eq 422
+}
+
+docs {
+  # Sign Up - Under 14
+
+  `isOver14`가 `false`면 `422`.
+}

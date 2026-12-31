@@ -1,0 +1,31 @@
+meta {
+  name: [422] Not Current Version
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/user/policy-agreement
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "policyIds": [999999]
+  }
+}
+
+assert {
+  res.status: eq 422
+}
+
+script:pre-request {
+  await require("./login").loginUser(req);
+}
+
+docs {
+  # Agree Policies - Not Current
+
+  현재 버전이 아닌 `policyId`가 포함되면 `422`.
+}
