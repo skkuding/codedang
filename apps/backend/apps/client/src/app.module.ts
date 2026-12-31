@@ -28,6 +28,7 @@ import { MailerConfigService } from './email/mailerConfig.service'
 import { GroupModule } from './group/group.module'
 import { NoticeModule } from './notice/notice.module'
 import { NotificationModule } from './notification/notification.module'
+import { PolicyModule } from './policy/policy.module'
 import { ProblemModule } from './problem/problem.module'
 import { StudyModule } from './study/study.module'
 import { SubmissionModule } from './submission/submission.module'
@@ -60,6 +61,7 @@ import { WorkbookModule } from './workbook/workbook.module'
     AnnouncementModule,
     AssignmentModule,
     NotificationModule,
+    PolicyModule,
     LoggerModule.forRoot(pinoLoggerModuleOption),
     OpenTelemetryModule.forRoot(openTelemetryModuleOption),
     InstrumentationModule,

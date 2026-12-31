@@ -3,12 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService, type JwtVerifyOptions } from '@nestjs/jwt'
 import type KeyvRedis from '@keyv/redis'
-import {
-  JobType,
-  type Provider,
-  type User,
-  type UserProfile
-} from '@prisma/client'
+import { JobType, type Provider, type User } from '@prisma/client'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
 import { hash } from 'argon2'
 import { Cache } from 'cache-manager'
@@ -40,6 +35,7 @@ import { PrismaService } from '@libs/prisma'
 import type { OAuthTokenPayload } from '@client/auth/interface/social-user.interface'
 import { EmailService } from '@client/email/email.service'
 import { GroupService } from '@client/group/group.service'
+import { PolicyService } from '@client/policy/policy.service'
 import type { EmailAuthenticationPinDto } from './dto/email-auth-pin.dto'
 import type { NewPasswordDto } from './dto/newPassword.dto'
 import type { SignUpDto } from './dto/signup.dto'
@@ -47,7 +43,6 @@ import type { UpdateUserEmailDto } from './dto/update-user-email.dto'
 import type { UpdateUserDto } from './dto/updateUser.dto'
 import type { UserEmailDto } from './dto/userEmail.dto'
 import type { UsernameDto } from './dto/username.dto'
-import type { CreateUserProfileData } from './interface/create-userprofile.interface'
 import type {
   EmailAuthJwtPayload,
   EmailAuthJwtObject
@@ -100,7 +95,8 @@ export class UserService {
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly groupService: GroupService,
-    private readonly jwtAuthService: JwtAuthService
+    private readonly jwtAuthService: JwtAuthService,
+    private readonly policyService: PolicyService
   ) {}
 
   /**
@@ -583,6 +579,11 @@ export class UserService {
       throw new UnprocessableDataException('The email is not authenticated one')
     }
 
+    await this.policyService.assertSignupAgreements(
+      signUpDto.agreedPolicyIds,
+      signUpDto.isOver14
+    )
+
     if (
       signUpDto.jobType === JobType.CollegeStudent &&
       signUpDto.college?.includes('성균관대학교')
@@ -619,38 +620,72 @@ export class UserService {
       throw new UnprocessableDataException('Bad password')
     }
 
+    const oauthLink = signUpDto.oauthToken
+      ? await this.verifyOAuthToken(req, signUpDto.oauthToken)
+      : null
+
     await this.deletePinFromCache(emailAuthenticationPinCacheKey(email))
 
-    const user: User = await this.createUser(signUpDto)
-    const CreateUserProfileData: CreateUserProfileData = {
-      userId: user.id,
-      realName: signUpDto.realName,
-      username: signUpDto.username
-    }
-    await this.createUserProfile(CreateUserProfileData)
+    const encryptedPassword = await hash(signUpDto.password, ARGON2_HASH_OPTION)
 
-    if (signUpDto.oauthToken) {
-      try {
-        const { oauthId, provider } =
-          await this.jwtService.verifyAsync<OAuthTokenPayload>(
-            signUpDto.oauthToken,
-            {
-              secret: oauthTokenSecret(
-                this.config.getOrThrow('JWT_SECRET'),
-                req.cookies[OAUTH_STATE_COOKIE]
-              )
-            }
-          )
-        await this.createUserOAuth(user.id, provider, oauthId)
-      } catch (error) {
-        this.logger.warn(
-          error,
-          'signUp - oauthToken verification failed, skipping OAuth link'
-        )
+    const user = await this.prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          username: signUpDto.username,
+          password: encryptedPassword,
+          email: signUpDto.email,
+          nickname: signUpDto.nickname,
+          jobType: signUpDto.jobType,
+          studentId: signUpDto.studentId,
+          college: signUpDto.college,
+          major: signUpDto.major
+        }
+      })
+      await tx.userProfile.create({
+        data: {
+          realName: signUpDto.realName,
+          profileImageUrl: `https://api.dicebear.com/9.x/notionists/svg?seed=${signUpDto.username}`,
+          user: { connect: { id: createdUser.id } }
+        }
+      })
+      await tx.userPolicyAgreement.createMany({
+        data: signUpDto.agreedPolicyIds.map((policyId) => ({
+          userId: createdUser.id,
+          policyId
+        })),
+        skipDuplicates: true
+      })
+      if (oauthLink) {
+        await tx.userOAuth.create({
+          data: {
+            id: oauthLink.oauthId,
+            userId: createdUser.id,
+            provider: oauthLink.provider
+          }
+        })
       }
-    }
+      return createdUser
+    })
 
+    this.logger.debug(user, 'signUp')
     return user
+  }
+
+  private async verifyOAuthToken(req: Request, oauthToken: string) {
+    try {
+      return await this.jwtService.verifyAsync<OAuthTokenPayload>(oauthToken, {
+        secret: oauthTokenSecret(
+          this.config.getOrThrow('JWT_SECRET'),
+          req.cookies[OAUTH_STATE_COOKIE]
+        )
+      })
+    } catch (error) {
+      this.logger.warn(
+        error,
+        'signUp - oauthToken verification failed, skipping OAuth link'
+      )
+      return null
+    }
   }
 
   /**
@@ -687,25 +722,6 @@ export class UserService {
    * @param signUpDto 회원가입 정보 DTO 객체
    * @returns {Promise<User>} 새로 추가된 user 객체를 반환합니다.
    */
-  async createUser(signUpDto: SignUpDto): Promise<User> {
-    const encryptedPassword = await hash(signUpDto.password, ARGON2_HASH_OPTION) //암호화
-
-    const user = await this.prisma.user.create({
-      data: {
-        username: signUpDto.username,
-        password: encryptedPassword,
-        email: signUpDto.email,
-        nickname: signUpDto.nickname,
-        jobType: signUpDto.jobType,
-        studentId: signUpDto.studentId,
-        college: signUpDto.college,
-        major: signUpDto.major
-      }
-    })
-    this.logger.debug(user, 'createUser')
-    return user
-  }
-
   /**
    * 사용자의 소셜 서비스(OAuth) 연동 정보를 DB에 생성합니다.
    *
@@ -724,28 +740,6 @@ export class UserService {
     })
     this.logger.debug(userOAuth, 'createUserOAuth')
     return userOAuth
-  }
-
-  /**
-   * DB에 새로운 user 프로필을 생성합니다.
-   *
-   * @param createUserProfileData user 프로필 정보
-   * @returns {Promise<UserProfile>} 생성된 user 프로필 객체를 반환합니다.
-   */
-  async createUserProfile(
-    createUserProfileData: CreateUserProfileData
-  ): Promise<UserProfile> {
-    const userProfile = await this.prisma.userProfile.create({
-      data: {
-        realName: createUserProfileData.realName,
-        profileImageUrl: `https://api.dicebear.com/9.x/notionists/svg?seed=${createUserProfileData.username}`,
-        user: {
-          connect: { id: createUserProfileData.userId }
-        }
-      }
-    })
-    this.logger.debug(userProfile, 'createUserProfile')
-    return userProfile
   }
 
   /**
