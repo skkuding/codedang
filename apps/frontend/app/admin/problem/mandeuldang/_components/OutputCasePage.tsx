@@ -25,6 +25,16 @@ import { SectionCard } from './SectionCard'
 // import { useVerification } from '../_libs/useVerification'
 // import { VerificationRunCard } from './VerificationRunCard'
 
+const getOutputGuideMessage = (hasInput: boolean, hasSolution: boolean) => {
+  if (!hasInput) {
+    return 'OUTPUT을 생성하려면 INPUT을 먼저 생성해 주세요.'
+  }
+  if (!hasSolution) {
+    return 'OUTPUT을 생성하려면 솔루션을 먼저 업로드해 주세요.'
+  }
+  return null
+}
+
 interface OutputCasePageProps {
   generation: ReturnType<typeof useTestcaseGeneration<GeneratedTestcase>>
   generatedInput: GeneratedTestcase | null
@@ -156,6 +166,10 @@ export function OutputCasePage({
         status={generation.status}
         generatedTestcase={generatedOutput}
         errorMessage={generation.errorMessage}
+        guideMessage={getOutputGuideMessage(
+          generatedInput !== null,
+          solutionFile !== null
+        )}
       />
 
       {generatedOutput && (

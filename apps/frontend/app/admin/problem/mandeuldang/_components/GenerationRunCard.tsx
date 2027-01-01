@@ -1,6 +1,7 @@
 import { Button } from '@/components/shadcn/button'
 import { cn, dateFormatter } from '@/libs/utils'
 import BulletIcon from '@/public/icons/bullet.svg'
+import InfoIcon from '@/public/icons/info.svg'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
 import { CircleAlert, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -22,6 +23,7 @@ interface GenerationRunCardProps {
   generatedTestcase: GeneratedTestcase | null
   errorMessage: string | null
   extraActions?: ReactNode
+  guideMessage?: string | null
 }
 
 export function GenerationRunCard({
@@ -33,7 +35,8 @@ export function GenerationRunCard({
   status,
   generatedTestcase,
   errorMessage,
-  extraActions
+  extraActions,
+  guideMessage
 }: GenerationRunCardProps) {
   return (
     <SectionCard
@@ -60,6 +63,17 @@ export function GenerationRunCard({
         </>
       }
     >
+      {guideMessage && (
+        <div
+          role="status"
+          className="border-color-cool-neutral-90 bg-color-neutral-99 flex items-center gap-2 rounded-lg border px-4 py-3"
+        >
+          <InfoIcon className="text-color-cool-neutral-60 size-5 shrink-0" />
+          <p className="text-sub4_sb_14 text-color-cool-neutral-30">
+            {guideMessage}
+          </p>
+        </div>
+      )}
       {(status === 'Pending' || status === 'Running') && (
         <div
           role="status"
