@@ -37,26 +37,26 @@ export class UpdateMandeuldangProblemInput {
   id!: number
 
   @Field(() => String, { nullable: true })
-  title?: string
+  title?: string | null
 
   @Field(() => String, { nullable: true })
-  description?: string
+  description?: string | null
 
   @Field(() => String, { nullable: true })
-  inputDescription?: string
+  inputDescription?: string | null
 
   @Field(() => String, { nullable: true })
-  outputDescription?: string
+  outputDescription?: string | null
 
   @Field(() => [Language], { nullable: true })
-  languages?: Array<keyof typeof Language>
+  languages?: Array<keyof typeof Language> | null
 
   @Field(() => Int, { nullable: true })
-  timeLimit?: number
+  timeLimit?: number | null
 
   @Field(() => Int, { nullable: true })
-  memoryLimit?: number
+  memoryLimit?: number | null
 
   @Field(() => Level, { nullable: true })
-  difficulty?: keyof typeof Level
+  difficulty?: keyof typeof Level | null
 }

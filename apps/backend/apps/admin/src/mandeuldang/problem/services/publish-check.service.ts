@@ -30,9 +30,10 @@ export class PublishCheckService {
     const missing: string[] = []
 
     const statementComplete =
-      REQUIRED_STATEMENT_FIELDS.every(
-        (field) => problem[field] !== null && problem[field] !== ''
-      ) &&
+      REQUIRED_STATEMENT_FIELDS.every((field) => {
+        const value = problem[field]
+        return typeof value === 'string' ? value.trim() !== '' : value !== null
+      }) &&
       problem.languages.length > 0 &&
       (problem.timeLimit ?? 0) > 0 &&
       (problem.memoryLimit ?? 0) > 0
