@@ -1,8 +1,9 @@
 import { DataTableColumnHeader } from '@/app/admin/_components/table/DataTableColumnHeader'
+import { Button } from '@/components/shadcn/button'
 import { Checkbox } from '@/components/shadcn/checkbox'
 import { cn } from '@/libs/utils'
+import ArrowRight from '@/public/icons/arrow-right-narrow.svg'
 import type { ColumnDef } from '@tanstack/react-table'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 
 export interface DataTableCourse {
   id: number
@@ -50,21 +51,21 @@ export const columns: ColumnDef<DataTableCourse>[] = [
       <div className="text-body2_m_14 flex items-center justify-start gap-[32px]">
         <div className="flex size-4 shrink-0 items-center justify-start">
           {row.getCanExpand() && (
-            <button
+            <Button
               type="button"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-neutral-200/60"
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0 rounded-full text-inherit hover:bg-neutral-200/60"
               onClick={(e) => {
                 e.stopPropagation()
                 row.toggleExpanded()
               }}
               aria-label={row.getIsExpanded() ? 'Collapse' : 'Expand'}
             >
-              {row.getIsExpanded() ? (
-                <ChevronDown className="size-5" />
-              ) : (
-                <ChevronRight className="size-5" />
-              )}
-            </button>
+              <ArrowRight
+                className={cn('size-5', row.getIsExpanded() && 'rotate-90')}
+              />
+            </Button>
           )}
         </div>
 
