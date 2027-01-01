@@ -20,11 +20,6 @@ import { GenerationRunCard } from './GenerationRunCard'
 import { MandeuldangRoleSwitchButton } from './MandeuldangRoleSwitchButton'
 import { SectionCard } from './SectionCard'
 
-// TODO: 솔루션 검증 기능 유지 여부 확정 후 주석 처리된 코드 복원 또는 삭제
-// import { mockRunSolutionVerification } from '../_libs/mockVerificationApi'
-// import { useVerification } from '../_libs/useVerification'
-// import { VerificationRunCard } from './VerificationRunCard'
-
 const getOutputGuideMessage = (hasInput: boolean, hasSolution: boolean) => {
   if (!hasInput) {
     return 'OUTPUT을 생성하려면 INPUT을 먼저 생성해 주세요.'
@@ -52,8 +47,6 @@ export function OutputCasePage({
 
   const { generatedTestcase: generatedOutput } = generation
   // TODO: workflow 연동 후 INPUT / OUTPUT testcase count 일치 여부 검증
-
-  // const verification = useVerification(mockRunSolutionVerification)
 
   const [solutionFile, setSolutionFile] = useState<UploadedFile | null>(null)
   const upload = useMutation({
@@ -214,16 +207,6 @@ export function OutputCasePage({
           )}
         </GenerationResultCard>
       )}
-
-      {/* <VerificationRunCard
-        title="솔루션 검증 실행"
-        description="업로드 된 Validator 파일 토대로 Input 테스트케이스 검증을 실행합니다"
-        disabled={!canModifySolution || solutionFile === null}
-        onVerify={verification.verify}
-        status={verification.status}
-        result={verification.result}
-        errorMessage={verification.errorMessage}
-      /> */}
     </div>
   )
 }
