@@ -1,5 +1,6 @@
 import { DELETE_COURSE } from '@/graphql/course/mutation'
 import { useMutation } from '@apollo/client'
+import { toast } from 'sonner'
 import { DataTableDeleteButton } from '../../_components/table/DataTableDeleteButton'
 import { useDataTable } from '../../_components/table/context'
 import type { DataTableCourse } from './Columns'
@@ -11,8 +12,13 @@ interface DeleteCourseButtonProps {
 export function DeleteCourseButton({ onSuccess }: DeleteCourseButtonProps) {
   const { table } = useDataTable<DataTableCourse>()
   const [deleteCourse] = useMutation(DELETE_COURSE)
+  // const [deleteBlueprintCourse] = useMutation(DELETE_BLUEPRINT_COURSE)
 
   const deleteTarget = (id: number) => {
+    // if (row.type === 'master') {
+    //   return deleteBlueprintCourse({ variables: { blueprintId: id } })
+    // }
+
     return deleteCourse({
       variables: {
         groupId: id
@@ -20,33 +26,24 @@ export function DeleteCourseButton({ onSuccess }: DeleteCourseButtonProps) {
     })
   }
 
-  const selectedRows = table.getSelectedRowModel().flatRows
-
-  const deleteItems: string[] = Array.from(
-    new Map(
-      table.getSelectedRowModel().flatRows.flatMap((row) => {
-        const course = row.original
-
-        const items =
-          course.type === 'master'
-            ? [course, ...(course.sections ?? [])]
-            : [course]
-
-        return items.map((item) => [
-          `${item.type}-${item.id}`,
-          `${item.title} [${item.code}] - ${item.type === 'master' ? 'M' : item.classNum}`
-        ])
-      })
-    ).values()
-  )
-
-  const deleteDescriptions = selectedRows
-    .filter((row) => row.original.type === 'master')
-    .map(
-      (row) =>
-        `'${row.getValue('title')} [${row.getValue('code')}]'을(를) 삭제하면 하위 분반 ${row.subRows.length}개와 각 분반의 수강생·제출 기록이 모두 삭제되며, 복구할 수 없습니다.`
+  const getCanDelete = (selectedRows: DataTableCourse[]) => {
+    const hasBlueprint = selectedRows.some(
+      (row) => row.type === 'master' && (row.sections?.length ?? 0) > 0
     )
-    .join('\n')
+
+    if (hasBlueprint) {
+      toast.error('하위 분반이 있는 Blueprint는 삭제할 수 없습니다.')
+    }
+
+    return Promise.resolve(!hasBlueprint)
+  }
+
+  const deleteItems = table
+    .getSelectedRowModel()
+    .flatRows.map(({ original }) => {
+      const { title, code, type, classNum } = original
+      return `${title} [${code}] - ${type === 'master' ? 'M' : classNum}`
+    })
 
   return (
     <DataTableDeleteButton
@@ -55,8 +52,8 @@ export function DeleteCourseButton({ onSuccess }: DeleteCourseButtonProps) {
       onSuccess={onSuccess}
       size="md"
       className="ml-auto"
+      getCanDelete={getCanDelete}
       deleteItems={deleteItems}
-      description={deleteDescriptions}
     />
   )
 }
