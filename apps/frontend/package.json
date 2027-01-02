@@ -137,7 +137,7 @@
     "valibot": "1.1.0",
     "vaul": "^1.1.2",
     "web-push": "^3.6.7",
-    "xlsx": "^0.18.5",
+    "@e965/xlsx": "^0.20.3",
     "zustand": "^5.0.7"
   },
   "devDependencies": {
