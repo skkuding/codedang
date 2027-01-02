@@ -1,0 +1,52 @@
+import { Field, ObjectType, PickType } from '@nestjs/graphql'
+import {
+  BlueprintNotice,
+  BlueprintNoticeSaveAvgAggregate,
+  BlueprintNoticeSaveCountAggregate,
+  BlueprintNoticeSaveMaxAggregate,
+  BlueprintNoticeSaveMinAggregate,
+  BlueprintNoticeSaveSumAggregate,
+  CourseNotice
+} from '@generated'
+
+for (const aggregate of [
+  BlueprintNoticeSaveAvgAggregate,
+  BlueprintNoticeSaveCountAggregate,
+  BlueprintNoticeSaveMaxAggregate,
+  BlueprintNoticeSaveMinAggregate,
+  BlueprintNoticeSaveSumAggregate
+]) {
+  ObjectType({ isAbstract: true })(aggregate)
+}
+
+/**
+ * A notice copy distributed to a section. Unloaded relations and readBy are not exposed.
+ */
+@ObjectType()
+export class BlueprintNoticeCopyOutput extends PickType(CourseNotice, [
+  'id',
+  'groupId',
+  'isPublic',
+  'isFixed',
+  'createTime',
+  'updateTime'
+] as const) {}
+
+/**
+ * A blueprint notice source with its currently linked copies.
+ */
+@ObjectType()
+export class BlueprintNoticeOutput extends PickType(BlueprintNotice, [
+  'id',
+  'blueprintCourseId',
+  'createdById',
+  'revision',
+  'title',
+  'content',
+  'createTime',
+  'updateTime'
+] as const) {
+  // Use the Prisma relation name, like BlueprintAssignmentOutput.
+  @Field(() => [BlueprintNoticeCopyOutput])
+  courseNotice!: BlueprintNoticeCopyOutput[]
+}
