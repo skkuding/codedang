@@ -34,7 +34,8 @@ export class BlueprintCourseOutput extends OmitType(BlueprintCourse, [
   '_count',
   'createdBy',
   'courseInfo',
-  'blueprintAssignment'
+  'blueprintAssignment',
+  'blueprintNotice'
 ] as const) {}
 
 /**

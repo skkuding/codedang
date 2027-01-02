@@ -12,6 +12,7 @@ import {
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { GroupType, type Group } from '@admin/@generated'
+import { assertAssignmentsHaveNoLearningRecords } from '@admin/assignment/assignment-learning-records'
 import { assertCourseNoticeUnlinked } from './course-notice-link'
 import type {
   CreateCourseNoticeInput,
@@ -290,11 +291,10 @@ export class GroupService {
    * @returns 삭제된 그룹 객체
    *
    * @throws ForbiddenAccessException - 요청한 사용자가 그룹 리더가 아닌 경우
-   * @throws ConflictFoundException - Blueprint Section에 학생 학습 기록이 있는 경우
+   * @throws ConflictFoundException - Blueprint Section에 학습 기록(제출, 확정 점수, 코멘트)이 있는 경우
    *
    * @remarks
    * 그룹의 리더(Group Leader)만이 삭제 권한을 가집니다.
-   * Blueprint에 연결된 Section은 학습 기록이 없을 때만 삭제합니다. 일반 강좌는 기존과 같습니다.
    */
   async deleteGroup(id: number, groupType: GroupType, user: AuthenticatedUser) {
     const userGroup = await this.prisma.userGroup.findUnique({
@@ -320,7 +320,13 @@ export class GroupService {
     }
 
     if (groupType === GroupType.Course) {
-      await this.assertSectionHasNoLearningRecord(id)
+      const courseInfo = await this.prisma.courseInfo.findUnique({
+        where: { groupId: id },
+        select: { blueprintCourseId: true }
+      })
+      if (courseInfo?.blueprintCourseId != null) {
+        return await this.deleteBlueprintSection(id)
+      }
     }
 
     return await this.prisma.group.delete({
@@ -332,52 +338,28 @@ export class GroupService {
   }
 
   /**
-   * Blueprint에 연결된 Section에 학습 기록이 있으면 삭제를 막습니다.
-   * 일반 강좌(blueprintCourseId가 null)는 검사하지 않습니다.
+   * Deletes a blueprint section only when it has no learning records.
    *
-   * 학습 기록(작성자가 교수·조교여도 포함):
-   * - 과제 제출(Submission)
-   * - AssignmentProblemRecord의 isSubmitted = true 또는 comment 작성
-   *
-   * finalScore는 점수 일괄 확정(autoFinalizeScore)으로 제출하지 않은 Record에도 채워지므로 보지 않습니다.
-   * 가입·과제 생성 때 자동으로 만들어진 기본값 Record만 있으면 삭제할 수 있습니다.
+   * The check and the deletion share one transaction and lock rows, so that no
+   * submission, grading or new assignment can slip in between.
    */
-  private async assertSectionHasNoLearningRecord(groupId: number) {
-    const courseInfo = await this.prisma.courseInfo.findUnique({
-      where: { groupId },
-      select: { blueprintCourseId: true }
-    })
-    if (courseInfo?.blueprintCourseId == null) {
-      return
-    }
-
-    const assignmentWithLearningRecord = await this.prisma.assignment.findFirst(
-      {
-        where: {
-          groupId,
-          OR: [
-            { submission: { some: {} } },
-            {
-              assignmentRecord: {
-                some: {
-                  assignmentProblemRecord: {
-                    some: {
-                      OR: [{ isSubmitted: true }, { comment: { not: '' } }]
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
+  private async deleteBlueprintSection(groupId: number) {
+    return await this.prisma.$transaction(async (tx) => {
+      // Blocks inserts of new assignments and members, which reference this group.
+      await tx.$queryRaw`SELECT id FROM "group" WHERE id = ${groupId} FOR UPDATE`
+      const assignments = await tx.assignment.findMany({
+        where: { groupId },
         select: { id: true }
-      }
-    )
-    if (assignmentWithLearningRecord) {
-      throw new ConflictFoundException(
-        'Cannot delete a section that has learning records'
+      })
+      await assertAssignmentsHaveNoLearningRecords(
+        tx,
+        assignments.map(({ id }) => id)
       )
-    }
+      return await tx.group.delete({
+        where: { id: groupId },
+        include: { courseInfo: true }
+      })
+    })
   }
 
   /**

@@ -1,0 +1,372 @@
+{
+  "uid": "nodejs-runtime",
+  "title": "Node.js 런타임",
+  "tags": ["nodejs", "opentelemetry"],
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "서비스",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(v8js_memory_heap_used_bytes, service_name)",
+        "query": {
+          "query": "label_values(v8js_memory_heap_used_bytes, service_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "pod",
+        "label": "Pod",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(v8js_memory_heap_used_bytes{service_name=~\"${service:regex}\"}, k8s_pod_name)",
+        "query": {
+          "query": "label_values(v8js_memory_heap_used_bytes{service_name=~\"${service:regex}\"}, k8s_pod_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CPU 사용량",
+      "description": "pod별로 쓰는 CPU 코어 수입니다(쿠버네티스가 컨테이너 단위로 잰 값). Node.js는 JavaScript를 한 스레드에서 실행하므로 1코어에 가까우면 꽉 찬 상태입니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 2,
+          "custom": {
+            "axisLabel": "코어"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{namespace=~\"${service:regex}\",pod=~\"${pod:regex}\",container!=\"\",container!=\"POD\"}[$__rate_interval]))",
+          "legendFormat": "{{namespace}} {{pod}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "힙 사용량",
+      "description": "pod별 V8 힙 사용량(모든 영역 합계)입니다. GC가 돌아도 계속 오르기만 하면 메모리 누수를 의심합니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name, k8s_pod_name) (v8js_memory_heap_used_bytes{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"})",
+          "legendFormat": "{{service_name}} {{k8s_pod_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "GC 시간 비율",
+      "description": "pod별로 전체 시간 중 GC(쓰레기 정리)에 쓴 시간의 비율입니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name, k8s_pod_name) (rate(v8js_gc_duration_seconds_sum{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"}[$__rate_interval]))",
+          "legendFormat": "{{service_name}} {{k8s_pod_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "종류별 GC 시간 비율",
+      "description": "GC 종류별로 쓴 시간의 비율입니다. major(mark-sweep-compact)가 이벤트 루프를 가장 오래 멈춥니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg by (service_name, v8js_gc_type) (rate(v8js_gc_duration_seconds_sum{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"}[$__rate_interval]))",
+          "legendFormat": "{{service_name}} {{v8js_gc_type}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "이벤트 루프 지연 (p99)",
+      "description": "타이머가 예정보다 얼마나 늦게 실행되는지의 99번째 백분위수입니다. 한가할 때도 측정 해상도 때문에 10ms 근처로 나옵니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service_name, k8s_pod_name) (nodejs_eventloop_delay_p99_seconds{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"})",
+          "legendFormat": "{{service_name}} {{k8s_pod_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "이벤트 루프 사용률",
+      "description": "이벤트 루프가 I/O를 기다리지 않고 코드를 실행하느라 바빴던 시간의 비율입니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service_name, k8s_pod_name) (nodejs_eventloop_utilization_ratio{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"})",
+          "legendFormat": "{{service_name}} {{k8s_pod_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "$service — 영역별 힙 사용량",
+      "description": "서비스별, 영역별 V8 힙 사용량입니다. old_space에는 오래 살아남은 객체가, new_space에는 금방 사라지는 객체가 들어갑니다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Last *",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (v8js_heap_space_name) (v8js_memory_heap_used_bytes{service_name=~\"${service:regex}\",k8s_pod_name=~\"${pod:regex}\"})",
+          "legendFormat": "{{v8js_heap_space_name}}",
+          "range": true
+        }
+      ],
+      "repeat": "service",
+      "repeatDirection": "h",
+      "maxPerRow": 3
+    }
+  ]
+}

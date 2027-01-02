@@ -583,7 +583,7 @@ describe('BlueprintCourseResolver GraphQL schema', () => {
       inputField.name,
       String(inputField.type)
     ])
-    // 모든 필드를 생략할 수 있어야 하고, Section 고유 필드는 받지 않습니다.
+    // Every field can be omitted, and section-specific fields are not accepted.
     expect(fields).to.have.deep.members([
       ['courseTitle', 'String'],
       ['courseNum', 'String'],

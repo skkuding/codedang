@@ -65,7 +65,9 @@ export class GetCourseQnAsFilterDto {
 
   @IsOptional()
   @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === '1')
+  @Transform(({ value }) => value === 'true' || value === '1', {
+    toClassOnly: true
+  })
   isAnswered?: boolean
 
   @IsOptional()

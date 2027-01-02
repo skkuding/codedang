@@ -1,6 +1,7 @@
 import { FetchErrorFallback } from '@/components/FetchErrorFallback'
 import { Skeleton } from '@/components/shadcn/skeleton'
 import { auth } from '@/libs/auth'
+import { getFirstParam } from '@/libs/trim-params'
 import { fetcherWithAuth } from '@/libs/utils'
 import welcomeLogo from '@/public/logos/welcome.png'
 import type { ContestTop, ProblemDataTop } from '@/types/type'
@@ -10,17 +11,6 @@ import { Suspense } from 'react'
 import { LoginButton } from './_components/LoginButton'
 import { QnAMainTable } from './_components/QnAMainTable'
 
-interface ContestQnAProps {
-  params: Promise<{ contestId: number }>
-  searchParams: Promise<{
-    registered: string
-    search: string
-    orderBy: string
-    categories: string
-    problemOrders: string
-  }>
-}
-
 interface ContestRole {
   contestId: number
   role: Role
@@ -28,14 +18,16 @@ interface ContestRole {
 
 type Role = 'Admin' | 'Manager' | 'Participant' | 'Reviewer'
 
-export default async function ContestQna(props: ContestQnAProps) {
+export default async function ContestQna(
+  props: PageProps<'/contest/[contestId]/qna'>
+) {
   const { contestId } = await props.params
   const searchParams = await props.searchParams
   const session = await auth()
-  const search = searchParams.search ?? ''
-  const orderBy = searchParams.orderBy ?? 'desc'
-  const categories = searchParams.categories ?? ''
-  const problemOrders = searchParams.problemOrders ?? ''
+  const search = getFirstParam(searchParams.search) ?? ''
+  const orderBy = getFirstParam(searchParams.orderBy) ?? 'desc'
+  const categories = getFirstParam(searchParams.categories) ?? ''
+  const problemOrders = getFirstParam(searchParams.problemOrders) ?? ''
 
   const contest: ContestTop = await fetcherWithAuth
     .get(`contest/${contestId}`)
@@ -92,7 +84,7 @@ export default async function ContestQna(props: ContestQnAProps) {
         <Suspense fallback={<QnATableFallback />}>
           <QnAMainTable
             session={session}
-            contestId={contestId}
+            contestId={Number(contestId)}
             contestProblems={contestProblems}
             contestStatus={contestStatus}
             search={search}
