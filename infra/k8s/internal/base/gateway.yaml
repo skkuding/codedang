@@ -93,6 +93,7 @@ spec:
                   - monitoring-prometheus
                   - rabbitmq
                   - runner
+                  - onboarding
 
       # preview domain listener
     - name: https-preview-wildcard

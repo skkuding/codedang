@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: onboarding-youngchan-deployment
+  namespace: onboarding
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: onboarding-youngchan 
+  template:
+    metadata:
+      labels:
+        app: onboarding-youngchan
+    spec:
+      containers:
+        - name: onboarding-youngchan-container
+          image: okteto/example-react:latest
+          ports:
+          - name: http
+            containerPort: 9000
