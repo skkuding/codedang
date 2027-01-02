@@ -202,7 +202,7 @@ export class BlueprintNoticeService {
     const ids = this.assertNoticeIds(blueprintNoticeIds)
 
     return await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM blueprint_notice WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM blueprint_notice WHERE id = ANY(${ids}) AND blueprint_course_id = ${blueprintCourseId} ORDER BY id FOR UPDATE`
       const sources = await tx.blueprintNotice.findMany({
         where: { id: { in: ids }, blueprintCourseId },
         orderBy: { id: 'desc' },
