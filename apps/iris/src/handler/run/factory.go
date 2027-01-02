@@ -20,6 +20,7 @@ type Factory struct {
 	tracer    trace.Tracer
 }
 
+// NewFactory returns a factory that creates run tasks.
 func NewFactory(tcManager testcase.TestcaseReader, sandbox sandbox.Sandbox[judger.JudgerConfig, judger.ExecArgs], logger logger.Logger, tracer trace.Tracer) *Factory {
 	return &Factory{
 		tcManager: tcManager,
@@ -29,6 +30,13 @@ func NewFactory(tcManager testcase.TestcaseReader, sandbox sandbox.Sandbox[judge
 	}
 }
 
+// Create parses and validates a run request and returns a task that builds the
+// code once and runs it against the testcases. For taskType "run" it uses the
+// public stored testcases, or all of them with containHiddenTestcases. For
+// "userTestCase" it uses the public stored testcases. In both cases, user
+// testcases in the request replace the stored ones.
+// It returns a SERVER_ERROR TaskError if the body cannot be parsed, fails
+// validation, or taskType is neither of the above.
 func (f *Factory) Create(taskType string, data []byte) (handler.Task, error) {
 	req := RunRequest{}
 

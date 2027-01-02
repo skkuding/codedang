@@ -34,14 +34,19 @@ type Error struct {
 	Err     error
 }
 
+// Error returns the handler name and the wrapped error.
 func (e *Error) Error() string { return fmt.Sprintf("[%s] %s", e.Handler, e.Err) }
 
+// Unwrap returns the wrapped error.
 func (e *Error) Unwrap() error { return e.Err }
 
+// New returns a TaskError without a user-facing message.
 func New(handler string, code ResultCode, level logger.Level, err error) *Error {
 	return &Error{Handler: handler, Code: code, Level: level, Err: err}
 }
 
+// ExtractUserMessage returns the user-facing message of the Error in err's
+// chain, or "Internal server error" if there is none or its message is empty.
 func ExtractUserMessage(err error) string {
 	var taskErr *Error
 	if errors.As(err, &taskErr) && taskErr.UserMsg != "" {
@@ -50,6 +55,8 @@ func ExtractUserMessage(err error) string {
 	return "Internal server error"
 }
 
+// ExtractResultCode returns the result code of the Error in err's chain, or
+// SERVER_ERROR if there is none.
 func ExtractResultCode(err error) ResultCode {
 	var taskErr *Error
 	if errors.As(err, &taskErr) {
@@ -58,6 +65,13 @@ func ExtractResultCode(err error) ResultCode {
 	return SERVER_ERROR
 }
 
+// Parse returns the error to send with a testcase result of resultCode, or nil
+// for ACCEPTED. When res has Signal and RealTime, it refines the code:
+// signal 11 becomes SEGMENTATION_FAULT_ERROR unless the code is
+// MEMORY_LIMIT_EXCEEDED, and a RUNTIME_ERROR killed by signal 9 after at least
+// DefaultRealTimeLimitMS becomes REAL_TIME_LIMIT_EXCEEDED. That threshold is
+// fixed and does not use the request's time limit. The level is error for
+// SERVER_ERROR and info for other codes.
 func Parse(res any, resultCode ResultCode) error {
 	if resultCode == ACCEPTED {
 		return nil
@@ -79,6 +93,9 @@ func Parse(res any, resultCode ResultCode) error {
 	return &Error{Handler: "parse", Code: code, Level: level, Err: fmt.Errorf("result code: %d", code)}
 }
 
+// extractSignalAndRealTime reads the int fields Signal and RealTime of a
+// struct or struct pointer, or the numbers "signal" and "realTime" of a
+// decoded JSON map. ok is false when res has neither.
 func extractSignalAndRealTime(res any) (int, int, bool) {
 	v := reflect.ValueOf(res)
 	if !v.IsValid() {

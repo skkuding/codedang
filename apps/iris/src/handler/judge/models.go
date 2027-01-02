@@ -20,6 +20,9 @@ type JudgeRequest struct {
 	IsInteractive            bool                 `json:"isInteractive,omitempty"`
 }
 
+// Validate checks that code and language are set, the language is supported,
+// and problemId, timeLimit, and memoryLimit are positive. It returns a copy of
+// the request.
 func (r JudgeRequest) Validate() (*JudgeRequest, error) {
 	if r.Code == "" {
 		return nil, fmt.Errorf("code must not be empty")
@@ -54,6 +57,8 @@ type JudgeResult struct {
 	Error      string `json:"error"`
 }
 
+// SetJudgeExecResult copies the resource usage and exit information of
+// execResult into r.
 func (r *JudgeResult) SetJudgeExecResult(execResult sandbox.ExecResult) {
 	r.CpuTime = execResult.CpuTime
 	r.RealTime = execResult.RealTime
