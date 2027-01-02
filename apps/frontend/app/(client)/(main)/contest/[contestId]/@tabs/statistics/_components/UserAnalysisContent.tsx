@@ -8,7 +8,6 @@ import {
   TableRow
 } from '@/components/shadcn/table'
 import { cn, fetcherWithAuth } from '@/libs/utils'
-import tailwindConfig from '@/tailwind.config'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Dot } from 'lucide-react'
 import { useParams } from 'next/navigation'
@@ -204,14 +203,14 @@ export function UserAnalysisContent({ curUserId }: { curUserId: number }) {
                 <CartesianGrid
                   strokeDasharray="3 3"
                   horizontal={false}
-                  stroke={tailwindConfig.theme.extend.colors.line.DEFAULT}
+                  stroke={'var(--color-line)'}
                 />
                 <XAxis
                   type="number"
                   domain={[0, 'dataMax + 300']}
                   tickFormatter={secondsToTime}
                   className="font-mono text-[10px] text-gray-400"
-                  stroke={tailwindConfig.theme.extend.colors.line.DEFAULT}
+                  stroke={'var(--color-line)'}
                 />
                 <YAxis
                   dataKey="problemLabel"
@@ -219,7 +218,7 @@ export function UserAnalysisContent({ curUserId }: { curUserId: number }) {
                   tick={{
                     fontSize: 13,
                     fontWeight: 600,
-                    fill: tailwindConfig.theme.extend.colors.line.DEFAULT
+                    fill: 'var(--color-line)'
                   }}
                   axisLine={false}
                   tickLine={false}
@@ -252,7 +251,7 @@ export function UserAnalysisContent({ curUserId }: { curUserId: number }) {
                   {chartData.map((_, index) => (
                     <Cell
                       key={`cell-${index}`}
-                      fill={tailwindConfig.theme.extend.colors.primary.light}
+                      fill="var(--color-primary-light)"
                     />
                   ))}
                   <LabelList
