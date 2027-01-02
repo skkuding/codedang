@@ -1,17 +1,13 @@
 import { FetchErrorFallback } from '@/components/FetchErrorFallback'
-import { SearchBar } from '@/components/SearchBar'
 import { Skeleton } from '@/components/shadcn/skeleton'
+import { getFirstParam } from '@/libs/trim-params'
 import { ErrorBoundary } from '@suspensive/react'
 import { Suspense } from 'react'
 import { NoticeTable } from './_components/NoticeTable'
 
-interface NoticeProps {
-  searchParams: Promise<{ search: string }>
-}
-
-export default async function Notice(props: NoticeProps) {
+export default async function Notice(props: PageProps<'/notice'>) {
   const searchParams = await props.searchParams
-  const search = searchParams.search ?? ''
+  const search = getFirstParam(searchParams.search) ?? ''
 
   return (
     <>
