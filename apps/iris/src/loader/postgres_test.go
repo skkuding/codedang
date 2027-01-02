@@ -34,6 +34,7 @@ const postgresGetAllQuery = `
 	SELECT id, input, output, is_hidden_testcase
 	FROM public.problem_testcase
 	WHERE problem_id = $1 AND is_outdated = false
+	AND input IS NOT NULL AND output IS NOT NULL
 	ORDER BY is_hidden_testcase, id
 `
 
@@ -130,6 +131,7 @@ func TestPostgresGet_All(t *testing.T) {
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
 		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL
 		ORDER BY is_hidden_testcase, id
 	`
 
@@ -169,7 +171,8 @@ func TestPostgresGet_PUBLIC_ONLY(t *testing.T) {
 	const query = `
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
-		WHERE problem_id = $1 AND is_outdated = false AND is_hidden_testcase = false
+		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL AND is_hidden_testcase = false
 		ORDER BY is_hidden_testcase, id
 	`
 	rows := sqlmock.NewRows([]string{
@@ -206,7 +209,8 @@ func TestPostgresGet_HIDDEN_ONLY(t *testing.T) {
 	const query = `
 		SELECT id, input, output, is_hidden_testcase
 		FROM public.problem_testcase
-		WHERE problem_id = $1 AND is_outdated = false AND is_hidden_testcase = true
+		WHERE problem_id = $1 AND is_outdated = false
+		AND input IS NOT NULL AND output IS NOT NULL AND is_hidden_testcase = true
 		ORDER BY is_hidden_testcase, id
 	`
 	rows := sqlmock.NewRows([]string{
@@ -304,5 +308,37 @@ func TestPostgresGet_IterationError(t *testing.T) {
 
 	require.ErrorIs(t, err, wantErr)
 	require.EqualError(t, err, "database fetch error: row iteration failed")
+	require.Nil(t, got)
+}
+
+const postgresGetActiveIdsQuery = `
+	SELECT id FROM public.problem_testcase
+	WHERE problem_id = $1 AND is_outdated = false
+	ORDER BY id
+`
+
+func TestPostgresGetActiveIds(t *testing.T) {
+	p, mock := newPostgresGetTest(t)
+	mock.ExpectQuery(postgresGetActiveIdsQuery).
+		WithArgs("42").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10).AddRow(20)).
+		RowsWillBeClosed()
+
+	got, err := p.GetActiveIds(context.Background(), "42")
+
+	require.NoError(t, err)
+	require.Equal(t, []int{10, 20}, got)
+}
+
+func TestPostgresGetActiveIds_QueryError(t *testing.T) {
+	p, mock := newPostgresGetTest(t)
+	wantErr := errors.New("query failed")
+	mock.ExpectQuery(postgresGetActiveIdsQuery).
+		WithArgs("42").
+		WillReturnError(wantErr)
+
+	got, err := p.GetActiveIds(context.Background(), "42")
+
+	require.ErrorIs(t, err, wantErr)
 	require.Nil(t, got)
 }

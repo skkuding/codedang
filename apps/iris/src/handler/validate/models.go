@@ -12,6 +12,7 @@ type ValidateRequest struct {
 	ProblemId     int    `json:"problemId"`
 	Language      string `json:"language"`
 	ValidatorCode string `json:"validatorCode"`
+	TestcaseIds   []int  `json:"testcaseIds"`
 }
 
 func (r ValidateRequest) Validate() (*ValidateRequest, error) {
@@ -26,6 +27,9 @@ func (r ValidateRequest) Validate() (*ValidateRequest, error) {
 	}
 	if r.ValidatorCode == "" {
 		return nil, fmt.Errorf("validatorCode must not be empty")
+	}
+	if len(r.TestcaseIds) == 0 {
+		return nil, fmt.Errorf("testcaseIds must not be empty")
 	}
 	return &r, nil
 }

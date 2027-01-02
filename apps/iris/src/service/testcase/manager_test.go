@@ -10,23 +10,27 @@ import (
 )
 
 type stubObjectReader struct {
-	get func(string) ([]loader.ElementOut, error)
+	testcaseObjectStore
+	get func(string, []int) ([]loader.ElementOut, error)
 }
 
-func (s stubObjectReader) Get(key string) ([]loader.ElementOut, error) {
-	return s.get(key)
+func (s stubObjectReader) Get(key string, ids []int) ([]loader.ElementOut, error) {
+	return s.get(key, ids)
 }
 
 type stubTestcaseDatabase struct {
-	get func(context.Context, string, loader.ElementType) ([]loader.ElementOut, error)
+	testcaseDatabase
+	get       func(context.Context, string, loader.ElementType) ([]loader.ElementOut, error)
+	activeIds []int
+	idsErr    error
+}
+
+func (s stubTestcaseDatabase) GetActiveIds(context.Context, string) ([]int, error) {
+	return s.activeIds, s.idsErr
 }
 
 func (s stubTestcaseDatabase) Get(ctx context.Context, key string, kind loader.ElementType) ([]loader.ElementOut, error) {
 	return s.get(ctx, key, kind)
-}
-
-func (stubTestcaseDatabase) Save(context.Context, []loader.ElementIn) error {
-	panic("unexpected Save call")
 }
 
 func TestGetTestcase_S3(t *testing.T) {
@@ -50,7 +54,7 @@ func TestGetTestcase_S3(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s3Calls := 0
 			manager := &testcaseManager{
-				s3reader: stubObjectReader{get: func(key string) ([]loader.ElementOut, error) {
+				s3Manager: stubObjectReader{get: func(key string, _ []int) ([]loader.ElementOut, error) {
 					s3Calls++
 					require.Equal(t, "42", key)
 					return tt.data, nil
@@ -89,7 +93,7 @@ func TestGetTestcase_DatabaseFallback(t *testing.T) {
 			defer cancel()
 			var calls []string
 			manager := &testcaseManager{
-				s3reader: stubObjectReader{get: func(key string) ([]loader.ElementOut, error) {
+				s3Manager: stubObjectReader{get: func(key string, _ []int) ([]loader.ElementOut, error) {
 					calls = append(calls, "s3")
 					require.Equal(t, "42", key)
 					return []loader.ElementOut{{Id: 99}}, errors.New("S3 failed")
@@ -117,7 +121,7 @@ func TestGetTestcase_DatabaseError(t *testing.T) {
 	dbErr := errors.New("database failed")
 	var calls []string
 	manager := &testcaseManager{
-		s3reader: stubObjectReader{get: func(key string) ([]loader.ElementOut, error) {
+		s3Manager: stubObjectReader{get: func(key string, _ []int) ([]loader.ElementOut, error) {
 			calls = append(calls, "s3")
 			require.Equal(t, "42", key)
 			return nil, s3Err
@@ -145,11 +149,12 @@ func TestGetTestcase_Invalid_TestcaseFilter(t *testing.T) {
 	t.Run("s3 success", func(t *testing.T) {
 		var calls []string
 		manager := &testcaseManager{
-			s3reader: stubObjectReader{get: func(key string) ([]loader.ElementOut, error) {
+			s3Manager: stubObjectReader{get: func(key string, _ []int) ([]loader.ElementOut, error) {
 				calls = append(calls, "s3")
 				require.Equal(t, "42", key)
 				return []loader.ElementOut{{Id: 99}}, nil
 			}},
+			database: stubTestcaseDatabase{},
 		}
 
 		got, err := manager.GetTestcase(context.Background(), "42", TestcaseFilterCode(3))
@@ -163,11 +168,12 @@ func TestGetTestcase_Invalid_TestcaseFilter(t *testing.T) {
 	t.Run("s3 fallback", func(t *testing.T) {
 		var calls []string
 		manager := &testcaseManager{
-			s3reader: stubObjectReader{get: func(key string) ([]loader.ElementOut, error) {
+			s3Manager: stubObjectReader{get: func(key string, _ []int) ([]loader.ElementOut, error) {
 				calls = append(calls, "s3")
 				require.Equal(t, "42", key)
 				return nil, s3Err
 			}},
+			database: stubTestcaseDatabase{},
 		}
 
 		got, err := manager.GetTestcase(context.Background(), "42", TestcaseFilterCode(3))
@@ -177,4 +183,44 @@ func TestGetTestcase_Invalid_TestcaseFilter(t *testing.T) {
 		require.Equal(t, Testcase{}, got)
 		require.Equal(t, []string{"s3"}, calls)
 	})
+}
+
+func TestGetTestcase_ReadsOnlyActiveIds(t *testing.T) {
+	manager := &testcaseManager{
+		database: stubTestcaseDatabase{activeIds: []int{10, 20}},
+		s3Manager: stubObjectReader{get: func(_ string, ids []int) ([]loader.ElementOut, error) {
+			require.Equal(t, []int{10, 20}, ids)
+			return []loader.ElementOut{{Id: 10}, {Id: 20}}, nil
+		}},
+	}
+
+	got, err := manager.GetTestcase(context.Background(), "42", ALL)
+
+	require.NoError(t, err)
+	require.Len(t, got.Elements, 2)
+}
+
+func TestGetTestcase_ActiveIdsError(t *testing.T) {
+	idsErr := errors.New("database failed")
+	manager := &testcaseManager{database: stubTestcaseDatabase{idsErr: idsErr}}
+
+	_, err := manager.GetTestcase(context.Background(), "42", ALL)
+
+	require.ErrorIs(t, err, idsErr)
+}
+
+func TestGetTestcaseByIds(t *testing.T) {
+	want := []loader.ElementOut{{Id: 30, In: "in", Out: "out"}}
+	manager := &testcaseManager{
+		s3Manager: stubObjectReader{get: func(key string, ids []int) ([]loader.ElementOut, error) {
+			require.Equal(t, "42", key)
+			require.Equal(t, []int{30}, ids)
+			return want, nil
+		}},
+	}
+
+	got, err := manager.GetTestcaseByIds("42", []int{30})
+
+	require.NoError(t, err)
+	require.Equal(t, Testcase{Elements: want}, got)
 }

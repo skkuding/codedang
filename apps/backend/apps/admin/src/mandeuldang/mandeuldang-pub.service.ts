@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common'
-import { Language, MandeuldangRunStatus, ToolType } from '@prisma/client'
+import {
+  Language,
+  MandeuldangRunStatus,
+  TestFileType,
+  ToolType
+} from '@prisma/client'
 import { MandeuldangAMQPService } from '@libs/amqp'
+import { UnprocessableDataException } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { StorageService } from '@libs/storage'
 
@@ -50,6 +56,7 @@ export class MandeuldangPublicationService {
     //실행 요청 메시지 publish
     try {
       await this.amqpService.publishGeneratorMessage(request.id, problemId, {
+        problemId,
         generatorLanguage: Language.Cpp,
         generatorCode,
         generatorArgs,
@@ -76,6 +83,19 @@ export class MandeuldangPublicationService {
       }
     })
 
+    // baseName은 testcaseId
+    const testFiles = await this.prisma.mandeuldangTestFile.findMany({
+      where: { problemId, fileType: TestFileType.IN },
+      orderBy: { id: 'asc' },
+      select: { baseName: true }
+    })
+    if (testFiles.length === 0) {
+      throw new UnprocessableDataException(
+        'Testcases must be generated before running the validator'
+      )
+    }
+    const testcaseIds = testFiles.map(({ baseName }) => Number(baseName))
+
     const validatorCode = await this.storageService.readObject(
       validator.filePath,
       'mandeuldang'
@@ -94,7 +114,8 @@ export class MandeuldangPublicationService {
       await this.amqpService.publishValidatorMessage(request.id, problemId, {
         problemId,
         language: Language.Cpp,
-        validatorCode
+        validatorCode,
+        testcaseIds
       })
     } catch (error) {
       await this.prisma.mandeuldangRunRequest.update({

@@ -20,7 +20,7 @@ export class FileService {
     private readonly storageService: StorageService
   ) {}
 
-  private async verifyToolAccess(
+  async verifyToolAccess(
     problemId: number,
     userId: number,
     userRole: Role
@@ -127,16 +127,6 @@ export class FileService {
 
     await this.storageService.deleteObject(tool.filePath, 'mandeuldang')
 
-    if (toolType === ToolType.Generator) {
-      const testcaseFiles = await this.storageService.listObjects(
-        `${problemId}/`,
-        'testcase'
-      )
-
-      const keys = testcaseFiles.flatMap((file) => (file.Key ? [file.Key] : []))
-
-      await this.storageService.deleteObjects(keys, 'testcase')
-    }
     return await this.prisma.mandeuldangTool.delete({
       where: { id: tool.id }
     })

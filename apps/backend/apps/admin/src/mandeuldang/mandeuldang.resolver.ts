@@ -1,5 +1,6 @@
-import { Args, Context, Int, Mutation, Resolver } from '@nestjs/graphql'
+import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql'
 import { UseDisableAdminGuard, type AuthenticatedRequest } from '@libs/auth'
+import { CursorValidationPipe } from '@libs/pipe'
 import { ToolType } from '@admin/@generated'
 import {
   MandeuldangProblem,
@@ -7,12 +8,33 @@ import {
   MandeuldangTool
 } from '@admin/@generated'
 import { MandeuldangService } from './mandeuldang.service'
+import { MandeuldangRunRequestOutput } from './model/mandeuldang-run-request.output'
 import { UploadMandeuldangToolInput } from './model/mandeuldang-tool.input'
 
 @Resolver(() => MandeuldangProblem)
 @UseDisableAdminGuard()
 export class MandeuldangResolver {
   constructor(private readonly mandeuldangService: MandeuldangService) {}
+
+  @Query(() => [MandeuldangRunRequestOutput])
+  async getMandeuldangRunRequests(
+    @Context('req') req: AuthenticatedRequest,
+    @Args('problemId', { type: () => Int }) problemId: number,
+    @Args('toolType', { type: () => ToolType, nullable: true })
+    toolType: ToolType | null,
+    @Args('cursor', { type: () => Int, nullable: true }, CursorValidationPipe)
+    cursor: number | null,
+    @Args('take', { type: () => Int, defaultValue: 10 }) take: number
+  ) {
+    return this.mandeuldangService.getRunRequests(
+      problemId,
+      req.user.id,
+      req.user.role,
+      toolType,
+      cursor,
+      take
+    )
+  }
 
   @Mutation(() => MandeuldangTool)
   async uploadMandeuldangTool(
@@ -53,6 +75,7 @@ export class MandeuldangResolver {
     return this.mandeuldangService.runGenerator(
       problemId,
       req.user.id,
+      req.user.role,
       generatorArgs,
       testcaseCount
     )
@@ -63,6 +86,10 @@ export class MandeuldangResolver {
     @Context('req') req: AuthenticatedRequest,
     @Args('problemId', { type: () => Int }) problemId: number
   ) {
-    return this.mandeuldangService.runValidator(problemId, req.user.id)
+    return this.mandeuldangService.runValidator(
+      problemId,
+      req.user.id,
+      req.user.role
+    )
   }
 }
