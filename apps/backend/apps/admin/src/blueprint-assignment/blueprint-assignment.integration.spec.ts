@@ -535,7 +535,7 @@ integration('Blueprint Assignment database transactions', () => {
       false,
       1
     )
-    expect(page[0].id).to.equal(newer.id)
+    expect(page.map(({ id }) => id)).to.deep.equal([newer.id])
     expect(
       (
         await resolver.getBlueprintAssignments(
@@ -557,8 +557,8 @@ integration('Blueprint Assignment database transactions', () => {
           undefined,
           'NEW'
         )
-      )[0].title
-    ).to.equal('Newest')
+      ).map(({ title }) => title)
+    ).to.deep.equal(['Newest'])
     expect(await service.getAssignments(user, courseId, true)).to.have.length(1)
     expect(await service.getAssignments(user, courseId)).to.deep.equal(
       await service.getAssignments(user, courseId, false)
