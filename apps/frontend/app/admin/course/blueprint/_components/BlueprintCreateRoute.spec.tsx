@@ -191,7 +191,7 @@ describe('Blueprint create options refresh', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(context.push).toHaveBeenCalledWith(
-      '/admin/blueprint/51/assignment?cursor=190&take=2&page=2'
+      '/admin/course/blueprint/51/assignment?cursor=190&take=2&page=2'
     )
   })
 })

@@ -19,11 +19,11 @@ export function parseBlueprintId(value: string): number | null {
 }
 
 export function blueprintBaseHref(blueprintId: number): Route {
-  return `/admin/blueprint/${blueprintId}` as Route
+  return `/admin/course/blueprint/${blueprintId}` as Route
 }
 
 export function blueprintKind(pathname: string): BlueprintWorkspaceKind {
-  const kind = pathname.split('/')[4]
+  const kind = pathname.split('/')[5]
   return kind === 'exercise' || kind === 'notice' ? kind : 'assignment'
 }
 
@@ -59,7 +59,7 @@ export function blueprintListHref(
   kind: BlueprintWorkspaceKind,
   location?: BlueprintListLocation
 ): Route {
-  return `/admin/blueprint/${blueprintId}/${kind}${listQuery(location)}` as Route
+  return `/admin/course/blueprint/${blueprintId}/${kind}${listQuery(location)}` as Route
 }
 
 export function blueprintDetailHref(
@@ -68,7 +68,7 @@ export function blueprintDetailHref(
   assignmentId: number,
   location: BlueprintListLocation
 ): Route {
-  return `/admin/blueprint/${blueprintId}/${kind}/${assignmentId}${listQuery(location)}` as Route
+  return `/admin/course/blueprint/${blueprintId}/${kind}/${assignmentId}${listQuery(location)}` as Route
 }
 
 export function blueprintCreateHref(
@@ -76,7 +76,7 @@ export function blueprintCreateHref(
   kind: BlueprintContentKind,
   location: BlueprintListLocation
 ): Route {
-  return `/admin/blueprint/${blueprintId}/${kind}/create${listQuery(location)}` as Route
+  return `/admin/course/blueprint/${blueprintId}/${kind}/create${listQuery(location)}` as Route
 }
 
 export function blueprintEditHref(
@@ -85,7 +85,7 @@ export function blueprintEditHref(
   assignmentId: number,
   location: BlueprintListLocation
 ): Route {
-  return `/admin/blueprint/${blueprintId}/${kind}/${assignmentId}/edit${listQuery(location)}` as Route
+  return `/admin/course/blueprint/${blueprintId}/${kind}/${assignmentId}/edit${listQuery(location)}` as Route
 }
 
 export function blueprintScope(

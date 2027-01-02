@@ -291,11 +291,11 @@ describe('Blueprint Notice list', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/52/notice?cursor=20&take=2'
+      '/admin/course/blueprint/52/notice?cursor=20&take=2'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(navigation.push).toHaveBeenLastCalledWith(
-      '/admin/blueprint/52/notice?cursor=99&take=2&page=3'
+      '/admin/course/blueprint/52/notice?cursor=99&take=2&page=3'
     )
     await act(() => {
       client.setQueryData(

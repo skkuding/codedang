@@ -25,13 +25,13 @@ describe('Blueprint route identifiers', () => {
 
 describe('Blueprint list and master URLs', () => {
   it('uses a separate Blueprint namespace and omits default list parameters', () => {
-    expect(blueprintBaseHref(51)).toBe('/admin/blueprint/51')
+    expect(blueprintBaseHref(51)).toBe('/admin/course/blueprint/51')
     expect(blueprintListHref(51, 'assignment')).toBe(
-      '/admin/blueprint/51/assignment'
+      '/admin/course/blueprint/51/assignment'
     )
     expect(
       blueprintListHref(51, 'exercise', { cursor: null, take: 10, page: 1 })
-    ).toBe('/admin/blueprint/51/exercise')
+    ).toBe('/admin/course/blueprint/51/exercise')
   })
 
   it.each(['assignment', 'exercise'] as const)(
@@ -55,8 +55,8 @@ describe('Blueprint list and master URLs', () => {
         'https://test.com'
       )
 
-      expect(list.pathname).toBe(`/admin/blueprint/51/${kind}`)
-      expect(detail.pathname).toBe(`/admin/blueprint/51/${kind}/91`)
+      expect(list.pathname).toBe(`/admin/course/blueprint/51/${kind}`)
+      expect(detail.pathname).toBe(`/admin/course/blueprint/51/${kind}/91`)
       expect(detail.search).toBe(list.search)
       expect(Object.fromEntries(list.searchParams)).toEqual({
         cursor: '81',
@@ -76,16 +76,20 @@ describe('Blueprint list and master URLs', () => {
   })
 
   it('identifies the selected kind on both list and master routes', () => {
-    expect(blueprintKind('/admin/blueprint/51')).toBe('assignment')
-    expect(blueprintKind('/admin/blueprint/51/assignment/91')).toBe(
+    expect(blueprintKind('/admin/course/blueprint/51')).toBe('assignment')
+    expect(blueprintKind('/admin/course/blueprint/51/assignment/91')).toBe(
       'assignment'
     )
-    expect(blueprintKind('/admin/blueprint/51/exercise')).toBe('exercise')
-    expect(blueprintKind('/admin/blueprint/51/exercise/92')).toBe('exercise')
-    expect(blueprintKind('/admin/blueprint/51/notice')).toBe('notice')
+    expect(blueprintKind('/admin/course/blueprint/51/exercise')).toBe(
+      'exercise'
+    )
+    expect(blueprintKind('/admin/course/blueprint/51/exercise/92')).toBe(
+      'exercise'
+    )
+    expect(blueprintKind('/admin/course/blueprint/51/notice')).toBe('notice')
     expect(
       blueprintListHref(51, 'notice', { cursor: 81, take: 20, page: 3 })
-    ).toBe('/admin/blueprint/51/notice?cursor=81&take=20&page=3')
+    ).toBe('/admin/course/blueprint/51/notice?cursor=81&take=20&page=3')
   })
 
   it('carries Blueprint, kind and page identity into list state ownership', () => {
