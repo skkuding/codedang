@@ -2,52 +2,47 @@
 
 import { Button } from '@/components/shadcn/button'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
+import { useApolloClient } from '@apollo/client'
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
-import {
-  mockRunValidation,
-  mockUploadValidator
-} from '../_libs/mockVerificationApi'
-import type { MandeuldangRole } from '../_libs/permissions'
-import type { UploadedFile } from '../_libs/types'
 import { useMandeuldangPermission } from '../_libs/useMandeuldangPermission'
+import { useMandeuldangProblemFiles } from '../_libs/useMandeuldangProblemFiles'
 import { useVerification } from '../_libs/useVerification'
+import {
+  deleteValidator,
+  runValidation,
+  uploadValidator
+} from '../_libs/verificationApi'
 import { FileInfoCard } from './FileInfoCard'
 import { FileUploadButton } from './FileUploadButton'
-import { MandeuldangRoleSwitchButton } from './MandeuldangRoleSwitchButton'
 import { SectionCard } from './SectionCard'
 import { VerificationRunCard } from './VerificationRunCard'
 
 export function ValidatorPage() {
-  // TODO: 백엔드에서 role을 받아오면 임시 role state와 전환 버튼 제거
-  const [role, setRole] = useState<MandeuldangRole | null>('Owner')
+  const client = useApolloClient()
+  const { problemId, role, validatorFile } = useMandeuldangProblemFiles()
   const { canManageValidator } = useMandeuldangPermission(role)
 
-  const [validatorFile, setValidatorFile] = useState<UploadedFile | null>(null)
-  const validation = useVerification(mockRunValidation)
+  const validation = useVerification((onRunning) =>
+    runValidation(client, problemId, onRunning)
+  )
   const upload = useMutation({
-    mutationFn: mockUploadValidator,
-    onSuccess: (file) => {
-      setValidatorFile(file)
-      validation.reset()
-    }
+    mutationFn: (file: File) => uploadValidator(client, problemId, file),
+    onSuccess: validation.reset
   })
+  const remove = useMutation({
+    mutationFn: () => deleteValidator(client, problemId),
+    onSuccess: validation.reset
+  })
+  const fileError = upload.error ?? remove.error
 
   const canModify =
-    canManageValidator && !validation.isVerifying && !upload.isPending
-
-  // TODO: Validator 삭제 API 연동
-  const handleValidatorDelete = () => {
-    setValidatorFile(null)
-    validation.reset()
-  }
+    canManageValidator &&
+    !validation.isVerifying &&
+    !upload.isPending &&
+    !remove.isPending
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <MandeuldangRoleSwitchButton role={role} setRole={setRole} />
-      </div>
-
       <SectionCard
         title="Validator 업로드"
         description="생성된 Input을 검증하는 파일 및 스크립트를 업로드하세요 (최대 한 개의 파일 업로드 가능)"
@@ -55,7 +50,10 @@ export function ValidatorPage() {
         actions={
           <FileUploadButton
             disabled={!canModify || validatorFile !== null}
-            onSelect={upload.mutate}
+            onSelect={(file) => {
+              remove.reset()
+              upload.mutate(file)
+            }}
           />
         }
       >
@@ -69,16 +67,19 @@ export function ValidatorPage() {
                 className="border-color-cool-neutral-80 bg-color-cool-neutral-99 h-auto shrink-0 rounded-[8px] px-4 py-3"
                 aria-label="Validator 삭제"
                 disabled={!canModify}
-                onClick={handleValidatorDelete}
+                onClick={() => {
+                  upload.reset()
+                  remove.mutate()
+                }}
               >
                 <TrashcanIcon className="text-color-cool-neutral-60 size-5" />
               </Button>
             }
           />
         )}
-        {upload.error && (
+        {fileError && (
           <p role="alert" className="text-error text-body2_m_14">
-            {upload.error.message}
+            {fileError.message}
           </p>
         )}
       </SectionCard>

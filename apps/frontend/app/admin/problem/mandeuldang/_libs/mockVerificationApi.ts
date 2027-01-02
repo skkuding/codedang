@@ -1,16 +1,9 @@
-import type { UploadedFile } from './types'
+import type { VerificationResult } from './types'
 
-export interface VerificationResult {
-  failedCount: number
-  verifiedAt: string
-}
-
-// TODO: 솔루션 / Validator 업로드 및 검증 API 연동 후 이 파일을 실제 API로 교체
+// TODO: 솔루션 검증 API 연동 후 이 파일 삭제
 const MOCK_SCENARIO: {
-  uploadFails: boolean
   verificationOutcome: 'Passed' | 'Failed' | 'Error'
 } = {
-  uploadFails: false,
   verificationOutcome: 'Passed'
 }
 
@@ -19,19 +12,7 @@ const wait = (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-const mockUploadFile = async (file: File): Promise<UploadedFile> => {
-  await wait(500)
-  if (MOCK_SCENARIO.uploadFails) {
-    throw new Error('파일을 업로드하지 못했습니다.')
-  }
-  return {
-    name: file.name,
-    size: file.size,
-    createdAt: new Date().toISOString()
-  }
-}
-
-const mockVerify = async (
+export const mockRunSolutionVerification = async (
   onRunning: () => void
 ): Promise<VerificationResult> => {
   await wait(800)
@@ -42,12 +23,7 @@ const mockVerify = async (
     throw new Error('process exited with non-zero status (exit code 1)')
   }
   return {
-    failedCount: MOCK_SCENARIO.verificationOutcome === 'Failed' ? 3 : 0,
+    isPassed: MOCK_SCENARIO.verificationOutcome === 'Passed',
     verifiedAt: new Date().toISOString()
   }
 }
-
-export const mockUploadSolution = mockUploadFile
-export const mockUploadValidator = mockUploadFile
-export const mockRunSolutionVerification = mockVerify
-export const mockRunValidation = mockVerify

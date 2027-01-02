@@ -9,7 +9,8 @@ export type GenerationStatus =
 
 export interface UploadedFile {
   name: string
-  size: number
+  // 서버에서 불러온 파일은 크기 정보가 없음
+  size?: number
   createdAt: string
 }
 
@@ -17,4 +18,9 @@ export interface GeneratedTestcase {
   preview: string
   testCaseCount: number
   generatedAt: string
+}
+
+export interface VerificationResult {
+  isPassed: boolean
+  verifiedAt: string
 }

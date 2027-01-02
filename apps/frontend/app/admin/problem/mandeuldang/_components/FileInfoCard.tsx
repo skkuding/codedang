@@ -28,9 +28,11 @@ export function FileInfoCard({ file, action }: FileInfoCardProps) {
         <p className="text-sub1_sb_18 truncate">
           {dateFormatter(file.createdAt, 'YYMMDD')}. {file.name}
         </p>
-        <p className="text-sub4_sb_14 text-color-cool-neutral-40">
-          {formatFileSize(file.size)}
-        </p>
+        {file.size !== undefined && (
+          <p className="text-sub4_sb_14 text-color-cool-neutral-40">
+            {formatFileSize(file.size)}
+          </p>
+        )}
       </div>
       {action}
     </div>

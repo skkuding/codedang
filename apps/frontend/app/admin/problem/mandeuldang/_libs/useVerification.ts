@@ -1,7 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { VerificationResult } from './mockVerificationApi'
-import type { GenerationStatus } from './types'
+import type { GenerationStatus, VerificationResult } from './types'
 
 const VERIFICATION_STATUS = {
   idle: 'Idle',
