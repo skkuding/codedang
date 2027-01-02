@@ -56,23 +56,28 @@ export class BlueprintNoticeService {
       requestHash,
       async (tx) => {
         await this.assertSectionsBelong(tx, blueprintCourseId, sectionGroupIds)
-        const source = await tx.blueprintNotice.create({
-          data: { blueprintCourseId, createdById: user.id, title, content }
+        return await tx.blueprintNotice.create({
+          data: {
+            blueprintCourseId,
+            createdById: user.id,
+            title,
+            content,
+            courseNotice: {
+              createMany: {
+                data: [...sectionGroupIds]
+                  .sort((a, b) => a - b)
+                  .map((groupId) => ({
+                    groupId,
+                    createdById: user.id,
+                    title,
+                    content,
+                    isPublic: true,
+                    isFixed: false
+                  }))
+              }
+            }
+          }
         })
-        await tx.courseNotice.createMany({
-          data: [...sectionGroupIds]
-            .sort((a, b) => a - b)
-            .map((groupId) => ({
-              groupId,
-              createdById: user.id,
-              title,
-              content,
-              isPublic: true,
-              isFixed: false,
-              blueprintNoticeId: source.id
-            }))
-        })
-        return source
       }
     )
   }
@@ -298,7 +303,6 @@ export class BlueprintNoticeService {
       where: { id: blueprintNoticeId, blueprintCourseId },
       include: contentInclude
     })
-    // A notice deleted after the access check is also NOT_FOUND.
     if (!notice) throw new EntityNotExistException('BlueprintNotice')
     return notice
   }

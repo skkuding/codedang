@@ -85,7 +85,6 @@ spec:
                 operator: In
                 values:
                   - kube-system
-                  - cloud-beaver
                   - frigate
                   - headlamp
                   - iris
@@ -94,6 +93,7 @@ spec:
                   - monitoring-prometheus
                   - rabbitmq
                   - runner
+                  - onboarding
 
       # preview domain listener
     - name: https-preview-wildcard

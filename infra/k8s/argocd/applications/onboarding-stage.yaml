@@ -1,0 +1,25 @@
+# Temporary: remove after onboarding. Review remaining stage resources separately.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: onboarding-stage
+  namespace: argocd
+  labels:
+    app.kubernetes.io/environment: 'stage'
+spec:
+  project: default
+  source:
+    path: infra/k8s/onboarding
+    repoURL: https://github.com/skkuding/codedang
+    targetRevision: main
+    directory:
+      recurse: true
+  destination:
+    namespace: onboarding
+    name: stage
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - FailOnSharedResource=true

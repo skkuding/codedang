@@ -76,7 +76,6 @@ const createDb = () => {
     },
     courseInfo: { count: stub().resolves(2) },
     courseNotice: {
-      createMany: stub().resolves({ count: 2 }),
       updateMany: stub().resolves({ count: 2 }),
       findFirst: stub(),
       update: stub(),
@@ -113,7 +112,6 @@ describe('BlueprintNoticeService', () => {
   const expectNoWrite = () => {
     expect(db.$transaction.called).to.be.false
     expect(db.blueprintNotice.create.called).to.be.false
-    expect(db.courseNotice.createMany.called).to.be.false
     expect(db.blueprintNoticeSave.create.called).to.be.false
   }
 
@@ -142,20 +140,21 @@ describe('BlueprintNoticeService', () => {
           blueprintCourseId,
           createdById: userId,
           title: input.title,
-          content: input.content
+          content: input.content,
+          courseNotice: {
+            createMany: {
+              data: [2, 3].map((groupId) => ({
+                groupId,
+                createdById: userId,
+                title: input.title,
+                content: input.content,
+                isPublic: true,
+                isFixed: false
+              }))
+            }
+          }
         }
       })
-      expect(db.courseNotice.createMany.firstCall.args[0].data).to.deep.equal(
-        [2, 3].map((groupId) => ({
-          groupId,
-          createdById: userId,
-          title: input.title,
-          content: input.content,
-          isPublic: true,
-          isFixed: false,
-          blueprintNoticeId: savedNotice.id
-        }))
-      )
       expect(db.blueprintNoticeSave.create.firstCall.args[0]).to.deep.equal({
         data: {
           id: input.operationId,
@@ -213,7 +212,6 @@ describe('BlueprintNoticeService', () => {
         where: { blueprintCourseId, groupId: { in: input.sectionGroupIds } }
       })
       expect(db.blueprintNotice.create.called).to.be.false
-      expect(db.courseNotice.createMany.called).to.be.false
       expect(db.blueprintNoticeSave.create.called).to.be.false
     })
 
@@ -229,7 +227,6 @@ describe('BlueprintNoticeService', () => {
       ).to.deep.equal({ id: receipt.blueprintNoticeId, blueprintCourseId })
       expect(db.courseInfo.count.called).to.be.false
       expect(db.blueprintNotice.create.called).to.be.false
-      expect(db.courseNotice.createMany.called).to.be.false
       expect(db.blueprintNoticeSave.create.called).to.be.false
     })
 

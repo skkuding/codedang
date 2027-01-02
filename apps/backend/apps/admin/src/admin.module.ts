@@ -2,7 +2,7 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo'
 import { BullModule } from '@nestjs/bullmq'
 import { CacheModule } from '@nestjs/cache-manager'
 import { Module, type OnApplicationBootstrap } from '@nestjs/common'
-import { ConfigModule, ConfigService } from '@nestjs/config'
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, HttpAdapterHost } from '@nestjs/core'
 import { EventEmitterModule } from '@nestjs/event-emitter'
 import { GraphQLModule } from '@nestjs/graphql'
@@ -17,7 +17,11 @@ import {
 } from '@libs/auth'
 import { CacheConfigService } from '@libs/cache'
 import { AdminExceptionFilter, apolloErrorFormatter } from '@libs/exception'
-import { openTelemetryModuleOption } from '@libs/instrumentation'
+import { HealthModule } from '@libs/health'
+import {
+  InstrumentationModule,
+  openTelemetryModuleOption
+} from '@libs/instrumentation'
 import { AdminInternalModule } from '@libs/internal'
 import { LoggingPlugin, pinoLoggerModuleOption } from '@libs/logger'
 import { PrismaModule } from '@libs/prisma'
@@ -33,8 +37,8 @@ import { BlueprintCourseModule } from './blueprint-course/blueprint-course.modul
 import { BlueprintNoticeModule } from './blueprint-notice/blueprint-notice.module'
 import { ContestModule } from './contest/contest.module'
 import { GroupModule } from './group/group.module'
+import { MandeuldangModule } from './mandeuldang/mandeuldang.module'
 import { NotificationModule } from './notification/notification.module'
-import { PolygonModule } from './polygon/polygon.module'
 import { ProblemModule } from './problem/problem.module'
 import { SubmissionModule } from './submission/submission.module'
 import { UserModule } from './user/user.module'
@@ -77,10 +81,14 @@ import { WorkbookModule } from './workbook/workbook.module'
     RolesModule,
     PrismaModule,
     AdminInternalModule,
+    HealthModule,
     ContestModule,
     AssignmentModule,
     WorkbookModule,
-    PolygonModule,
+    ConditionalModule.registerWhen(
+      MandeuldangModule,
+      (env) => env.MANDEULDANG_ENABLED === 'true'
+    ),
     ProblemModule,
     StorageModule,
     GroupModule,
@@ -95,6 +103,7 @@ import { WorkbookModule } from './workbook/workbook.module'
     NotificationModule,
     LoggerModule.forRoot(pinoLoggerModuleOption),
     OpenTelemetryModule.forRoot(openTelemetryModuleOption),
+    InstrumentationModule,
     EventEmitterModule.forRoot()
   ],
   controllers: [AdminController],

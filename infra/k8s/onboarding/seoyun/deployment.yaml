@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seoyun
+  namespace: onboarding
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: seoyun
+  template:
+    metadata:
+      labels:
+        app: seoyun
+    spec:
+      containers:
+        - name: seoyun
+          image: okteto/example-react:latest
+          ports:
+            - name: http
+              containerPort: 9000
