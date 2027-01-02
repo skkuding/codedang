@@ -22,19 +22,19 @@ export class MandeuldangProblemOutput extends OmitType(Problem, [
     description:
       'Number of uploaded test files, counted individually rather than as in/out pairs.'
   })
-  testFileCount?: number | null
+  testFileCount?: number
 
   @Field(() => Boolean, {
     nullable: true,
     description:
       'Whether the problem can be published. Computed only in the detail query.'
   })
-  canPublish?: boolean | null
+  canPublish?: boolean
 
   @Field(() => [String], {
     nullable: true,
     description:
       'Missing items when canPublish is false (STATEMENT, SOLUTION, TEST_FILES).'
   })
-  missingForPublish?: string[] | null
+  missingForPublish?: string[]
 }

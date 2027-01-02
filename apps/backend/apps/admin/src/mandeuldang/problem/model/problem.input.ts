@@ -12,10 +12,10 @@ export class CreateMandeuldangProblemInput {
   problemType!: ProblemType
 
   @Field(() => String, { nullable: true })
-  description?: string | null
+  description?: string
 
   @Field(() => String, { nullable: true })
-  inputDescription?: string | null
+  inputDescription?: string
 
   @Field(() => String, { nullable: true })
   outputDescription?: string | null
