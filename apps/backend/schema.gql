@@ -810,7 +810,6 @@ type BlueprintCourseCountAggregate {
 }
 
 type BlueprintCourseDetailOutput {
-  blueprintNotice: [BlueprintNotice!]
   courseNum: String!
   courseTitle: String!
   createTime: DateTime!
@@ -880,7 +879,6 @@ type BlueprintCourseMinAggregate {
 }
 
 type BlueprintCourseOutput {
-  blueprintNotice: [BlueprintNotice!]
   courseNum: String!
   courseTitle: String!
   createTime: DateTime!
