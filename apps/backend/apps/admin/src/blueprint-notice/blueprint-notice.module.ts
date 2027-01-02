@@ -5,7 +5,6 @@ import { BlueprintNoticeResolver } from './blueprint-notice.resolver'
 import { BlueprintNoticeService } from './blueprint-notice.service'
 
 @Module({
-  // RolesModule: GroupLeaderGuard on unlinkBlueprintNotice uses RolesService.
   imports: [BlueprintCourseModule, RolesModule],
   providers: [BlueprintNoticeResolver, BlueprintNoticeService]
 })

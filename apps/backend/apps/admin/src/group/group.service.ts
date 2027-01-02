@@ -619,13 +619,13 @@ export class CourseNoticeService {
   /**
    * 강의 내 공지 1개를 수정합니다.
    * (제목 또는 내용이 변경되는 경우에만 읽음 기록을 초기화합니다. 고정 여부만 변경하는 경우에는 초기화하지 않습니다.)
-   * A linked copy of a blueprint notice can only change visibility and pinning; unlink it to edit the title or content.
+   * Blueprint 공지와 연결된 사본은 공개 여부와 고정 여부만 수정할 수 있습니다. 제목이나 내용을 수정하려면 먼저 연결을 해제해야 합니다.
    *
    * @param {number} groupId 강의 아이디
    * @param {number} courseNoticeId 강의 공지 아이디
    * @param {UpdateCourseNoticeInput} updateCourseNoticeInput 수정할 공지사항 내용 (title, content, isFixed, isPublic 등 옵셔널)
    * @returns {CourseNotice}
-   * @throws UnprocessableDataException - The title or content of a linked copy is being edited.
+   * @throws UnprocessableDataException - Blueprint 공지와 연결된 사본의 제목 또는 내용을 수정하려는 경우
    */
   async updateCourseNotice(
     groupId: number,
