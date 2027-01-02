@@ -36,8 +36,10 @@ describe('AuthService', () => {
   const user: User = {
     id: 1,
     username: 'user',
+    nickname: 'user',
     password: VALID_PASSWORD,
     role: 'User',
+    jobType: 'CollegeStudent',
     email: '',
     lastLogin: faker.date.past(),
     createTime: faker.date.past(),
@@ -91,6 +93,35 @@ describe('AuthService', () => {
 
   it('should be defined', () => {
     expect(service).to.be.ok
+  })
+
+  describe('socialLink', () => {
+    const createUserOAuth = stub().resolves()
+
+    beforeEach(() => {
+      createUserOAuth.resetHistory()
+      service['userService'] = { ...userMock, createUserOAuth }
+      service['prisma'] = { userOAuth: { findUnique: stub().resolves(null) } }
+      service['config'] = { getOrThrow: () => 'secret' }
+      service['jwtService'] = new JwtService({ secret: 'secret' })
+    })
+
+    for (const issue of ['kakaoLogin', 'kakaoLink']) {
+      it(`should accept a ${issue} token only from the browser that started OAuth`, async () => {
+        const dto = await service[issue]({ kakaoId: 'kakao-id' }, 'state')
+
+        for (const state of ['other', undefined]) {
+          await expect(
+            service.socialLink(user.id, dto, state)
+          ).to.be.rejectedWith(InvalidJwtTokenException)
+        }
+        expect(createUserOAuth.called).to.be.false
+
+        await service.socialLink(user.id, dto, 'state')
+        expect(createUserOAuth.calledOnceWith(user.id, 'kakao', 'kakao-id')).to
+          .be.true
+      })
+    }
   })
 
   describe('issueJwtTokens', () => {

@@ -74,6 +74,7 @@ describe('GroupService - Course Notice', () => {
     return await transaction.user.create({
       data: {
         username: `notice-test-${userSequence}`,
+        nickname: `notice-test-${userSequence}`,
         password: 'test',
         email: `notice-test-${userSequence}@example.com`,
         ...data

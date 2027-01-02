@@ -9,7 +9,7 @@ import { AxiosError } from 'axios'
 import { Cache } from 'cache-manager'
 import type { Response } from 'express'
 import { randomUUID } from 'node:crypto'
-import { JwtAuthService, type JwtPayload } from '@libs/auth'
+import { JwtAuthService, oauthTokenSecret, type JwtPayload } from '@libs/auth'
 import { refreshTokenCacheKey } from '@libs/cache'
 import {
   ACCESS_TOKEN_EXPIRE_TIME,
@@ -174,8 +174,11 @@ export class AuthService {
     )
   }
 
-  async socialLink(userId: number, dto: SocialLinkDto) {
-    const { oauthId, provider } = await this.verifyOAuthToken(dto.oauthToken)
+  async socialLink(userId: number, dto: SocialLinkDto, state?: string) {
+    const { oauthId, provider } = await this.verifyOAuthToken(
+      dto.oauthToken,
+      state
+    )
 
     const existingProvider = await this.prisma.userOAuth.findUnique({
       where: {
@@ -306,7 +309,7 @@ export class AuthService {
     )
   }
 
-  async kakaoLogin(kakaoUser: KakaoUser) {
+  async kakaoLogin(kakaoUser: KakaoUser, state: string) {
     const { kakaoId } = kakaoUser
 
     const userOAuth = await this.prisma.userOAuth.findUnique({
@@ -320,10 +323,7 @@ export class AuthService {
     })
 
     if (!userOAuth) {
-      const oauthToken = await this.jwtService.signAsync(
-        { oauthId: kakaoId, provider: 'kakao' } satisfies OAuthTokenPayload,
-        { expiresIn: OAUTH_TOKEN_EXPIRE_TIME }
-      )
+      const oauthToken = await this.signOAuthToken(kakaoId, state)
       return {
         oauthToken
       }
@@ -349,10 +349,41 @@ export class AuthService {
     return { jwtTokens }
   }
 
-  private async verifyOAuthToken(token: string) {
+  async kakaoLink(kakaoUser: KakaoUser, state: string) {
+    const { kakaoId } = kakaoUser
+
+    const userOAuth = await this.prisma.userOAuth.findUnique({
+      where: {
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        id_provider: {
+          id: kakaoId,
+          provider: 'kakao'
+        }
+      }
+    })
+
+    if (userOAuth) {
+      throw new DuplicateFoundException('kakao OAuth account')
+    }
+
+    const oauthToken = await this.signOAuthToken(kakaoId, state)
+    return { oauthToken }
+  }
+
+  private signOAuthToken(oauthId: string, state: string) {
+    return this.jwtService.signAsync(
+      { oauthId, provider: 'kakao' } satisfies OAuthTokenPayload,
+      {
+        secret: oauthTokenSecret(this.config.getOrThrow('JWT_SECRET'), state),
+        expiresIn: OAUTH_TOKEN_EXPIRE_TIME
+      }
+    )
+  }
+
+  private async verifyOAuthToken(token: string, state?: string) {
     try {
       return await this.jwtService.verifyAsync<OAuthTokenPayload>(token, {
-        secret: this.config.get('JWT_SECRET')
+        secret: oauthTokenSecret(this.config.getOrThrow('JWT_SECRET'), state)
       })
     } catch (error) {
       throw new InvalidJwtTokenException(error.message)
