@@ -1,0 +1,99 @@
+name: Update Browserslist DB
+
+on:
+  schedule:
+    - cron: '0 15 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-browserslist-db
+  cancel-in-progress: false
+
+jobs:
+  update-browserslist-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          install: 'no'
+
+      - name: Update caniuse-lite
+        run: |
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # Replace only the version and integrity of caniuse-lite. `pnpm up`
+          # would also re-resolve unrelated dependencies.
+          latest=$(pnpm view caniuse-lite version)
+          [[ $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid caniuse-lite version: '$latest'"
+          integrity=$(pnpm view "caniuse-lite@$latest" dist.integrity)
+          [[ $integrity =~ ^sha512-[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid caniuse-lite integrity: '$integrity'"
+
+          old=$(sed -n 's/^  caniuse-lite@\(.*\): {}$/\1/p' pnpm-lock.yaml)
+          [[ $old =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected one caniuse-lite version in pnpm-lock.yaml, found: '$old'"
+          # A lockfile that is already latest goes through the same checks unchanged.
+          update() {
+            if [[ $old == "$latest" ]]; then
+              cat
+              return
+            fi
+            sed \
+              -e "/^  caniuse-lite@$old:\$/{s/$old/$latest/;n;s|integrity: [^,}]*|integrity: $integrity|;}" \
+              -e "s/^  caniuse-lite@$old: {}\$/  caniuse-lite@$latest: {}/" \
+              -e "s/^      caniuse-lite: $old\$/      caniuse-lite: $latest/"
+          }
+          updated=$(mktemp)
+          update < pnpm-lock.yaml > "$updated"
+          cp "$updated" pnpm-lock.yaml
+
+          pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+
+          v=${latest//./\\.}
+          if grep 'caniuse-lite[@:]' pnpm-lock.yaml | grep -Evx "  caniuse-lite@$v:( \{\})?|      caniuse-lite: $v"; then
+            fail "pnpm-lock.yaml refers to caniuse-lite other than $latest."
+          fi
+          # --lockfile-only does not verify the integrity, so check it here.
+          grep -A1 "^  caniuse-lite@$latest:\$" pnpm-lock.yaml | grep -Fq "integrity: $integrity}" ||
+            fail 'The caniuse-lite integrity does not match the registry.'
+
+          # The result must be exactly the committed lockfile with those replacements.
+          git show HEAD:pnpm-lock.yaml | update | diff - pnpm-lock.yaml ||
+            fail 'pnpm-lock.yaml has changes unrelated to the caniuse-lite update.'
+
+      - name: Generate token
+        id: generate-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.SKKUDING_BOT_APP_ID }}
+          private-key: ${{ secrets.SKKUDING_BOT_PRIVATE_KEY }}
+
+      - name: Create or update pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          branch: chore/update-browserslist-db
+          add-paths: pnpm-lock.yaml
+          commit-message: 'chore(deps): update Browserslist DB'
+          title: 'chore(deps): update Browserslist DB'
+          body: |
+            Updates caniuse-lite browser data in pnpm-lock.yaml.
+
+            Only the caniuse-lite version and integrity are replaced.
+            The workflow fails if any other line of the lockfile changes.
+
+            Renovate continues to maintain all dependencies and the lockfile.
+            Merge manually after CI passes.
+          labels: dependencies
