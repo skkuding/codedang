@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/shadcn/checkbox'
 import { cn } from '@/libs/utils'
 import ArrowRight from '@/public/icons/arrow-right-narrow.svg'
 import type { ColumnDef } from '@tanstack/react-table'
+import { toast } from 'sonner'
 
 export interface DataTableCourse {
   id: number
@@ -13,6 +14,7 @@ export interface DataTableCourse {
   classNum: number | null
   semester: string
   studentCount: number | null
+  isProfessor?: boolean
   sections?: DataTableCourse[]
 }
 
@@ -34,7 +36,15 @@ export const columns: ColumnDef<DataTableCourse>[] = [
       <Checkbox
         onClick={(e) => e.stopPropagation()}
         checked={row.getIsSelected()}
-        onCheckedChange={(value) => row.toggleSelected(Boolean(value))}
+        onCheckedChange={(value) => {
+          if (row.original.type === 'master' && !row.original.isProfessor) {
+            toast.error('Blueprint의 수정/삭제는 교수만 가능합니다')
+          }
+          row.toggleSelected(Boolean(value))
+          if (row.original.type === 'master' && value) {
+            row.toggleExpanded(true)
+          }
+        }}
         aria-label="Select row"
         className="translate-y-[2px] bg-transparent"
       />
