@@ -5,7 +5,7 @@ import {
   ProblemCreationMode,
   ProblemStatus
 } from '@prisma/client'
-import { MAX_DATE } from '@libs/constants'
+import { MAX_DATE, MIN_DATE } from '@libs/constants'
 import {
   EntityNotExistException,
   UnprocessableDataException
@@ -279,6 +279,14 @@ export class MandeuldangProblemService {
           'Only a Ready problem can be published'
         )
       }
+
+      // 생성 시 비공개(MAX_DATE)였다면 발행과 함께 공개로 전환한다.
+      // 대회 등에서 설정된 visibleLockTime은 보존한다.
+      await tx.problem.updateMany({
+        where: { id: problem.id, visibleLockTime: MAX_DATE },
+        data: { visibleLockTime: MIN_DATE }
+      })
+
       return await tx.problem.findUniqueOrThrow({ where: { id: problem.id } })
     })
   }
