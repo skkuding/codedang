@@ -6,12 +6,7 @@ import { Test } from '@nestjs/testing'
 import { PrismaClient, Role, type Prisma } from '@prisma/client'
 import { expect } from 'chai'
 import { randomUUID } from 'crypto'
-import {
-  AdminGuard,
-  AuthenticatedUser,
-  GroupLeaderGuard,
-  RolesService
-} from '@libs/auth'
+import { AdminGuard, AuthenticatedUser, RolesService } from '@libs/auth'
 import {
   AdminExceptionFilter,
   apolloErrorFormatter,
@@ -126,7 +121,7 @@ integration('Blueprint Notice database transactions', () => {
 
   before(async () => {
     // Real GraphQL transport, validation and error formatting.
-    // The identity is a fixture; JWT verification and GroupLeaderGuard are tested elsewhere.
+    // The identity is a fixture; JWT verification is tested elsewhere.
     const module = await Test.createTestingModule({
       imports: [
         GraphQLModule.forRoot({
@@ -140,13 +135,9 @@ integration('Blueprint Notice database transactions', () => {
         BlueprintNoticeResolver,
         { provide: BlueprintNoticeService, useValue: service },
         { provide: APP_GUARD, useClass: AdminGuard },
-        { provide: RolesService, useValue: {} }
+        { provide: RolesService, useValue: new RolesService(prisma) }
       ]
-    })
-      // GroupLeaderGuard is covered by its own tests; identity is a fixture here.
-      .overrideGuard(GroupLeaderGuard)
-      .useValue({ canActivate: () => true })
-      .compile()
+    }).compile()
     app = module.createNestApplication()
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }))
     app.useGlobalFilters(new AdminExceptionFilter())
@@ -712,6 +703,40 @@ integration('Blueprint Notice database transactions', () => {
         groupId: copy.groupId,
         blueprintNoticeId: null
       })
+    })
+
+    it('rejects unlink through GraphQL by a user who does not lead the section', async () => {
+      const created = await service.createNotice(user, courseId, input)
+      const [ownCopy, otherCopy] = created.courseNotice
+      const unlink = `mutation ($groupId: Int!, $id: Int!) {
+        unlinkBlueprintNotice(groupId: $groupId, courseNoticeId: $id) { id }
+      }`
+      user = await createUser()
+      await db.userGroup.create({
+        data: {
+          userId: user.id,
+          groupId: ownCopy.groupId,
+          isGroupLeader: true
+        }
+      })
+
+      const otherSection = await graphql(unlink, {
+        groupId: otherCopy.groupId,
+        id: otherCopy.id
+      })
+      expect(otherSection.errors?.[0].extensions?.code).to.equal('FORBIDDEN')
+      const mismatched = await graphql(unlink, {
+        groupId: ownCopy.groupId,
+        id: otherCopy.id
+      })
+      expect(mismatched.errors?.[0].extensions?.code).to.equal('NOT_FOUND')
+      expect(
+        (
+          await db.courseNotice.findUniqueOrThrow({
+            where: { id: otherCopy.id }
+          })
+        ).blueprintNoticeId
+      ).to.equal(created.id)
     })
   })
 
