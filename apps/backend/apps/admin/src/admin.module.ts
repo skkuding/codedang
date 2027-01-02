@@ -2,7 +2,7 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo'
 import { BullModule } from '@nestjs/bullmq'
 import { CacheModule } from '@nestjs/cache-manager'
 import { Module, type OnApplicationBootstrap } from '@nestjs/common'
-import { ConfigModule, ConfigService } from '@nestjs/config'
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, HttpAdapterHost } from '@nestjs/core'
 import { EventEmitterModule } from '@nestjs/event-emitter'
 import { GraphQLModule } from '@nestjs/graphql'
@@ -36,8 +36,8 @@ import { BlueprintAssignmentModule } from './blueprint-assignment/blueprint-assi
 import { BlueprintCourseModule } from './blueprint-course/blueprint-course.module'
 import { ContestModule } from './contest/contest.module'
 import { GroupModule } from './group/group.module'
+import { MandeuldangModule } from './mandeuldang/mandeuldang.module'
 import { NotificationModule } from './notification/notification.module'
-import { PolygonModule } from './polygon/polygon.module'
 import { ProblemModule } from './problem/problem.module'
 import { SubmissionModule } from './submission/submission.module'
 import { UserModule } from './user/user.module'
@@ -84,7 +84,10 @@ import { WorkbookModule } from './workbook/workbook.module'
     ContestModule,
     AssignmentModule,
     WorkbookModule,
-    PolygonModule,
+    ConditionalModule.registerWhen(
+      MandeuldangModule,
+      (env) => env.MANDEULDANG_ENABLED === 'true'
+    ),
     ProblemModule,
     StorageModule,
     GroupModule,
