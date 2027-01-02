@@ -917,6 +917,20 @@ export const exampleProblemTags: ProblemTag[] = [
   }
 ]
 
+export const exampleMultipleProblemTags: ProblemTag[] = [
+  ...exampleProblemTags,
+  {
+    id: 2,
+    problemId: 1,
+    tagId: 2
+  },
+  {
+    id: 3,
+    problemId: 2,
+    tagId: 1
+  }
+]
+
 export const exampleTag: Tag = {
   id: 1,
   name: 'Brute Force',

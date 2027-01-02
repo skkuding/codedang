@@ -138,7 +138,27 @@ export class ProblemService {
       }
     })
 
-    const problems = unprocessedProblems.map(async (problem) => {
+    const problemIds = unprocessedProblems.map((problem) => problem.id)
+    const submissionsByProblemIds = options.userId
+      ? await this.prisma.submission.findMany({
+          where: {
+            problemId: { in: problemIds },
+            userId: options.userId
+          },
+          select: { result: true, problemId: true }
+        })
+      : []
+
+    const hasPassedByProblemId = new Map<number, boolean>()
+    for (const { problemId, result } of submissionsByProblemIds) {
+      hasPassedByProblemId.set(
+        problemId,
+        (hasPassedByProblemId.get(problemId) ?? false) ||
+          result === ResultStatus.Accepted
+      )
+    }
+
+    const problems = unprocessedProblems.map((problem) => {
       const {
         problemTag,
         acceptedRate,
@@ -149,29 +169,13 @@ export class ProblemService {
         submissionCount,
         title
       } = problem
-      let hasPassed: boolean | null = null
+
+      const hasPassed: boolean | null = options.userId
+        ? (hasPassedByProblemId.get(id) ?? null)
+        : null
       const problemTags = problemTag.map((tag) => tag.tagId)
       const tags = tagList.filter((tagItem) => problemTags.includes(tagItem.id))
-      if (options.userId) {
-        // hasPassed = await this.problemRepository.hasPassedProblem(
-        //   options.userId,
-        //   { problemId: problem.id }
-        // )
 
-        const submissions = await this.prisma.submission.findMany({
-          where: {
-            problemId: problem.id,
-            userId: options.userId
-          },
-          select: { result: true }
-        })
-
-        hasPassed = submissions.length
-          ? submissions.some(
-              (submission) => submission.result === ResultStatus.Accepted
-            )
-          : null
-      }
       return {
         id,
         title,

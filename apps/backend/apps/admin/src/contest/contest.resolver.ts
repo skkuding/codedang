@@ -28,8 +28,8 @@ import {
   RequiredIntPipe
 } from '@libs/pipe'
 import { ContestProblem } from '@admin/@generated'
+import { ProblemLoader } from '@admin/problem/loaders/problem.loader'
 import { ProblemWithIsVisible } from '@admin/problem/model/problem.output'
-import { ProblemService } from '@admin/problem/services'
 import { UserService } from '@admin/user/user.service'
 import { ContestProblemService } from './contest-problem.service'
 import { ContestQnAService } from './contest-qna.service'
@@ -211,7 +211,7 @@ export class ContestResolver {
 export class ContestProblemResolver {
   constructor(
     private readonly contestProblemService: ContestProblemService,
-    private readonly problemService: ProblemService
+    private readonly problemLoader: ProblemLoader
   ) {}
 
   @Query(() => [ContestProblem], { name: 'getContestProblems' })
@@ -274,7 +274,7 @@ export class ContestProblemResolver {
 
   @ResolveField('problem', () => ProblemWithIsVisible)
   async getProblem(@Parent() contestProblem: ContestProblem) {
-    return await this.problemService.getProblemById(contestProblem.problemId)
+    return await this.problemLoader.load(contestProblem.problemId)
   }
 }
 
