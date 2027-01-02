@@ -218,6 +218,7 @@ export class GroupService {
       await this.prisma.group.findMany({
         ...paginator,
         take,
+        orderBy: { id: 'asc' },
         where: {
           NOT: {
             id: 1
@@ -449,31 +450,35 @@ export class GroupService {
    * @returns 삭제된 UserGroup 레코드
    *
    * @throws ConflictFoundException - 남은 리더가 없어 탈퇴할 수 없는 경우
+   * @throws PrismaClientKnownRequestError (P2025) - 그룹이 존재하지 않거나 그룹 멤버가 아닌 경우
    *
    * @remarks
    * - 리더가 한 명뿐인 경우 탈퇴할 수 없습니다.
    * - `GroupType.Course`인 경우, 탈퇴 시 해당 그룹의 과제 기록(AssignmentRecord)도 함께 삭제됩니다.
    */
   async leaveGroup(userId: number, groupId: number): Promise<UserGroup> {
-    const groupLeaders = await this.prisma.userGroup.findMany({
-      where: {
-        isGroupLeader: true,
-        groupId
-      },
-      select: {
-        userId: true,
-        group: {
-          select: {
-            groupType: true
+    const { groupType, userGroup: groupLeaders } =
+      await this.prisma.group.findUniqueOrThrow({
+        where: {
+          id: groupId
+        },
+        select: {
+          groupType: true,
+          userGroup: {
+            where: {
+              isGroupLeader: true
+            },
+            select: {
+              userId: true
+            }
           }
         }
-      }
-    })
-    if (groupLeaders.length <= 1 && groupLeaders[0].userId == userId) {
+      })
+    if (groupLeaders.length === 1 && groupLeaders[0].userId === userId) {
       throw new ConflictFoundException('One or more leaders are required')
     }
 
-    if (groupLeaders[0].group.groupType === GroupType.Course) {
+    if (groupType === GroupType.Course) {
       const assignmentIds = await this.prisma.assignment.findMany({
         where: {
           groupId
