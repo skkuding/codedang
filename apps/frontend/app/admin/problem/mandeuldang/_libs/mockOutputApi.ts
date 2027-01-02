@@ -7,23 +7,13 @@ const MOCK_SCENARIO: {
   generationOutcome: 'Success'
 }
 
-const MOCK_PREVIEW = `3
-15
-20
-1280
-700000
-117
-81
-64
-94
-2000`
-
 const wait = (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
 
 export const mockGenerateOutput = async (
+  input: GeneratedTestcase,
   onRunning: () => void
 ): Promise<GeneratedTestcase> => {
   await wait(800)
@@ -35,8 +25,13 @@ export const mockGenerateOutput = async (
   }
   const isEmpty = MOCK_SCENARIO.generationOutcome === 'Empty'
   return {
-    preview: isEmpty ? '' : MOCK_PREVIEW,
-    testCaseCount: isEmpty ? 0 : 235,
+    preview: isEmpty
+      ? ''
+      : input.preview
+          .split('\n')
+          .map((line) => line.split(' ').reduce((sum, n) => sum + Number(n), 0))
+          .join('\n'),
+    testCaseCount: isEmpty ? 0 : input.testCaseCount,
     generatedAt: new Date().toISOString()
   }
 }

@@ -1,8 +1,10 @@
 import { Button } from '@/components/shadcn/button'
 import { cn, dateFormatter } from '@/libs/utils'
 import BulletIcon from '@/public/icons/bullet.svg'
+import InfoIcon from '@/public/icons/info.svg'
 import TrashcanIcon from '@/public/icons/trashcan.svg'
 import { CircleAlert, Loader2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { IoIosCheckmarkCircle } from 'react-icons/io'
 import type {
   GeneratedTestcase,
@@ -20,6 +22,8 @@ interface GenerationRunCardProps {
   status: GenerationStatus
   generatedTestcase: GeneratedTestcase | null
   errorMessage: string | null
+  extraActions?: ReactNode
+  guideMessage?: string | null
 }
 
 export function GenerationRunCard({
@@ -30,30 +34,46 @@ export function GenerationRunCard({
   onGenerate,
   status,
   generatedTestcase,
-  errorMessage
+  errorMessage,
+  extraActions,
+  guideMessage
 }: GenerationRunCardProps) {
   return (
     <SectionCard
       title={`${target} 생성 실행`}
       description={`업로드 된 ${sourceName} 파일 토대로 ${target} 테스트케이스 생성을 실행합니다`}
       actions={
-        <Button
-          type="button"
-          size="middle"
-          className="text-sub3_sb_16 bg-primary-strong hover:bg-primary-heavy rounded-[10px]"
-          disabled={disabled}
-          onClick={onGenerate}
-        >
-          <TrashcanIcon
-            className={cn(
-              'size-5',
-              disabled ? 'text-color-cool-neutral-60' : 'text-white'
-            )}
-          />
-          <span className="translate-y-px">{buttonText}</span>
-        </Button>
+        <>
+          {extraActions}
+          <Button
+            type="button"
+            size="middle"
+            className="text-sub3_sb_16 bg-primary-strong hover:bg-primary-heavy rounded-[10px]"
+            disabled={disabled}
+            onClick={onGenerate}
+          >
+            <TrashcanIcon
+              className={cn(
+                'size-5',
+                disabled ? 'text-color-cool-neutral-60' : 'text-white'
+              )}
+            />
+            <span className="translate-y-px">{buttonText}</span>
+          </Button>
+        </>
       }
     >
+      {guideMessage && (
+        <div
+          role="status"
+          className="border-color-cool-neutral-90 bg-color-neutral-99 flex items-center gap-2 rounded-lg border px-4 py-3"
+        >
+          <InfoIcon className="text-color-cool-neutral-60 size-5 shrink-0" />
+          <p className="text-sub4_sb_14 text-color-cool-neutral-30">
+            {guideMessage}
+          </p>
+        </div>
+      )}
       {(status === 'Pending' || status === 'Running') && (
         <div
           role="status"

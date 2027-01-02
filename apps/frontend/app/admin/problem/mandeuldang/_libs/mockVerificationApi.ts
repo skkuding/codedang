@@ -49,5 +49,4 @@ const mockVerify = async (
 
 export const mockUploadSolution = mockUploadFile
 export const mockUploadValidator = mockUploadFile
-export const mockRunSolutionVerification = mockVerify
 export const mockRunValidation = mockVerify
