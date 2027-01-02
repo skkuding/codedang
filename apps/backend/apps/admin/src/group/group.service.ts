@@ -12,6 +12,7 @@ import {
 } from '@libs/exception'
 import { PrismaService } from '@libs/prisma'
 import { GroupType, type Group } from '@admin/@generated'
+import { assertAssignmentsHaveNoLearningRecords } from '@admin/assignment/assignment-learning-records'
 import type {
   CreateCourseNoticeInput,
   UpdateCourseNoticeInput
@@ -289,6 +290,7 @@ export class GroupService {
    * @returns 삭제된 그룹 객체
    *
    * @throws ForbiddenAccessException - 요청한 사용자가 그룹 리더가 아닌 경우
+   * @throws ConflictFoundException - Blueprint Section에 학습 기록(제출, 확정 점수, 코멘트)이 있는 경우
    *
    * @remarks
    * 그룹의 리더(Group Leader)만이 삭제 권한을 가집니다.
@@ -316,11 +318,46 @@ export class GroupService {
       )
     }
 
+    if (groupType === GroupType.Course) {
+      const courseInfo = await this.prisma.courseInfo.findUnique({
+        where: { groupId: id },
+        select: { blueprintCourseId: true }
+      })
+      if (courseInfo?.blueprintCourseId != null) {
+        return await this.deleteBlueprintSection(id)
+      }
+    }
+
     return await this.prisma.group.delete({
       where: {
         id
       },
       include: includeOption
+    })
+  }
+
+  /**
+   * Deletes a blueprint section only when it has no learning records.
+   *
+   * The check and the deletion share one transaction and lock rows, so that no
+   * submission, grading or new assignment can slip in between.
+   */
+  private async deleteBlueprintSection(groupId: number) {
+    return await this.prisma.$transaction(async (tx) => {
+      // Blocks inserts of new assignments and members, which reference this group.
+      await tx.$queryRaw`SELECT id FROM "group" WHERE id = ${groupId} FOR UPDATE`
+      const assignments = await tx.assignment.findMany({
+        where: { groupId },
+        select: { id: true }
+      })
+      await assertAssignmentsHaveNoLearningRecords(
+        tx,
+        assignments.map(({ id }) => id)
+      )
+      return await tx.group.delete({
+        where: { id: groupId },
+        include: { courseInfo: true }
+      })
     })
   }
 

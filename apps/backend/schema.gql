@@ -66,11 +66,13 @@ type AnnouncementWithProblemOrder {
 }
 
 type Assignment {
-  CheckRequest: [CheckRequest!]
   _count: AssignmentCount!
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
+  checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
   createdBy: User
@@ -96,6 +98,7 @@ type Assignment {
 }
 
 type AssignmentAvgAggregate {
+  blueprintAssignmentId: Float
   createdById: Float
   groupId: Float
   id: Float
@@ -103,9 +106,9 @@ type AssignmentAvgAggregate {
 }
 
 type AssignmentCount {
-  CheckRequest: Int!
   assignmentProblem: Int!
   assignmentRecord: Int!
+  checkRequest: Int!
   courseQnA: Int!
   submission: Int!
   testSubmission: Int!
@@ -114,6 +117,7 @@ type AssignmentCount {
 type AssignmentCountAggregate {
   _all: Int!
   autoFinalizeScore: Int!
+  blueprintAssignmentId: Int!
   createTime: Int!
   createdById: Int!
   description: Int!
@@ -135,6 +139,7 @@ type AssignmentCountAggregate {
 
 type AssignmentMaxAggregate {
   autoFinalizeScore: Boolean
+  blueprintAssignmentId: Int
   createTime: DateTime
   createdById: Int
   description: String
@@ -156,6 +161,7 @@ type AssignmentMaxAggregate {
 
 type AssignmentMinAggregate {
   autoFinalizeScore: Boolean
+  blueprintAssignmentId: Int
   createTime: DateTime
   createdById: Int
   description: String
@@ -451,6 +457,7 @@ type AssignmentSubmissionSummaryForUser {
 }
 
 type AssignmentSumAggregate {
+  blueprintAssignmentId: Int
   createdById: Int
   groupId: Int
   id: Int
@@ -459,11 +466,13 @@ type AssignmentSumAggregate {
 
 """assignmentWithParticipants"""
 type AssignmentWithParticipants {
-  CheckRequest: [CheckRequest!]
   _count: AssignmentCount!
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
+  checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
   createdBy: User
@@ -490,11 +499,13 @@ type AssignmentWithParticipants {
 }
 
 type AssignmentWithScores {
-  CheckRequest: [CheckRequest!]
   _count: AssignmentCount!
   assignmentProblem: [AssignmentProblem!]
   assignmentRecord: [AssignmentRecord!]
   autoFinalizeScore: Boolean!
+  blueprintAssignment: BlueprintAssignment
+  blueprintAssignmentId: Int
+  checkRequest: [CheckRequestAssignment!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
   createdBy: User
@@ -527,11 +538,312 @@ type AssignmentsGroupedByStatus {
   upcoming: [AssignmentWithScores!]!
 }
 
+type BlueprintAssignment {
+  _count: BlueprintAssignmentCount!
+  assignment: [Assignment!]
+  autoFinalizeScore: Boolean!
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
+  blueprintCourse: BlueprintCourse!
+  blueprintCourseId: Int!
+  createTime: DateTime!
+  createdBy: User
+  createdById: Int
+  description: String!
+  enableCopyPaste: Boolean!
+  id: ID!
+  isExercise: Boolean!
+  isJudgeResultVisible: Boolean!
+  isRankVisible: Boolean!
+  isVisible: Boolean!
+  title: String!
+  updateTime: DateTime!
+  week: Int!
+}
+
+type BlueprintAssignmentAvgAggregate {
+  blueprintCourseId: Float
+  createdById: Float
+  id: Float
+  week: Float
+}
+
+type BlueprintAssignmentCount {
+  assignment: Int!
+  blueprintAssignmentProblem: Int!
+}
+
+type BlueprintAssignmentCountAggregate {
+  _all: Int!
+  autoFinalizeScore: Int!
+  blueprintCourseId: Int!
+  createTime: Int!
+  createdById: Int!
+  description: Int!
+  enableCopyPaste: Int!
+  id: Int!
+  isExercise: Int!
+  isJudgeResultVisible: Int!
+  isRankVisible: Int!
+  isVisible: Int!
+  title: Int!
+  updateTime: Int!
+  week: Int!
+}
+
+type BlueprintAssignmentMaxAggregate {
+  autoFinalizeScore: Boolean
+  blueprintCourseId: Int
+  createTime: DateTime
+  createdById: Int
+  description: String
+  enableCopyPaste: Boolean
+  id: Int
+  isExercise: Boolean
+  isJudgeResultVisible: Boolean
+  isRankVisible: Boolean
+  isVisible: Boolean
+  title: String
+  updateTime: DateTime
+  week: Int
+}
+
+type BlueprintAssignmentMinAggregate {
+  autoFinalizeScore: Boolean
+  blueprintCourseId: Int
+  createTime: DateTime
+  createdById: Int
+  description: String
+  enableCopyPaste: Boolean
+  id: Int
+  isExercise: Boolean
+  isJudgeResultVisible: Boolean
+  isRankVisible: Boolean
+  isVisible: Boolean
+  title: String
+  updateTime: DateTime
+  week: Int
+}
+
+type BlueprintAssignmentProblem {
+  blueprintAssignment: BlueprintAssignment!
+  blueprintAssignmentId: Int!
+  createTime: DateTime!
+  order: Int!
+  problem: Problem!
+  problemId: Int!
+  score: Int!
+  updateTime: DateTime!
+}
+
+type BlueprintAssignmentProblemAvgAggregate {
+  blueprintAssignmentId: Float
+  order: Float
+  problemId: Float
+  score: Float
+}
+
+type BlueprintAssignmentProblemCountAggregate {
+  _all: Int!
+  blueprintAssignmentId: Int!
+  createTime: Int!
+  order: Int!
+  problemId: Int!
+  score: Int!
+  updateTime: Int!
+}
+
+type BlueprintAssignmentProblemMaxAggregate {
+  blueprintAssignmentId: Int
+  createTime: DateTime
+  order: Int
+  problemId: Int
+  score: Int
+  updateTime: DateTime
+}
+
+type BlueprintAssignmentProblemMinAggregate {
+  blueprintAssignmentId: Int
+  createTime: DateTime
+  order: Int
+  problemId: Int
+  score: Int
+  updateTime: DateTime
+}
+
+type BlueprintAssignmentProblemSumAggregate {
+  blueprintAssignmentId: Int
+  order: Int
+  problemId: Int
+  score: Int
+}
+
+type BlueprintAssignmentSumAggregate {
+  blueprintCourseId: Int
+  createdById: Int
+  id: Int
+  week: Int
+}
+
+type BlueprintCourse {
+  _count: BlueprintCourseCount!
+  blueprintAssignment: [BlueprintAssignment!]
+  courseInfo: [CourseInfo!]
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdBy: User
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseAvgAggregate {
+  createdById: Float
+  id: Float
+  week: Float
+}
+
+type BlueprintCourseCount {
+  blueprintAssignment: Int!
+  courseInfo: Int!
+}
+
+type BlueprintCourseCountAggregate {
+  _all: Int!
+  courseNum: Int!
+  courseTitle: Int!
+  createTime: Int!
+  createdById: Int!
+  email: Int!
+  id: Int!
+  office: Int!
+  phoneNum: Int!
+  professor: Int!
+  semester: Int!
+  updateTime: Int!
+  website: Int!
+  week: Int!
+}
+
+type BlueprintCourseDetailOutput {
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  sections: [BlueprintSectionOutput!]!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+input BlueprintCourseInput {
+  courseNum: String!
+  courseTitle: String!
+  email: String
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseListItemOutput {
+  courseNum: String!
+  courseTitle: String!
+  id: ID!
+  sections: [BlueprintSectionOutput!]!
+  semester: String!
+}
+
+type BlueprintCourseMaxAggregate {
+  courseNum: String
+  courseTitle: String
+  createTime: DateTime
+  createdById: Int
+  email: String
+  id: Int
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  updateTime: DateTime
+  website: String
+  week: Int
+}
+
+type BlueprintCourseMinAggregate {
+  courseNum: String
+  courseTitle: String
+  createTime: DateTime
+  createdById: Int
+  email: String
+  id: Int
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  updateTime: DateTime
+  website: String
+  week: Int
+}
+
+type BlueprintCourseOutput {
+  courseNum: String!
+  courseTitle: String!
+  createTime: DateTime!
+  createdById: Int
+  email: String
+  id: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  updateTime: DateTime!
+  website: String
+  week: Int!
+}
+
+type BlueprintCourseSumAggregate {
+  createdById: Int
+  id: Int
+  week: Int
+}
+
+type BlueprintSectionOutput {
+  """
+  config default value
+  {
+  "showOnList": true,          // show on 'all groups' list
+  "allowJoinFromSearch": true, // can join from 'all groups' list. set to false if `showOnList` is false
+  "allowJoinWithURL": false,
+  "requireApprovalBeforeJoin": true
+  }
+  """
+  config: JSON!
+  courseInfo: SectionCourseInfoOutput
+  groupName: String!
+  id: ID!
+  memberNum: Int!
+}
+
 type CheckRequest {
   CheckResult: [CheckResult!]
   _count: CheckRequestCount!
-  assignment: Assignment
-  assignmentId: Int
+  assignments: [CheckRequestAssignment!]
   contest: Contest
   contestId: Int
   createTime: DateTime!
@@ -549,8 +861,40 @@ type CheckRequest {
   workbookId: Int
 }
 
-type CheckRequestAvgAggregate {
+type CheckRequestAssignment {
+  assignment: Assignment!
+  assignmentId: Int!
+  checkRequest: CheckRequest!
+  checkRequestId: Int!
+}
+
+type CheckRequestAssignmentAvgAggregate {
   assignmentId: Float
+  checkRequestId: Float
+}
+
+type CheckRequestAssignmentCountAggregate {
+  _all: Int!
+  assignmentId: Int!
+  checkRequestId: Int!
+}
+
+type CheckRequestAssignmentMaxAggregate {
+  assignmentId: Int
+  checkRequestId: Int
+}
+
+type CheckRequestAssignmentMinAggregate {
+  assignmentId: Int
+  checkRequestId: Int
+}
+
+type CheckRequestAssignmentSumAggregate {
+  assignmentId: Int
+  checkRequestId: Int
+}
+
+type CheckRequestAvgAggregate {
   contestId: Float
   id: Float
   minTokens: Float
@@ -561,11 +905,11 @@ type CheckRequestAvgAggregate {
 
 type CheckRequestCount {
   CheckResult: Int!
+  assignments: Int!
 }
 
 type CheckRequestCountAggregate {
   _all: Int!
-  assignmentId: Int!
   contestId: Int!
   createTime: Int!
   enableMerging: Int!
@@ -580,7 +924,6 @@ type CheckRequestCountAggregate {
 }
 
 type CheckRequestMaxAggregate {
-  assignmentId: Int
   contestId: Int
   createTime: DateTime
   enableMerging: Boolean
@@ -595,7 +938,6 @@ type CheckRequestMaxAggregate {
 }
 
 type CheckRequestMinAggregate {
-  assignmentId: Int
   contestId: Int
   createTime: DateTime
   enableMerging: Boolean
@@ -610,7 +952,6 @@ type CheckRequestMinAggregate {
 }
 
 type CheckRequestSumAggregate {
-  assignmentId: Int
   contestId: Int
   id: Int
   minTokens: Int
@@ -1526,6 +1867,8 @@ type ContestsGroupedByStatus {
 }
 
 type CourseInfo {
+  blueprintCourse: BlueprintCourse
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String!
   email: String
@@ -1540,6 +1883,7 @@ type CourseInfo {
 }
 
 type CourseInfoAvgAggregate {
+  blueprintCourseId: Float
   classNum: Float
   groupId: Float
   week: Float
@@ -1547,6 +1891,7 @@ type CourseInfoAvgAggregate {
 
 type CourseInfoCountAggregate {
   _all: Int!
+  blueprintCourseId: Int!
   classNum: Int!
   courseNum: Int!
   email: Int!
@@ -1560,6 +1905,7 @@ type CourseInfoCountAggregate {
 }
 
 type CourseInfoMaxAggregate {
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String
   email: String
@@ -1573,6 +1919,7 @@ type CourseInfoMaxAggregate {
 }
 
 type CourseInfoMinAggregate {
+  blueprintCourseId: Int
   classNum: Int
   courseNum: String
   email: String
@@ -1586,6 +1933,7 @@ type CourseInfoMinAggregate {
 }
 
 type CourseInfoSumAggregate {
+  blueprintCourseId: Int
   classNum: Int
   groupId: Int
   week: Int
@@ -1974,6 +2322,11 @@ input CreatePlagiarismCheckInput {
   language: Language!
   minTokens: Int! = 12
   useJplagClustering: Boolean! = true
+}
+
+input CreatePlagiarismTargetsInput {
+  assignmentId: Int!
+  groupId: Int!
 }
 
 input CreateProblemInput {
@@ -2409,8 +2762,11 @@ type MandeuldangProblemOutput {
   acceptedRate: Float!
   announcement: [Announcement!]
   assignmentProblem: [AssignmentProblem!]
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
 
-  """현재 상태에서 발행 가능한지 나타내는 미리보기 값"""
+  """
+  Whether the problem can be published. Computed only in the detail query.
+  """
   canPublish: Boolean
   contestProblem: [ContestProblem!]
   courseQnA: [CourseQnA!]
@@ -2439,10 +2795,14 @@ type MandeuldangProblemOutput {
   mandeuldangTools: [MandeuldangTool!]
   memoryLimit: Int
 
-  """발행에 필요한 누락 항목 코드 목록"""
+  """
+  Missing items when canPublish is false (STATEMENT, SOLUTION, TEST_FILES).
+  """
   missingForPublish: [String!]
 
-  """요청한 사용자가 이 문제에 대해 가진 협업 역할. Owner/Editor/Reviewer가 아니면 null."""
+  """
+  Collaboration role of the requester. Null if the requester is not an Owner, Editor, or Reviewer.
+  """
   myRole: CollaboratorRole
   outputDescription: String
   problemTag: [ProblemTag!]
@@ -2468,7 +2828,9 @@ type MandeuldangProblemOutput {
   """
   template: [JSON!]
 
-  """등록된 테스트 파일의 개별 파일 개수"""
+  """
+  Number of uploaded test files, counted individually rather than as in/out pairs.
+  """
   testFileCount: Int
   testSubmission: [TestSubmission!]
   timeLimit: Int
@@ -2723,9 +3085,11 @@ type Match {
 type Mutation {
   autoFinalizeScore(assignmentId: Int!, groupId: Int!): Float!
   checkAssignmentSubmissions(assignmentId: Int!, groupId: Int!, input: CreatePlagiarismCheckInput!, problemId: Int!): CheckRequest!
+  checkAssignmentsSubmissions(input: CreatePlagiarismCheckInput!, problemId: Int!, targets: [CreatePlagiarismTargetsInput!]!): CheckRequest!
   cloneCourseNotices(courseNoticeIds: [Int!]!, groupId: Int!): [CourseNotice!]!
   createAnnouncement(contestId: Int!, input: CreateAnnouncementInput!): Announcement!
   createAssignment(groupId: Int!, input: CreateAssignmentInput!): Assignment!
+  createBlueprintCourse(input: BlueprintCourseInput!): BlueprintCourseOutput!
   createContest(input: CreateContestInput!): Contest!
   createContestQnAComment(content: String!, contestId: Int!, order: Int!): ContestQnAComment!
   createCourse(input: CourseInput!): Group!
@@ -2738,6 +3102,7 @@ type Mutation {
   createTestcases(input: CreateTestcasesInput!): [ProblemTestcaseId!]!
   createWhitelist(groupId: Int!, studentIds: [String!]!): Float!
   deleteAssignment(assignmentId: Int!, groupId: Int!): Assignment!
+  deleteBlueprintCourse(blueprintCourseId: Int!): BlueprintCourseOutput!
   deleteContest(contestId: Int!): Contest!
   deleteContestQnA(contestId: Int!, order: Int!): ContestQnA!
   deleteContestQnAComment(commentOrder: Int!, contestId: Int!, qnAOrder: Int!): ContestQnAComment!
@@ -2774,6 +3139,7 @@ type Mutation {
   updateAssignmentProblemRecord(groupId: Int!, input: UpdateAssignmentProblemRecordInput!): AssignmentProblemRecord!
   updateAssignmentProblems(assignmentId: Int!, assignmentProblemUpdateInput: [AssignmentProblemUpdateInput!]!, groupId: Int!): [AssignmentProblem!]!
   updateAssignmentProblemsOrder(assignmentId: Int!, groupId: Int!, orders: [Int!]!): [AssignmentProblem!]!
+  updateBlueprintCourse(blueprintCourseId: Int!, input: UpdateBlueprintCourseInput!): BlueprintCourseOutput!
   updateContest(contestId: Int!, input: UpdateContestInput!): Contest!
   updateContestProblemsOrder(contestId: Int!, orders: [Int!]!): [ContestProblem!]!
   updateContestProblemsScore(contestId: Int!, problemIdsWithScore: [ProblemScoreInput!]!): [ContestProblem!]!
@@ -3015,6 +3381,7 @@ type Problem {
   acceptedRate: Float!
   announcement: [Announcement!]
   assignmentProblem: [AssignmentProblem!]
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
   contestProblem: [ContestProblem!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -3089,6 +3456,7 @@ type ProblemCount {
   ContestQnA: Int!
   announcement: Int!
   assignmentProblem: Int!
+  blueprintAssignmentProblem: Int!
   contestProblem: Int!
   courseQnA: Int!
   mandeuldangCollaborators: Int!
@@ -3418,6 +3786,7 @@ type ProblemWithIsVisible {
   acceptedRate: Float!
   announcement: [Announcement!]
   assignmentProblem: [AssignmentProblem!]
+  blueprintAssignmentProblem: [BlueprintAssignmentProblem!]
   contestProblem: [ContestProblem!]
   courseQnA: [CourseQnA!]
   createTime: DateTime!
@@ -3561,6 +3930,8 @@ type Query {
   getAssignmentSubmissions(cursor: Int, groupId: Int!, input: GetAssignmentSubmissionsInput!, order: String, take: Int = 10): [AssignmentSubmission!]!
   getAssignments(cursor: Int, groupId: Int!, isExercise: Boolean, take: Int! = 10): [AssignmentWithParticipants!]!
   getAssignmentsByProblemId(problemId: Int!): AssignmentsGroupedByStatus!
+  getBlueprintCourse(blueprintCourseId: Int!): BlueprintCourseDetailOutput!
+  getBlueprintCourses: [BlueprintCourseListItemOutput!]!
   getCheckRequests(assignmentId: Int!, groupId: Int!, problemId: Int!): [CheckRequest!]!
   getCheckResultDetails(groupId: Int!, resultId: Int!): GetCheckResultDetailOutput!
   getCluster(clusterId: Int!, groupId: Int!): GetClusterOutput!
@@ -3654,6 +4025,20 @@ input ScoreWeights {
 
   """점수 가중치 분자"""
   scoreWeightNumerator: Int
+}
+
+type SectionCourseInfoOutput {
+  blueprintCourseId: Int
+  classNum: Int
+  courseNum: String!
+  email: String
+  groupId: ID!
+  office: String
+  phoneNum: String
+  professor: String!
+  semester: String!
+  website: String
+  week: Int!
 }
 
 input Snippet {
@@ -4226,6 +4611,18 @@ input UpdateAssignmentProblemRecordInput {
   userId: Int!
 }
 
+input UpdateBlueprintCourseInput {
+  courseNum: String
+  courseTitle: String
+  email: String
+  office: String
+  phoneNum: String
+  professor: String
+  semester: String
+  website: String
+  week: Int
+}
+
 input UpdateContestInput {
   description: String
   enableCopyPaste: Boolean
@@ -4396,6 +4793,8 @@ type User {
   _count: UserCount!
   assignment: [Assignment!]
   assignmentRecord: [AssignmentRecord!]
+  blueprintAssignment: [BlueprintAssignment!]
+  blueprintCourse: [BlueprintCourse!]
   canCreateContest: Boolean!
   canCreateCourse: Boolean!
   college: String
@@ -4537,6 +4936,8 @@ type UserCount {
   UpdateHistory: Int!
   assignment: Int!
   assignmentRecord: Int!
+  blueprintAssignment: Int!
+  blueprintCourse: Int!
   contest: Int!
   contestRecord: Int!
   createdCourseQnAComments: Int!

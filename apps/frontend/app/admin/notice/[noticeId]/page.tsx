@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { use } from 'react'
 import { FaAngleLeft } from 'react-icons/fa6'
 
-export default function Page(props: { params: Promise<{ noticeId: string }> }) {
+export default function Page(props: PageProps<'/admin/notice/[noticeId]'>) {
   const params = use(props.params)
   const { noticeId } = params
 

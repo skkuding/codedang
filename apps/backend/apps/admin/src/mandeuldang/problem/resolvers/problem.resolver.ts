@@ -23,7 +23,7 @@ export class MandeuldangProblemResolver {
     @Args('status', { nullable: true, type: () => GraphQLProblemStatus })
     status?: PrismaProblemStatus
   ) {
-    return await this.mandeuldangProblemService.getMyProblems(
+    return await this.mandeuldangProblemService.getProblemsByOwner(
       req.user.id,
       cursor,
       take,
